@@ -10,6 +10,7 @@ import {
   sweepGraceDeadlines,
   sweepInspectionDeadlines,
 } from '../../../../src/modules/trades/services/inspectionDeadline.service.js';
+import { sweepInspectionReminders } from '../../../../src/modules/trades/services/inspectionReminder.service.js';
 import { infraEnabled } from '../../../support/db-urls.js';
 import { useTestDatabase } from '../../../support/db.js';
 import { insertRow } from '../support.js';
@@ -120,6 +121,19 @@ describe.runIf(infraEnabled)('withdrawing a dispute (F-032)', () => {
       world.clock.now = new Date(world.clock.now.getTime() + 2 * H);
       expect(await sweepInspectionDeadlines(deps())).toEqual({ examined: 1, COMPLETED: 1 });
       expect(await statusOf(t.owner(), f.tradeId)).toBe('COMPLETED');
+    });
+
+    it('warns the buyer again before the resumed window closes, as an extension does', async () => {
+      world.clock.now = new Date();
+      const f = await trade(t, 'INSPECTION', 10);
+      // Inside the lead, so the reminder for the original due date goes out before the dispute.
+      expect(await sweepInspectionReminders(deps())).toMatchObject({ REMINDED: 1 });
+      await dispute(f.tradeId, f.buyer);
+      world.clock.now = new Date(Date.now() + 4 * 24 * H);
+      await withdraw(f.tradeId, f.buyer);
+
+      expect(await sweepInspectionReminders(deps())).toMatchObject({ REMINDED: 1 });
+      expect(await sweepInspectionReminders(deps())).not.toMatchObject({ REMINDED: 1 });
     });
 
     it('revives a deadline the sweep already cancelled while the trade was disputed', async () => {

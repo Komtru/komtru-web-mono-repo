@@ -16,7 +16,7 @@
 // Lock order is the one every trades writer uses, trade then deadline, so this cannot deadlock with
 // the deadline sweeps. A sweep that holds the trade makes this wait; once it commits, this reads
 // the row in whatever state the sweep left it, and the guarded UPDATE in applyTransition decides.
-import { and, desc, eq, gte, lte, or } from 'drizzle-orm';
+import { and, desc, eq, or, sql } from 'drizzle-orm';
 import { ApiError } from '../../../platform/errors.js';
 import type { Tx } from '../../../platform/events/publish.js';
 import { planDisputeWithdrawal, RESUMED_CLOCK, type WithdrawalPlan } from '../domain/disputeWithdrawal.js';
@@ -50,7 +50,11 @@ export async function returnTradeFromWithdrawnDispute(
     throw invalidTransitionError('WITHDRAW_DISPUTE', trade.status, trade.status);
 
   const [opened] = await tx
-    .select({ fromStatus: tradeStateChanges.fromStatus, occurredAt: tradeStateChanges.occurredAt })
+    .select({
+      id: tradeStateChanges.id,
+      fromStatus: tradeStateChanges.fromStatus,
+      occurredAt: tradeStateChanges.occurredAt,
+    })
     .from(tradeStateChanges)
     .where(and(eq(tradeStateChanges.tradeId, trade.id), eq(tradeStateChanges.action, 'DISPUTE')))
     .orderBy(desc(tradeStateChanges.id))
@@ -66,6 +70,12 @@ export async function returnTradeFromWithdrawnDispute(
   // The row that was live when the dispute opened: still pending, or closed by a sweep since then
   // because the trade was not where the clock runs. A row met or elapsed before the dispute is
   // history, and resumes nothing.
+  //
+  // Compared in SQL against the state change row itself, not against `disputedAt`: Postgres keeps
+  // microseconds and a JS Date keeps milliseconds, so a deadline created in the same millisecond as
+  // the dispute would otherwise look newer than it and be missed. A sweep stamps `resolved_at` from
+  // the app's clock, in milliseconds, hence the truncation on that side.
+  const disputeMoment = sql`(SELECT occurred_at FROM trade.trade_state_changes WHERE id = ${opened.id})`;
   const [live] = kind
     ? await tx
         .select()
@@ -74,10 +84,13 @@ export async function returnTradeFromWithdrawnDispute(
           and(
             eq(tradeDeadlines.tradeId, trade.id),
             eq(tradeDeadlines.kind, kind),
-            lte(tradeDeadlines.createdAt, disputedAt),
+            sql`${tradeDeadlines.createdAt} <= ${disputeMoment}`,
             or(
               eq(tradeDeadlines.status, 'PENDING'),
-              and(eq(tradeDeadlines.status, 'CANCELLED'), gte(tradeDeadlines.resolvedAt, disputedAt)),
+              and(
+                eq(tradeDeadlines.status, 'CANCELLED'),
+                sql`${tradeDeadlines.resolvedAt} >= date_trunc('milliseconds', ${disputeMoment})`,
+              ),
             ),
           ),
         )
