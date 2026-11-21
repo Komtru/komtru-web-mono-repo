@@ -58,8 +58,12 @@ export function planDisputeWithdrawal(input: {
     return { to, clock: null };
   }
   const remainingMs = remainingAtDispute(input.clockDueAt, input.disputedAt);
+  // Counted from the withdrawal, or from the dispute if the app's clock reads earlier than the
+  // database's stamp on it. That also means a resumed deadline is never earlier than the one it
+  // replaces, which `trade_deadlines_never_shortened` insists on.
+  const from = Math.max(input.now.getTime(), input.disputedAt.getTime());
   return {
     to,
-    clock: { kind: RESUMED_CLOCK[to], remainingMs, dueAt: new Date(input.now.getTime() + remainingMs) },
+    clock: { kind: RESUMED_CLOCK[to], remainingMs, dueAt: new Date(from + remainingMs) },
   };
 }

@@ -58,6 +58,19 @@ describe('planDisputeWithdrawal', () => {
     expect(plan.clock?.dueAt).toEqual(new Date(later.getTime() + 2 * HOUR));
   });
 
+  // The dispute's moment is stamped by the database's clock and the withdrawal's by the app's. A
+  // withdrawal that reads a moment earlier must not end the window before it would have ended anyway.
+  it('counts from the dispute, not before it, when the clocks disagree', () => {
+    const dueAt = new Date(disputedAt.getTime() + 4 * HOUR);
+    const plan = planDisputeWithdrawal({
+      disputedFrom: 'INSPECTION',
+      disputedAt,
+      now: new Date(disputedAt.getTime() - 50),
+      clockDueAt: dueAt,
+    });
+    expect(plan.clock?.dueAt).toEqual(dueAt);
+  });
+
   it.each([
     ['SHIPPED', 'DELIVERY'],
     ['UNCONFIRMED_DELIVERY', 'UNCONFIRMED_DELIVERY_GRACE'],
