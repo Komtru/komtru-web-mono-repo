@@ -185,6 +185,12 @@ export interface WithdrawInput {
  * SP-M23. Only the person who opened the dispute may withdraw it, and only while it is still in
  * mediation: once a reviewer is involved, closing the case is their decision to record, not a
  * party's to take back.
+ *
+ * F-032 (owner, 2026-11-20): withdrawing also hands the trade back to the status it was disputed
+ * from, with that status's clock resuming on the time it had left when the case was opened. One
+ * transaction: the case is locked, closed, and the trade moved, so a closed case can never leave the
+ * trade (and its escrow) stranded in DISPUTED. A second withdrawal finds the case CLOSED and is
+ * refused with 409 by `moveCase` before the trade is touched.
  */
 export async function withdrawDispute(
   ports: DisputePorts,
@@ -206,10 +212,21 @@ export async function withdrawDispute(
     set: { closedAt: now },
   });
 
+  const returned = await ports.returnTradeFromDispute(tx, {
+    tradeId: row.tradeId,
+    actorUserId: input.userId,
+    disputeId: row.id,
+    now,
+  });
+
   await writeDisputeAudit(tx, acting, DISPUTE_AUDIT.WITHDRAWN, {
     disputeId: row.id,
     tradeId: row.tradeId,
     reason: input.reason,
+    tradeReturnedTo: returned.to,
+    resumedClock: returned.clock?.kind ?? null,
+    resumedDueAt: returned.clock?.dueAt.toISOString() ?? null,
+    remainingMs: returned.clock?.remainingMs ?? null,
   });
 
   await publish(tx, disputeClosed, {

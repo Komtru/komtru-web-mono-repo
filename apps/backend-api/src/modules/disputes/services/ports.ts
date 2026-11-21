@@ -24,6 +24,13 @@ export interface DisputableTrade {
   currency: string;
 }
 
+/** Where a withdrawn dispute left the trade, as the withdrawal's audit row records it. */
+export interface TradeReturn {
+  to: string;
+  /** The resumed clock, or null where the trade had none running when the dispute opened. */
+  clock: { kind: string; remainingMs: number; dueAt: Date } | null;
+}
+
 /** One piece of media already on the trade, as the comparison view shows it. */
 export interface TradeMedia {
   id: string;
@@ -59,6 +66,17 @@ export interface DisputePorts {
    * two systems can never disagree about whether a trade is under dispute (M3 D1).
    */
   moveTradeToDisputed: (tx: Tx, input: { tradeId: string; actorUserId: string }) => Promise<void>;
+
+  /**
+   * F-032 (owner, 2026-11-20): the way back out. A withdrawn case hands the trade back to the status
+   * it was disputed from, with that status's clock resuming on the time it had left when the case was
+   * opened. M7 decides where and when; this module only asks, in the transaction that closes the
+   * case, so a closed case never leaves a trade stranded in DISPUTED.
+   */
+  returnTradeFromDispute: (
+    tx: Tx,
+    input: { tradeId: string; actorUserId: string; disputeId: string; now: Date },
+  ) => Promise<TradeReturn>;
 
   /** T-081: the seller's pre-shipment proof and the buyer's unboxing photos, from the trade. */
   tradeMedia: (tx: Tx, tradeId: string) => Promise<TradeMedia[]>;
