@@ -481,7 +481,13 @@ describe('withdrawing (SP-M23)', () => {
     await screen.findByText('Withdraw this dispute?');
     expect(screen.getByText('Only do this if it has really been sorted out.')).toBeTruthy();
     expect(screen.getByText('The dispute closes')).toBeTruthy();
-    expect(screen.getByText(/can’t be reopened after that/)).toBeTruthy();
+    // F-032 (owner, 2026-11-20): the trade goes back to where it was, with the time it had left,
+    // and it stays open to a new report until then. Nothing on the screen may promise otherwise.
+    expect(screen.getByText('Your trade picks up where it was')).toBeTruthy();
+    expect(screen.getByText('With the time it had left when you opened this dispute')).toBeTruthy();
+    expect(screen.getByText(/You can still report a new issue until then/)).toBeTruthy();
+    expect(screen.queryByText(/keeps running/)).toBeNull();
+    expect(screen.queryByText(/can’t be reopened/)).toBeNull();
 
     expect(screen.getByRole('button', { name: 'Withdraw the dispute' })).toHaveProperty('disabled', true);
     await expectNoAxeViolations(container);

@@ -4,10 +4,13 @@
 // consequences stated before they do it.
 //
 // The three "what happens" steps are the point of the screen, and each one is a real consequence
-// the platform will carry out: the case closes, the other side is told, and the inspection window
-// the trade was already running keeps running. The screen states the first two plainly; it states
-// the third only in general terms, because the inspection deadline belongs to the trade and this
-// screen has not read it.
+// the platform will carry out (F-032, owner's rule of 2026-11-20): the case closes and the other side
+// is told; the trade goes back to the status it was disputed from, and the clock running there
+// resumes with the time it had left when the dispute was opened (an inspection window, or a delivery
+// or grace period before one); and payment is still released only when the buyer confirms or the
+// inspection time runs out, with a new report possible until then. The steps say this in general
+// terms, true in all three cases, because the trade reads DISPUTED here and the screen cannot
+// know which of them applies.
 import { useState } from 'react';
 import type { DisputeDetail } from '@komtru/api-client';
 import { useWithdrawDispute } from '@komtru/api-client/react';
@@ -74,15 +77,15 @@ function Form({ id, dispute }: { id: string; dispute: DisputeDetail }): React.JS
         steps={[
           { id: 'closes', title: 'The dispute closes', detail: 'The other side is told', state: 'active' },
           {
-            id: 'inspection',
-            title: 'Your inspection window keeps running',
-            detail: 'Where the trade still has one',
+            id: 'resumes',
+            title: 'Your trade picks up where it was',
+            detail: 'With the time it had left when you opened this dispute',
             state: 'pending',
           },
           {
             id: 'release',
-            title: 'Payment is released when you confirm or the window ends',
-            detail: 'It can’t be reopened after that',
+            title: 'Payment is released when you confirm or the inspection time runs out',
+            detail: 'You can still report a new issue until then',
             state: 'pending',
           },
         ]}

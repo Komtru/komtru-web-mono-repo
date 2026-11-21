@@ -62,9 +62,14 @@ amount is restated beside them.
 the only dispute screen on the trade-code scheme. The app addresses every trade sub-route by uuid; one screen on a
 different scheme would be the only place in the app where a trade code appears in a path.
 
-**SP-M23 — "41h left" on the inspection step is not drawn.** The inspection window belongs to the trade and this
-screen has not read it. The step says the true general thing — the window keeps running where the trade still has
-one — without a number.
+**SP-M23 — "41h left" on the inspection step is not drawn, and the steps say what F-032 does.** Withdrawing
+returns the trade to the status it was disputed from, with that status's clock resuming on the time it had left
+when the dispute was opened (owner, 2026-11-20). Which status that is, and so which clock, is not visible here:
+the trade reads `DISPUTED`. So the steps say the rule in terms true in all three cases: "Your trade picks up
+where it was", "With the time it had left when you opened this dispute", and a new issue can still be reported
+until payment is released. The reference's "It can't be reopened after that" is dropped because it is false
+now that a second case can be opened. The earlier "Your inspection window keeps running" was also false: the
+window stops while a case is open and resumes on withdrawal.
 
 **SP-M23 — it is offered only to the person who opened the case, and only during mediation.** The reference
 presents the screen unconditionally. The platform allows the withdrawal only from `MEDIATION` and only to the
