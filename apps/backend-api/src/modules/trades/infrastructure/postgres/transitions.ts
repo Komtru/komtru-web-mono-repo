@@ -118,6 +118,9 @@ const STATUS_TIMESTAMPS: Partial<Record<TradeStatus, readonly TimestampColumn[]>
   INSPECTION: ['inspectionStartedAt', 'deliveryConfirmedAt'],
 };
 
+/** Actions that go back to a status the trade has already been in; see applyTransition. */
+const RETURNING_ACTIONS: readonly TradeAction[] = ['WITHDRAW_DISPUTE'];
+
 const now = (): SQL => sql`now()`;
 
 /** The envelope's actor is a session scope; the trade's own actor type is kept in the payload. */
@@ -144,7 +147,11 @@ export async function applyTransition(tx: Tx, input: TransitionInput): Promise<T
   }
 
   const timestamps: Partial<Record<TimestampColumn, SQL>> = {};
-  for (const column of [...(ACTION_TIMESTAMPS[action] ?? []), ...(STATUS_TIMESTAMPS[to] ?? [])]) {
+  // A withdrawn dispute (F-032) returns the trade to a status it already reached once. Stamping the
+  // status's timestamps again would rewrite history — "inspection started" would jump to the
+  // withdrawal — so a return keeps the ones the first arrival wrote.
+  const statusTimestamps = RETURNING_ACTIONS.includes(action) ? [] : (STATUS_TIMESTAMPS[to] ?? []);
+  for (const column of [...(ACTION_TIMESTAMPS[action] ?? []), ...statusTimestamps]) {
     timestamps[column] = now();
   }
 

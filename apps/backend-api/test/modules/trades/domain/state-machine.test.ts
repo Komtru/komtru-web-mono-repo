@@ -49,6 +49,10 @@ const EVERY_VALID_EDGE: [TradeAction, TradeStatus, TradeStatus][] = [
   ['DISPUTE', 'INSPECTION', 'DISPUTED'],
   ['RESOLVE_DISPUTE', 'DISPUTED', 'RESOLVED_REFUNDED'],
   ['RESOLVE_DISPUTE', 'DISPUTED', 'RESOLVED_RELEASED'],
+  // F-032 (owner, 2026-11-20): a withdrawn dispute hands the trade back to where it was disputed from.
+  ['WITHDRAW_DISPUTE', 'DISPUTED', 'SHIPPED'],
+  ['WITHDRAW_DISPUTE', 'DISPUTED', 'UNCONFIRMED_DELIVERY'],
+  ['WITHDRAW_DISPUTE', 'DISPUTED', 'INSPECTION'],
 ];
 
 /** One jump per state that design §6.2 does not draw, chosen to be the tempting one. */
@@ -72,6 +76,10 @@ const INVALID_JUMPS: [TradeAction, TradeStatus, TradeStatus][] = [
   ['EXPIRE', 'FUNDED', 'EXPIRED'],
   ['REFUND_CANCELLATION', 'SHIPPED', 'CANCELLED_REFUNDED'],
   ['DECLINE', 'PENDING_PAYMENT', 'DECLINED'],
+  // A withdrawal goes back, never on: it must not become a way to complete or settle a trade.
+  ['WITHDRAW_DISPUTE', 'DISPUTED', 'COMPLETED'],
+  ['WITHDRAW_DISPUTE', 'DISPUTED', 'FUNDED'],
+  ['WITHDRAW_DISPUTE', 'INSPECTION', 'INSPECTION'],
 ];
 
 const rank = (status: TradeStatus) => TRADE_STATUSES.indexOf(status);
@@ -121,15 +129,28 @@ describe('canTransition', () => {
     }
   });
 
-  // The one property that makes a status safe to reason about: it only ever moves on.
-  it('only moves forwards, except the counter-proposal that keeps the turn', () => {
+  // The one property that makes a status safe to reason about: it only ever moves on. Two exceptions,
+  // both named: the counter-proposal keeps the turn, and a withdrawn dispute returns the trade to a
+  // status it could have been disputed from, and to nowhere else.
+  it('only moves forwards, except the counter-proposal and the dispute withdrawal', () => {
     for (const [action, from, to] of EVERY_VALID_EDGE) {
       if (action === 'COUNTER_PROPOSE') {
         expect(from).toBe(to);
         continue;
       }
+      if (action === 'WITHDRAW_DISPUTE') {
+        expect(from).toBe('DISPUTED');
+        expect(sourceStatuses('DISPUTE', 'DISPUTED')).toContain(to);
+        continue;
+      }
       expect(rank(to)).toBeGreaterThan(rank(from));
     }
+  });
+
+  it('lets a withdrawal return the trade to exactly the statuses a dispute can be opened from', () => {
+    expect([...canTransition('WITHDRAW_DISPUTE', 'DISPUTED')].sort()).toEqual(
+      [...sourceStatuses('DISPUTE', 'DISPUTED')].sort(),
+    );
   });
 
   it('reaches every status from DRAFT', () => {

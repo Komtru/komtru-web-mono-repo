@@ -79,6 +79,9 @@ export const TRADE_ACTIONS = [
   'SETTLE',
   'DISPUTE',
   'RESOLVE_DISPUTE',
+  // F-032: a withdrawn dispute hands the trade back to the status it was disputed from. Last, because
+  // Postgres appends an enum value and the database's order is compared with this list.
+  'WITHDRAW_DISPUTE',
 ] as const;
 export const tradeActionSchema = z.enum(TRADE_ACTIONS);
 export type TradeAction = z.infer<typeof tradeActionSchema>;
@@ -284,6 +287,7 @@ export const TRADE_ACTIVITY_KINDS = [
   'REFUNDED',
   'DISPUTE_OPENED',
   'DISPUTE_RESOLVED',
+  'DISPUTE_WITHDRAWN',
   'DELIVERY_EXTENSION_REQUESTED',
   'DELIVERY_EXTENSION_ACCEPTED',
   'DELIVERY_EXTENSION_DECLINED',

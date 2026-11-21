@@ -289,6 +289,11 @@
       "tag": "0057_logistics_companies",
       "when": 1795186279893,
       "sha256": "011012fb4c89924a1acd53402f52cdd90a8a9e22db469f5564ee80d9408ccdf7"
+    },
+    {
+      "tag": "0058_dispute_withdrawal",
+      "when": 1795254816390,
+      "sha256": "959e56b0eec021478d74747ff67809a5f1d62d8f28c8419a088e9d7229203ab1"
     }
   ]
 }
