@@ -140,19 +140,33 @@ export const wrongCursor = () =>
  * commit together or not at all; this says which check stopped the money, so the reviewer knows whether
  * to wait (a hold) or to escalate (books that do not match).
  */
-export const settlementRefused = (detail: { outcome: 'HELD' | 'NOT_SETTLEABLE'; reason: string }) =>
-  new ApiError(
-    409,
-    'CONFLICT',
-    detail.outcome === 'HELD'
-      ? 'The trade is on hold, so the money cannot move yet'
-      : 'The decision cannot be carried out on this trade’s money',
-    detail.outcome === 'HELD'
-      ? 'Nothing was recorded. Decide again once the hold on the trade is lifted.'
-      : 'Nothing was recorded and nothing moved. Raise it with Finance before deciding again.',
-    undefined,
-    { reason: 'SETTLEMENT_REFUSED', settlement: detail.outcome, detail: detail.reason },
-  );
+export const settlementRefused = (
+  detail: { outcome: 'HELD' | 'NOT_SETTLEABLE'; reason: string },
+  audience: 'STAFF' | 'PARTY',
+) =>
+  audience === 'PARTY'
+    ? // A party accepting an offer learns only that it could not be carried out: why a trade is held (a
+      // fraud or compliance review) or what the ledger found is not theirs to read.
+      new ApiError(
+        409,
+        'CONFLICT',
+        'This agreement can’t be carried out right now',
+        'Nothing changed. Our team has been told and will look at the case.',
+        undefined,
+        { reason: 'SETTLEMENT_REFUSED' },
+      )
+    : new ApiError(
+        409,
+        'CONFLICT',
+        detail.outcome === 'HELD'
+          ? 'The trade is on hold, so the money cannot move yet'
+          : 'The decision cannot be carried out on this trade’s money',
+        detail.outcome === 'HELD'
+          ? 'Nothing was recorded. Decide again once the hold on the trade is lifted.'
+          : 'Nothing was recorded and nothing moved. Raise it with Finance before deciding again.',
+        undefined,
+        { reason: 'SETTLEMENT_REFUSED', settlement: detail.outcome, detail: detail.reason },
+      );
 
 /**
  * F-035: an overturn would change money that already moved when the case was decided (M3 §6), and no

@@ -144,6 +144,11 @@ export const grantEvidenceAccess: DisputePorts['grantEvidenceAccess'] = async (t
 export const settleDecision =
   (logger: Logger): DisputePorts['settleDecision'] =>
   async (tx, input) => {
+    // The trade first, FOR UPDATE: this transaction will move it, and taking the strongest lock up front
+    // keeps the order trade → charge that a concurrent refund decision also uses, so the two queue
+    // instead of deadlocking.
+    await tx.select({ id: trades.id }).from(trades).where(eq(trades.id, input.tradeId)).for('update');
+    const audience = input.actor.type === 'STAFF' ? 'STAFF' : 'PARTY';
     const settled = await settleDisputeDecision(
       tx,
       { logger },
@@ -158,14 +163,14 @@ export const settleDecision =
       },
     );
     if (settled.outcome === 'HELD') {
-      throw settlementRefused({ outcome: 'HELD', reason: settled.holds.join(', ') });
+      throw settlementRefused({ outcome: 'HELD', reason: settled.holds.join(', ') }, audience);
     }
     if (settled.outcome === 'NOT_SETTLEABLE') {
       logger.error(
         { disputeId: input.disputeId, tradeId: input.tradeId, reason: settled.reason },
         'disputes: a decision could not be settled',
       );
-      throw settlementRefused({ outcome: 'NOT_SETTLEABLE', reason: settled.reason });
+      throw settlementRefused({ outcome: 'NOT_SETTLEABLE', reason: settled.reason }, audience);
     }
 
     await applyTransition(tx, {

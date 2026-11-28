@@ -9,6 +9,10 @@
 // `payment.escrow_refunded` is published, which is what queues the provider-side refund (M8 §7: the
 // ledger records the decision first; the provider call executes it and may fail and retry on its own).
 //
+// Lock order: the caller holds the trade row FOR UPDATE before calling (the disputes adapter does), so
+// this function's FOR SHARE on the trade and FOR UPDATE on the charge can never deadlock against a
+// concurrent `decideRefund`, which takes the same two in the same order.
+//
 // Everything that must be true is checked before the first write, and every refusal is RETURNED, not
 // thrown: the caller turns it into a 409 that rolls the decision back. A database guard refusing (the
 // cumulative refund trigger, the one-live-full-refund index) still throws, and rolls back the same way.
@@ -29,6 +33,7 @@ import { refundReference, type RefundFeeTreatment } from '../domain/refunds.js';
 import {
   releaseAmounts,
   ReleaseSnapshotError,
+  ReleaseSplitError,
   type ReleaseAmounts,
   type SettlementShares,
 } from '../domain/release.js';
@@ -126,6 +131,11 @@ export async function settleDisputeDecision(
     ...(input.causationId ? { causationId: input.causationId } : {}),
   }).catch((error: unknown) => {
     if (error instanceof IdempotencyKeyConflictError) return null;
+    // Q4's flag is read from the stored snapshot only on a full refund, inside the planning step, so an
+    // unreadable snapshot surfaces here rather than in the checks above. A finding, not a crash.
+    if (error instanceof ReleaseSnapshotError || error instanceof ReleaseSplitError) {
+      return { outcome: 'NOT_RELEASABLE' as const, reason: error.detail };
+    }
     throw error;
   });
 
@@ -145,7 +155,9 @@ export async function settleDisputeDecision(
     };
   }
 
-  // What the refund row says about the fee: Q4's treatment as the split applied it. A partial refund
+  // What the refund row says about the fee: Q4's treatment as the split applied it. On a partial the
+  // split RECOGNISED the fee (the release event says so, and is the authority); the row says RETAIN only
+  // because migration 0049 allows nothing else on a PARTIAL row — the fee was retained, not refunded. A partial refund
   // row is always RETAIN (migration 0049's rule, and Q4's "retained on partial outcomes").
   const feeRefunded = released.shares.feeTreatment === 'REFUND';
   const feeTreatment: RefundFeeTreatment = feeRefunded ? 'REFUND' : scope === 'FULL' ? 'RECOGNISE' : 'RETAIN';

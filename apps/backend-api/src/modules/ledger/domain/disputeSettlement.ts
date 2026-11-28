@@ -6,7 +6,9 @@
 //   * the buyer's award is paid whole out of the escrowed item, and the platform commission comes out
 //     of the SELLER's share, whole — not pro rata (owner ruling, RUN_LOG 2026-11-19);
 //   * the commission is the one the trade froze at acceptance (design §6.5): never recomputed;
-//   * a full refund takes no commission, because the seller is paid nothing to take it from;
+//   * a full refund takes no commission, because the seller is paid nothing to take it from — a reading
+//     of the same ruling ("deducted from what remains to the seller"), reported with the owner question
+//     below;
 //   * the buyer protection fee is Q4's, decided by `feeTreatmentForSplit` from the trade's snapshot.
 //
 // The one case nothing on record decides: a seller share SMALLER than the frozen commission. Taking

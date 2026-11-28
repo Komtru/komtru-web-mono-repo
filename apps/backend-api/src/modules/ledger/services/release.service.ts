@@ -45,9 +45,9 @@ import { postJournal } from './journal.service.js';
  * Where a trade may be when its escrow is settled.
  *
  * A normal release answers `trade.completed`. A dispute split (T-080) is posted while the trade is
- * still `DISPUTED` — M7 moves it to `RESOLVED_*` on the strength of this event, the same way it
- * moves `COMPLETED → SETTLED` — so the two resolved states are allowed as well, for a resolution
- * whose posting is retried after the transition landed.
+ * still `DISPUTED`; since F-035 the disputes module moves it to `RESOLVED_*` in the same transaction,
+ * right after this posting, not on the strength of this event. The two resolved states stay allowed so
+ * a settlement is never refused by the order the two steps run in.
  */
 export const RELEASABLE_STATUSES: Readonly<Record<Settlement['kind'], readonly string[]>> = {
   RELEASE: ['COMPLETED'],

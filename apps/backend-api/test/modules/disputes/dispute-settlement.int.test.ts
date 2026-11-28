@@ -27,7 +27,13 @@ import {
   sweepEvidenceDeadlines,
   sweepMediationDeadlines,
 } from '../../../src/modules/disputes/services/sweeps.js';
-import { accountBalance, type AccountRef } from '../../../src/modules/ledger/index.js';
+import {
+  accountBalance,
+  postJournal,
+  refundFailureLines,
+  type AccountRef,
+} from '../../../src/modules/ledger/index.js';
+import { insertRow } from '../trades/support.js';
 import { createLogger } from '../../../src/platform/logger.js';
 import { infraEnabled, testRedisEnv, testRedisUrl } from '../../support/db-urls.js';
 import { useTestDatabase } from '../../support/db.js';
@@ -93,6 +99,7 @@ describe.runIf(infraEnabled)('executing a dispute decision (F-035)', () => {
   };
   const refundsOf = async (tradeId: string) => {
     const { rows } = await t.owner().query<{
+      id: string;
       scope: string;
       amount_minor: string;
       item_amount_minor: string;
@@ -104,7 +111,7 @@ describe.runIf(infraEnabled)('executing a dispute decision (F-035)', () => {
     return rows;
   };
 
-  async function underReview(options: { refundableOnFullRefund?: boolean } = {}) {
+  async function underReview(options: { refundableOnFullRefund?: boolean; commission?: bigint } = {}) {
     clock = new Date('2026-11-19T09:00:00.000Z');
     const trade = await fundedTradeWithCharge(t, { status: 'INSPECTION', ...options });
     const dispute = await db().transaction((tx) =>
@@ -277,5 +284,72 @@ describe.runIf(infraEnabled)('executing a dispute decision (F-035)', () => {
     const summary = await settlementSummary(db());
     expect(summary.inProgress).toBeGreaterThanOrEqual(1);
     expect(trade.tradeId).toBe(detail.tradeId);
+  });
+
+  it('a partial with a frozen commission takes it, whole, from the seller’s share', async () => {
+    const commission = 900_000n;
+    const { trade, dispute } = await underReview({ commission });
+    const reviewer = (await seedUser(t.app())).userId;
+    const award = 15_000_000n;
+    await decide(dispute.id, reviewer, 'REFUND_BUYER_PARTIAL', award);
+
+    expect(await balance(payable(trade))).toBe(ITEM - award - commission);
+    expect(await balance({ type: 'PLATFORM_FEE_REVENUE' })).toBe(commission);
+    const [refund] = await refundsOf(trade.tradeId);
+    expect(refund).toMatchObject({ amount_minor: award.toString() });
+  });
+
+  it('refuses a seller share smaller than the frozen commission, and records nothing', async () => {
+    const { trade, dispute } = await underReview({ commission: 900_000n });
+    const reviewer = (await seedUser(t.app())).userId;
+    await expect(decide(dispute.id, reviewer, 'REFUND_BUYER_PARTIAL', ITEM - 500_000n)).rejects.toMatchObject(
+      {
+        status: 409,
+      },
+    );
+    expect(await tradeStatus(trade.tradeId)).toBe('DISPUTED');
+    expect(await balance(escrow(trade))).toBe(ITEM);
+  });
+
+  it('refuses while the trade is held, and decides once the hold is lifted', async () => {
+    const { trade, dispute } = await underReview();
+    const holdId = await insertRow(t.app(), 'trade.trade_holds', {
+      trade_id: trade.tradeId,
+      source: 'RISK',
+      reason: 'under review',
+      placed_by_actor_type: 'SYSTEM',
+    });
+    const reviewer = (await seedUser(t.app())).userId;
+    await expect(decide(dispute.id, reviewer, 'REFUND_BUYER_FULL', ITEM)).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(await tradeStatus(trade.tradeId)).toBe('DISPUTED');
+    expect(await balance(escrow(trade))).toBe(ITEM);
+    expect(await refundsOf(trade.tradeId)).toHaveLength(0);
+
+    await t.owner().query('UPDATE trade.trade_holds SET released_at = now() WHERE id = $1', [holdId]);
+    await decide(dispute.id, reviewer, 'REFUND_BUYER_FULL', ITEM);
+    expect(await tradeStatus(trade.tradeId)).toBe('RESOLVED_REFUNDED');
+  });
+
+  it('a failed dispute refund puts what the buyer is owed back on the trade’s liabilities', async () => {
+    const { trade, dispute } = await underReview();
+    const reviewer = (await seedUser(t.app())).userId;
+    await decide(dispute.id, reviewer, 'REFUND_BUYER_FULL', ITEM);
+    const [refund] = await refundsOf(trade.tradeId);
+    // The failure journal the dispatch posts (refundDispatch.service.ts), from the row as written.
+    await db().transaction((tx) =>
+      postJournal(tx, {
+        idempotencyKey: `refund:${refund!.id}:failed`,
+        description: 'refund failed',
+        tradeId: trade.tradeId,
+        lines: refundFailureLines(trade.tradeId, {
+          itemAmountMinor: BigInt(refund!.item_amount_minor),
+          feeAmountMinor: BigInt(refund!.fee_amount_minor),
+        }),
+      }),
+    );
+    expect(await balance(escrow(trade))).toBe(ITEM);
+    expect(await balance(feeLiability(trade))).toBe(FEE);
   });
 });
