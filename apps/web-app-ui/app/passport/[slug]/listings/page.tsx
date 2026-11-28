@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { PublicShell } from '@komtru/ui-kit';
-import { PassportTabs, tabOf } from '../../../../src/passport/PassportTabs';
+import { PassportTabs } from '../../../../src/passport/PassportTabs';
+import { tabOf } from '../../../../src/passport/tabs';
 
 export const metadata: Metadata = { title: 'Seller profile' };
 

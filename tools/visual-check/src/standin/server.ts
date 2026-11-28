@@ -17,7 +17,11 @@ import {
   geoStates,
   inspectionFor,
   meFor,
+  myPassportFor,
+  myRatingsFor,
   merchantApplicationFor,
+  passportFor,
+  passportRatingsFor,
   paymentStatusFor,
   payoutAccountsFor,
   payoutBanks,
@@ -242,6 +246,41 @@ const ROUTES: readonly Route[] = [
     path: '/me/addresses',
     kind: 'consumer',
     handle: ({ persona }) => page(addressesFor(persona.id)),
+  },
+  {
+    // F-016: a public Trust Passport, read by a stranger.
+    method: 'GET',
+    path: '/passports/:slug',
+    kind: 'anonymous',
+    handle: ({ slug }) => {
+      const passport = passportFor(slug ?? '');
+      return passport === null ? problem(404, 'No Trust Passport here') : { status: 200, body: passport };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/passports/:slug/ratings',
+    kind: 'anonymous',
+    handle: ({ slug }) => page(passportRatingsFor(slug ?? '')),
+  },
+  {
+    method: 'GET',
+    path: '/me/passport',
+    kind: 'consumer',
+    handle: ({ persona }) => ({ status: 200, body: myPassportFor(persona.id) }),
+  },
+  {
+    method: 'GET',
+    path: '/me/passport/ratings',
+    kind: 'consumer',
+    handle: ({ persona }) => page(myRatingsFor(persona.id)),
+  },
+  {
+    // I4: nobody in the fixtures has blocked anyone.
+    method: 'GET',
+    path: '/passports/:slug/relationship',
+    kind: 'consumer',
+    handle: () => ({ status: 200, body: { blocked: false } }),
   },
   {
     // Start a Trade's category list (CT-B1, CT-S1). Page-paged, unlike the cursor lists above.

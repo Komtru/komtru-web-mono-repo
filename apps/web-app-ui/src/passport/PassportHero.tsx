@@ -1,7 +1,6 @@
 'use client';
 
 import type { Passport } from '@komtru/api-client';
-import { Avatar } from '@komtru/ui-kit';
 import { activeSince, fulfilmentLabel, initialsOf, subtitleOf } from './format';
 
 const VERIFIED_CHIP =
@@ -31,11 +30,12 @@ export function PassportHero({
       className="mb-[16px] rounded-lg bg-komtru-midnight p-[20px] text-pure-white"
     >
       <div className="flex items-start justify-between">
-        <Avatar
-          initials={initialsOf(passport.displayName)}
-          size="lg"
-          className="!bg-white/15 !text-pure-white"
-        />
+        <div
+          aria-hidden
+          className="flex h-[44px] w-[44px] items-center justify-center rounded-[50%] bg-white/15 text-[15px] font-semibold text-pure-white"
+        >
+          {initialsOf(passport.displayName)}
+        </div>
         {(verified || idVerified) && (
           <span className={VERIFIED_CHIP}>
             <i aria-hidden className="h-[6px] w-[6px] rounded-[50%] bg-trust-emerald" />

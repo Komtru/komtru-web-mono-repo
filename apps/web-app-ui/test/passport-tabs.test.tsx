@@ -2,7 +2,8 @@
 // F-016 (I2): the profile's Listings, Reviews and About.
 import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PassportTabs, tabOf } from '../src/passport/PassportTabs';
+import { PassportTabs } from '../src/passport/PassportTabs';
+import { tabOf } from '../src/passport/tabs';
 import { expectNoAxeViolations } from './axe';
 import { newcomer, passport, rating } from './support/passport';
 import { answerWith, callsTo, page, renderWithApi, type CallFn } from './support/trade';

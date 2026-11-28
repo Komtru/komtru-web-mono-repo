@@ -10,7 +10,9 @@ import {
   disputeSchema,
   getDeliveryDeadline,
   getInspection,
+  getPassport,
   getPayoutSummary,
+  listPassportRatings,
   listBanks,
   listStateCities,
   listStates,
@@ -42,6 +44,11 @@ import {
   inspectionFor,
   meFor,
   merchantApplicationFor,
+  myPassportFor,
+  myRatingsFor,
+  PASSPORT_SLUG,
+  passportFor,
+  passportRatingsFor,
   paymentStatusFor,
   payoutAccountsFor,
   payoutBanks,
@@ -104,6 +111,19 @@ export function checkFixtures(): void {
     });
   }
   check(failures, 'payout banks', listBanks.schema.response, { banks: payoutBanks() });
+  // F-016 the Trust Passport
+  check(failures, 'the public passport', getPassport.schema.response, passportFor(PASSPORT_SLUG));
+  check(failures, 'the public ratings', listPassportRatings.schema.response, {
+    items: passportRatingsFor(PASSPORT_SLUG),
+    nextCursor: null,
+  });
+  for (const persona of PERSONA_IDS.filter(isConsumerPersona)) {
+    check(failures, `my passport for ${persona}`, getPassport.schema.response, myPassportFor(persona));
+    check(failures, `my ratings for ${persona}`, listPassportRatings.schema.response, {
+      items: myRatingsFor(persona),
+      nextCursor: null,
+    });
+  }
   checkLogisticsFixtures(failures, check);
   if (failures.length > 0) {
     throw new Error(

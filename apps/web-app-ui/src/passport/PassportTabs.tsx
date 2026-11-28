@@ -16,11 +16,7 @@ import { activeSince, fulfilmentLabel, memberSinceYear } from './format';
 import { passportHref, startTradeHref } from './links';
 import { PassportFailed, PassportLoading } from './PassportStates';
 import { ReviewList } from './Reviews';
-
-export type PassportTab = 'listings' | 'reviews' | 'about';
-
-export const tabOf = (raw: string | string[] | undefined): PassportTab =>
-  raw === 'reviews' || raw === 'about' ? raw : 'listings';
+import type { PassportTab } from './tabs';
 
 /**
  * I2: the profile as three views of one seller. Listings are a merchant storefront, which does not exist in
