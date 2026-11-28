@@ -113,6 +113,7 @@ One app for every consumer with no buyer or seller views (design C22, §6.3), pl
 - **Depends on:** T-055, T-051, T-073, T-110, T-190
 - **Notes:** SO3 changes from optional to mandatory CAC upload, and Submit stays disabled until the CAC documents are attached. Until operations approves, the applicant sees a submitted, in-review state, and a changes-requested state that reopens the named fields. Both deviate from the reference and are listed in the visual check.
 - **Reframed 2026-11-19 by the owner, and this supersedes the reference's wording.** There is no "become a seller" step: every account is already both buyer and seller. These screens are the **merchant verification** flow, and merchant status is what they earn. The entry point is Account › Verification › "Merchant verification". Routes are `/account/verification/merchant{,/start,/category,/verify-business,/payout,/verified}`; the earlier `/sell/*` and `/shop/verification` paths never shipped. SO5 is "You're a verified merchant", not "your shop is live" — nothing goes live, and listing for discovery is F-041, which merchant status gates. Overrides of the reference are recorded in `docs/ui-review/T-121/`.
+- **Visual check (2026-11-28):** run on all seven screens against the platform stand-in (`pnpm visual-check --walk`); the records and remaining deviations are in `docs/ui-review/T-121/`. The staff review screen OP-61 is T-154.
 
 ### T-122 — Shop and listings
 

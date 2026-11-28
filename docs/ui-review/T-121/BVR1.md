@@ -1,9 +1,9 @@
 # BVR1 — Business Verification Rejected (T-121)
 
 - **Reference:** `docs/design-reference/Komtru — UI Living Master v2.html` line 5985 — Seller — Mandatory Proof, Counter-Proposal, Post-Acceptance — Mobile Web
-- **Built:** http://localhost:3916/account/verification/merchant
+- **Built:** http://localhost:3941/account/verification/merchant
 - **Frame:** mobile, 340px reference frame; compared at 340 × 660
-- **Differing pixels:** 31,836 of 224,400 (14.19%)
+- **Differing pixels:** 33,616 of 224,400 (14.98%)
 - **Side by side:** `BVR1.png` (reference · built · heat map) — **heat map:** `BVR1.diff.png`
 
 ## Deviations
@@ -23,3 +23,5 @@
 - **Shell.** The bottom tab bar shows the buyer tabs, as on M2.
 
 **Code:** `apps/web-app-ui/src/sell/Verification.tsx` (`Rejected`).
+
+**Stand-in run, 2026-11-28 (application rejected, seller persona), re-run for F-040 close-out:** 33,616 of 224,400 (14.98%), same layout as the earlier run. The heat map is the row labels and the "Why" panel sitting about 8px lower than the reference (the built page has the app shell's top bar, the reference does not) and the actions directly under the list; the reference pins them to the foot.
