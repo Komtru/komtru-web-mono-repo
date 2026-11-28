@@ -30,7 +30,8 @@ const GENERIC_MARK = (
 );
 
 /** The tile's mark and its tint, by the category's code. A category with no drawing of its own gets the generic box. */
-function markFor(code: string): { mark: React.ReactNode; tint: string; stroke: string } {
+function markFor(categoryCode: string): { mark: React.ReactNode; tint: string; stroke: string } {
+  const code = categoryCode.toLowerCase();
   if (code === 'electronics') {
     return { mark: ELECTRONICS_MARK, tint: 'bg-trust-indigo-soft', stroke: 'stroke-info-on-soft' };
   }
@@ -129,7 +130,7 @@ function SellPicker({
         This decides the inspection window and refund terms buyers see on your listings — Electronics runs 48
         hours, Fashion &amp; Luxury runs 24.
       </p>
-      <div className="grid grid-cols-1 gap-[10px] sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-[10px]">
         {standards.map((standard) => {
           const pressed = values.categories.includes(standard.categoryCode);
           const { mark, tint, stroke } = markFor(standard.categoryCode);
