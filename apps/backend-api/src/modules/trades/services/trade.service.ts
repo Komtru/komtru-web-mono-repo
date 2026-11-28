@@ -174,7 +174,7 @@ export type TradeView = {
   id: string;
   tradeCode: string;
   /**
-   * `https://app.komtru.com/trades/<code>`: what an initiator can share. It is only the code in a link, so
+   * `<this backend's app>/trades/<code>` (`NOTIFY_APP_URL`, production's app if unset): what an initiator can share. It is only the code in a link, so
    * holding it opens nothing: `GET /trades/by-code/:code` answers a party or the named invitee, and
    * everyone else the same as a code that does not exist. No token scheme (see the plan).
    */

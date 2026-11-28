@@ -61,6 +61,7 @@ import {
   pushHandler,
   tradeRoomAuthorizer,
 } from './infrastructure/realtime.js';
+import { configureTradeAppOrigin } from './infrastructure/notifications.js';
 import { claimTradeInvitation, expireTradeInvitation } from './services/proposal.service.js';
 
 export interface TradesModuleOptions {
@@ -161,6 +162,8 @@ export function buildEvidenceDeps(deps: TradeDeps): EvidenceDeps {
 }
 
 export function createTradesModule(options: TradesModuleOptions): KomtruModule {
+  // A trade's share link opens on this backend's app: staging.komtru.com on staging, not production.
+  configureTradeAppOrigin(options.config.notify.appUrl);
   const deps = buildTradeDeps(options);
   const fulfilment = buildFulfilmentDeps(deps);
   const inspection = buildInspectionDeps(deps, options.hasOpenDispute);

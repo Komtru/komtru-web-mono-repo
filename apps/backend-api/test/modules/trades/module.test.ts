@@ -1,7 +1,11 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call -- a vi.fn spy's recorded calls are untyped */
 // What the trades module registers with the platform (T-064 adds a schedule and a subscriber).
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTradesModule } from '../../../src/modules/trades/module.js';
+import {
+  configureTradeAppOrigin,
+  tradeDeepLink,
+} from '../../../src/modules/trades/infrastructure/notifications.js';
 import { TRADE_PUSHES } from '../../../src/modules/trades/infrastructure/realtime.js';
 import { routeLabel } from '../../../src/platform/http/route.js';
 import { testConfig, testLogger } from '../identity/support.js';
@@ -24,6 +28,24 @@ const module = (g = gateway()) =>
   });
 
 describe('the trades module', () => {
+  afterEach(() => {
+    configureTradeAppOrigin(undefined);
+  });
+
+  it("shares a trade on this backend's app (NOTIFY_APP_URL), so staging never hands out a production link", () => {
+    createTradesModule({
+      gateway: gateway(),
+      db: {} as never,
+      redis: {} as never,
+      logger: testLogger,
+      config: testConfig({
+        IDENTITY_HMAC_PEPPER: 'a-pepper-for-tests-0123456789abc',
+        NOTIFY_APP_URL: 'https://staging.komtru.com',
+      }),
+    });
+    expect(tradeDeepLink('KMT-7398512-NG')).toBe('https://staging.komtru.com/trades/KMT-7398512-NG');
+  });
+
   it('mounts the proposal and the fulfilment routes together', () => {
     const labels = (module().routes ?? []).map(routeLabel);
     expect(labels).toContain('POST /trades/:id/accept');

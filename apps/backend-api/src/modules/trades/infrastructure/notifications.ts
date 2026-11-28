@@ -32,9 +32,30 @@ import {
 } from '../domain/inspectionEvents.js';
 import { trades } from './postgres/schema/trades.js';
 
-/** Where a trade opens in the app. The origin is the app's, not the API's (`api.komtru.com`). */
-export const APP_ORIGIN = 'https://app.komtru.com';
-export const tradeDeepLink = (tradeCode: string): string => `${APP_ORIGIN}/trades/${tradeCode}`;
+/**
+ * Where a trade opens in the app. The origin is the app's, not the API's (`api.komtru.com`), and it is
+ * THIS backend's app (`NOTIFY_APP_URL`, `config.notify.appUrl`): staging's links open on staging. The
+ * production app is only the fallback for a backend that names none.
+ */
+const DEFAULT_APP_ORIGIN = 'https://app.komtru.com';
+let configuredAppOrigin = DEFAULT_APP_ORIGIN;
+
+/**
+ * Set once when the trades module is built, from `config.notify.appUrl`, for the trade view's share
+ * link (`TradeView.shareUrl`), which is built far from any config. `undefined` restores the fallback.
+ * A notification does not depend on this: notify hands its audience the links explicitly.
+ */
+export function configureTradeAppOrigin(appUrl: string | undefined): void {
+  configuredAppOrigin = appUrl ?? DEFAULT_APP_ORIGIN;
+}
+
+export const tradeDeepLink = (tradeCode: string, appUrl: string = configuredAppOrigin): string =>
+  `${appUrl.replace(/\/+$/, '')}/trades/${tradeCode}`;
+
+/** What notify's binding passes along: the app this backend links to. */
+export interface TradeLinks {
+  appUrl: string;
+}
 
 export type TradeRole = 'BUYER' | 'SELLER';
 
@@ -388,6 +409,7 @@ export function audienceFor(
   p: TradeNotificationPlan,
   payload: unknown,
   parties: TradeAudienceParties,
+  links?: TradeLinks,
 ): TradeRecipient[] {
   const { tradeCode } = payload as { tradeCode: string };
   const audience = typeof p.audience === 'function' ? p.audience(payload) : p.audience;
@@ -397,7 +419,7 @@ export function audienceFor(
     if (!userId) continue;
     recipients.push({
       userId,
-      variables: { tradeCode, link: tradeDeepLink(tradeCode), ...p.extra?.(payload, role) },
+      variables: { tradeCode, link: tradeDeepLink(tradeCode, links?.appUrl), ...p.extra?.(payload, role) },
     });
   }
   return recipients;
@@ -408,6 +430,7 @@ export async function resolveTradeAudience(
   tx: Tx,
   p: TradeNotificationPlan,
   payload: unknown,
+  links?: TradeLinks,
 ): Promise<TradeRecipient[]> {
   if (!p.applies(payload)) return [];
   const { tradeId } = payload as { tradeId: string };
@@ -420,5 +443,5 @@ export async function resolveTradeAudience(
     .from(trades)
     .where(eq(trades.id, tradeId));
   // A trade that is gone has no one to tell. Not an error: a retry cannot bring it back.
-  return row ? audienceFor(p, payload, row) : [];
+  return row ? audienceFor(p, payload, row, links) : [];
 }
