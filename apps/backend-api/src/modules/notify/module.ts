@@ -103,7 +103,7 @@ export function createNotifyModule(options: NotifyModuleOptions = {}): KomtruMod
                 templateKey: binding.templateKey,
                 recipients: binding.audience
                   ? await binding.audience(envelope.payload, tx)
-                  : binding.recipients(envelope.payload),
+                  : binding.recipients(envelope.payload, { appUrl: config.appUrl }),
               },
             );
             // Returned, not awaited here: the bus runs this once the rows above are committed.

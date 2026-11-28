@@ -62,13 +62,19 @@ export type NotificationRecipient = UserRecipient | AddressRecipient;
 export const isAddressRecipient = (recipient: NotificationRecipient): recipient is AddressRecipient =>
   recipient.recipientRef !== undefined;
 
+/** What a binding may link to, from this backend's configuration (`NOTIFY_APP_URL`). */
+export interface NotificationLinks {
+  /** The consumer app's origin, no trailing slash: `https://staging.komtru.com` on staging. */
+  appUrl: string;
+}
+
 export interface NotificationBinding<S extends z.ZodType = z.ZodType> {
   /** The platform subscriber name: `notify.on-<event>`, e.g. `notify.on-otp-requested`. */
   subscriber: string;
   event: EventDefinition<S>;
   templateKey: string;
   /** Usually one recipient; a trade event tells both parties, so it is a list. */
-  recipients: (payload: z.output<S>) => NotificationRecipient[];
+  recipients: (payload: z.output<S>, links: NotificationLinks) => NotificationRecipient[];
   /**
    * For an event whose payload names a thing but not its people (a trade event carries a trade id, not
    * its buyer and seller). When present it is used INSTEAD of `recipients`, inside the subscriber's
@@ -132,10 +138,10 @@ export const allowsUnverifiedDestination = (templateKey: string): boolean =>
   UNVERIFIED_DESTINATION_TEMPLATES.has(templateKey);
 
 /**
- * Where an invitee with no account signs up: the app's own sign-up screen. The origin is the app's, as
- * for trade links (`trades/infrastructure/notifications.ts`), not the API's.
+ * Where an invitee with no account signs up: the app's own sign-up screen, on THIS backend's app
+ * (`NOTIFY_APP_URL`), so a staging invitation never sends someone to production's sign-up.
  */
-export const SIGN_UP_LINK = 'https://app.komtru.com/signup';
+export const signUpLink = ({ appUrl }: NotificationLinks): string => `${appUrl.replace(/\/+$/, '')}/signup`;
 
 /** Africa/Lagos, because that is where the person reading the message is (M1 locale defaults). */
 const whenFor = (iso: string): string =>
@@ -310,7 +316,7 @@ export const BINDINGS: NotificationBinding[] = [
     subscriber: 'notify.on-logistics-invitation-created',
     event: logisticsInvitationCreated,
     templateKey: 'logistics.invitation.created',
-    recipients: (payload) => [
+    recipients: (payload, links) => [
       {
         recipientRef: addressRef('logistics.invitation', payload.invitationId),
         channels: [payload.channel === 'EMAIL' ? 'EMAIL' : 'SMS'],
@@ -318,7 +324,7 @@ export const BINDINGS: NotificationBinding[] = [
           companyName: payload.companyName,
           roleLabel: payload.role === 'ADMIN' ? 'an admin' : 'an operator',
           contactLabel: payload.channel === 'EMAIL' ? 'this email address' : 'this phone number',
-          link: SIGN_UP_LINK,
+          link: signUpLink(links),
         },
       },
     ],

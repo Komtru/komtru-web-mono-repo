@@ -32,8 +32,9 @@ building a second sending path next to it.
   per company, and a company admin onboarded by staff.
 - Binding: `logistics.invitation.created` maps to template `logistics.invitation.created`, with an EMAIL
   body and an SMS body. The channel is the invitation's (EMAIL goes to EMAIL, PHONE goes to SMS). The
-  variables are `companyName`, `roleLabel` and `link`, which is `https://app.komtru.com/signup`, the
-  same hard-coded app origin trade links use.
+  variables are `companyName`, `roleLabel`, `contactLabel` and `link`, which is `<NOTIFY_APP_URL>/signup`:
+  this backend's own consumer app (staging sets `https://staging.komtru.com`; unset falls back to
+  production's `https://app.komtru.com`). Trade links still hard-code the production origin.
 - Logs carry the masked contact only. The dry-run gate and the fake providers in tests are unchanged.
 
 **Migration 0059** (`0059_notify_address_recipients`) is unavoidable: `notifications.user_id` is NOT NULL

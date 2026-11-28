@@ -56,6 +56,7 @@ describe.runIf(infraEnabled)('telling an invitee with no account (F-065, owner r
     rateLimitMaxPerWindow: 20,
     smsDryRun: false,
     pushDryRun: true,
+    appUrl: 'https://app.test',
     termii: { apiKey: 'key', senderId: 'Komtru', baseUrl: stub?.url ?? '' },
     // No mailjet: an email row here can be dispatched, never sent.
   });
@@ -104,7 +105,7 @@ describe.runIf(infraEnabled)('telling an invitee with no account (F-065, owner r
       dispatchForEvent({ config: notifyConfig(), logger: testLogger, encryption: () => encryption }, tx, {
         envelope,
         templateKey: binding.templateKey,
-        recipients: binding.recipients(envelope.payload),
+        recipients: binding.recipients(envelope.payload, { appUrl: notifyConfig().appUrl }),
       }),
     );
 
@@ -142,7 +143,7 @@ describe.runIf(infraEnabled)('telling an invitee with no account (F-065, owner r
     const [row] = await rows(invitationId);
     expect(row).toMatchObject({ user_id: null, channel: 'SMS', status: 'QUEUED' });
     expect(row?.rendered_body).toContain('Swift Couriers');
-    expect(row?.rendered_body).toContain('https://app.komtru.com/signup');
+    expect(row?.rendered_body).toContain('https://app.test/signup');
     expect(row?.rendered_body).toContain('this phone number');
     // The row keeps the masked form only; the number is opened from the invitation at send time.
     expect(row?.recipient_masked).not.toContain('8031234567');

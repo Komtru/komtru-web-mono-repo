@@ -32,6 +32,7 @@ const notifyConfig = (overrides: Partial<NotifyConfig> = {}): NotifyConfig => ({
   rateLimitMaxPerWindow: 20,
   smsDryRun: true,
   pushDryRun: true,
+  appUrl: 'https://app.test',
   ...overrides,
 });
 

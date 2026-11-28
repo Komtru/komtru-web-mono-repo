@@ -20,6 +20,9 @@ const bindingFor = (eventType: string) => {
 
 const otp = bindingFor('identity.otp.requested');
 
+/** Where this backend's app lives: staging's, so a link that ignored it would point at production. */
+const LINKS = { appUrl: 'https://staging.komtru.com' };
+
 const otpPayload = (overrides: Record<string, unknown> = {}) => ({
   userId: randomUUID(),
   challengeId: randomUUID(),
@@ -134,7 +137,7 @@ describe("notify's identity bindings", () => {
       const declared = new Set(
         CATALOGUE.templates.filter((t) => t.templateKey === binding.templateKey).flatMap((t) => t.variables),
       );
-      const [recipient] = binding.recipients(samples[binding.event.eventType]);
+      const [recipient] = binding.recipients(samples[binding.event.eventType], LINKS);
       expect(recipient, `binding ${binding.subscriber}`).toBeDefined();
       expect(new Set(Object.keys(recipient?.variables ?? {})), `binding ${binding.subscriber}`).toEqual(
         declared,
@@ -143,20 +146,20 @@ describe("notify's identity bindings", () => {
   });
 
   it('sends an OTP only on the channel the challenge was issued for', () => {
-    const [recipient] = otp.recipients(otpPayload({ channels: ['SMS'] }));
+    const [recipient] = otp.recipients(otpPayload({ channels: ['SMS'] }), LINKS);
     expect(recipient?.channels).toEqual(['SMS']);
 
-    const [emailed] = otp.recipients(otpPayload({ channels: ['EMAIL'] }));
+    const [emailed] = otp.recipients(otpPayload({ channels: ['EMAIL'] }), LINKS);
     expect(emailed?.channels).toEqual(['EMAIL']);
   });
 
   it('mirrors to email when the event asks for both', () => {
-    const [recipient] = otp.recipients(otpPayload({ channels: ['SMS', 'EMAIL'] }));
+    const [recipient] = otp.recipients(otpPayload({ channels: ['SMS', 'EMAIL'] }), LINKS);
     expect(recipient?.channels).toEqual(['SMS', 'EMAIL']);
   });
 
   it('turns the raw purpose into the copy the template renders mid-sentence', () => {
-    const [recipient] = otp.recipients(otpPayload({ purpose: 'PASSWORD_RESET' }));
+    const [recipient] = otp.recipients(otpPayload({ purpose: 'PASSWORD_RESET' }), LINKS);
     expect(recipient?.variables).toMatchObject({
       code: '482913',
       purpose: 'password reset',
@@ -165,7 +168,7 @@ describe("notify's identity bindings", () => {
   });
 
   it('notifies nobody for a challenge with no user (the forgot-password decoy)', () => {
-    expect(otp.recipients(otpPayload({ userId: null }))).toEqual([]);
+    expect(otp.recipients(otpPayload({ userId: null }), LINKS)).toEqual([]);
   });
 
   it('lets an OTP reach an address nobody has verified, and nothing else', () => {
@@ -184,7 +187,7 @@ describe('bindings that look their audience up', () => {
 
   it('never also name recipients from the payload', () => {
     for (const binding of BINDINGS.filter((b) => b.audience !== undefined)) {
-      expect(binding.recipients({}), binding.subscriber).toEqual([]);
+      expect(binding.recipients({}, LINKS), binding.subscriber).toEqual([]);
     }
   });
 
@@ -227,13 +230,13 @@ describe("notify's city-request binding (T-046)", () => {
 
   it('tells the requester, and only the requester', () => {
     const body = payload();
-    const recipients = decided.recipients(body);
+    const recipients = decided.recipients(body, LINKS);
     expect(recipients.map((r) => r.userId)).toEqual([body.requesterUserId]);
   });
 
   it('says what happened for each outcome', () => {
     const line = (overrides: Record<string, unknown>) =>
-      decided.recipients(payload(overrides))[0]?.variables.outcomeLine;
+      decided.recipients(payload(overrides), LINKS)[0]?.variables.outcomeLine;
     expect(line({ status: 'ADDED' })).toContain('is now on Komtru');
     expect(line({ status: 'MERGED', cityName: 'Jos' })).toContain('We already list this place as Jos');
     expect(line({ status: 'REJECTED', cityId: null, cityName: null, reason: 'Not a real place' })).toBe(
@@ -262,12 +265,15 @@ describe('which phone a template goes to (F-045, SP-M05)', () => {
   });
 
   it('never emails the code for the new number, and never sends it anywhere but SMS', () => {
-    const [recipient] = bindingFor('identity.phone_change.code_requested').recipients({
-      userId: randomUUID(),
-      challengeId: randomUUID(),
-      code: '482913',
-      expiresInMinutes: 5,
-    });
+    const [recipient] = bindingFor('identity.phone_change.code_requested').recipients(
+      {
+        userId: randomUUID(),
+        challengeId: randomUUID(),
+        code: '482913',
+        expiresInMinutes: 5,
+      },
+      LINKS,
+    );
     expect(recipient?.channels).toEqual(['SMS']);
   });
 });
@@ -285,7 +291,7 @@ describe("notify's logistics invitation binding (F-065, owner ruling 2026-11-28)
 
   it('addresses the invitation itself, never a user, and never carries the address', () => {
     const body = payload();
-    const [recipient] = created.recipients(body);
+    const [recipient] = created.recipients(body, LINKS);
     expect(recipient && isAddressRecipient(recipient)).toBe(true);
     expect(recipient?.userId).toBeUndefined();
     expect(recipient?.recipientRef).toBe(`logistics.invitation:${body.invitationId}`);
@@ -297,21 +303,30 @@ describe("notify's logistics invitation binding (F-065, owner ruling 2026-11-28)
   });
 
   it('writes only on the channel the person was invited by', () => {
-    expect(created.recipients(payload({ channel: 'EMAIL' }))[0]?.channels).toEqual(['EMAIL']);
-    expect(created.recipients(payload({ channel: 'PHONE' }))[0]?.channels).toEqual(['SMS']);
+    expect(created.recipients(payload({ channel: 'EMAIL' }), LINKS)[0]?.channels).toEqual(['EMAIL']);
+    expect(created.recipients(payload({ channel: 'PHONE' }), LINKS)[0]?.channels).toEqual(['SMS']);
   });
 
   it('names the company, the role, which address to sign up with, and the sign-up link', () => {
-    expect(created.recipients(payload())[0]?.variables).toEqual({
+    expect(created.recipients(payload(), LINKS)[0]?.variables).toEqual({
       companyName: 'Swift Couriers',
       roleLabel: 'an admin',
       contactLabel: 'this email address',
-      link: 'https://app.komtru.com/signup',
+      link: 'https://staging.komtru.com/signup',
     });
-    expect(created.recipients(payload({ role: 'OPERATOR', channel: 'PHONE' }))[0]?.variables).toMatchObject({
+    expect(
+      created.recipients(payload({ role: 'OPERATOR', channel: 'PHONE' }), LINKS)[0]?.variables,
+    ).toMatchObject({
       roleLabel: 'an operator',
       contactLabel: 'this phone number',
     });
+  });
+
+  it("builds the link on this backend's app, never a hard-coded production origin", () => {
+    const linkFor = (appUrl: string) => created.recipients(payload(), { appUrl })[0]?.variables.link;
+    expect(linkFor('http://localhost:3001')).toBe('http://localhost:3001/signup');
+    // A trailing slash on the configured origin does not double up.
+    expect(linkFor('https://app.komtru.com/')).toBe('https://app.komtru.com/signup');
   });
 
   it('ships an email and an SMS, account messages, never security-critical', () => {
