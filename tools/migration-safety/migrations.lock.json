@@ -299,6 +299,11 @@
       "tag": "0059_notify_address_recipients",
       "when": 1795901228957,
       "sha256": "f67ac3c1466e4a07a3e4b72267d56b3014f9e69242a8d162de191cdd7e5163b3"
+    },
+    {
+      "tag": "0060_reputation_schema",
+      "when": 1795908849150,
+      "sha256": "4dd453fd0daad727f05f75333e71460fec870f7653be56ce08062e1dfa451b94"
     }
   ]
 }

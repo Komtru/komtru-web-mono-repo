@@ -694,6 +694,56 @@
       "definition": "CHECK (((status <> 'SUPPRESSED'::notify.notification_status) OR (failed_reason IS NOT NULL)))"
     },
     {
+      "table": "reputation.rating_responses",
+      "name": "rating_responses_body_len",
+      "definition": "CHECK (((length(btrim(body)) >= 1) AND (length(btrim(body)) <= 500)))"
+    },
+    {
+      "table": "reputation.ratings",
+      "name": "ratings_comment_len",
+      "definition": "CHECK (((comment IS NULL) OR (length(comment) <= 500)))"
+    },
+    {
+      "table": "reputation.ratings",
+      "name": "ratings_not_self",
+      "definition": "CHECK ((rater_user_id <> ratee_user_id))"
+    },
+    {
+      "table": "reputation.ratings",
+      "name": "ratings_stars_range",
+      "definition": "CHECK (((stars >= 1) AND (stars <= 5)))"
+    },
+    {
+      "table": "reputation.reputation_profiles",
+      "name": "reputation_profiles_counters_nonnegative",
+      "definition": "CHECK (((completed_trades >= 0) AND (cancelled_trades >= 0) AND (disputes_involved >= 0) AND (disputes_at_fault >= 0) AND (rating_count >= 0) AND (rating_sum >= 0)))"
+    },
+    {
+      "table": "reputation.reputation_profiles",
+      "name": "reputation_profiles_score_range",
+      "definition": "CHECK (((score >= (0)::numeric) AND (score <= (100)::numeric)))"
+    },
+    {
+      "table": "reputation.user_blocks",
+      "name": "user_blocks_not_self",
+      "definition": "CHECK ((blocker_user_id <> blocked_user_id))"
+    },
+    {
+      "table": "reputation.user_reports",
+      "name": "user_reports_details_len",
+      "definition": "CHECK (((details IS NULL) OR (length(details) <= 1000)))"
+    },
+    {
+      "table": "reputation.user_reports",
+      "name": "user_reports_not_self",
+      "definition": "CHECK ((reporter_user_id <> subject_user_id))"
+    },
+    {
+      "table": "reputation.user_reports",
+      "name": "user_reports_reason",
+      "definition": "CHECK ((reason = ANY (ARRAY['IMPERSONATION'::text, 'SUSPICIOUS_PRICING'::text, 'OTHER'::text])))"
+    },
+    {
       "table": "trade.cancellation_requests",
       "name": "cancellation_request_answered",
       "definition": "CHECK (((status = ANY (ARRAY['APPROVED'::trade.cancellation_request_status, 'DECLINED'::trade.cancellation_request_status])) = ((responded_at IS NOT NULL) AND (responded_by_user_id IS NOT NULL))))"
@@ -1054,6 +1104,11 @@
       "table": "notify.notification_delivery_attempts",
       "name": "komtru_append_only",
       "definition": "[O] CREATE TRIGGER komtru_append_only BEFORE DELETE OR UPDATE ON notify.notification_delivery_attempts FOR EACH ROW EXECUTE FUNCTION platform.reject_mutation()"
+    },
+    {
+      "table": "reputation.reputation_score_events",
+      "name": "komtru_append_only",
+      "definition": "[O] CREATE TRIGGER komtru_append_only BEFORE DELETE OR UPDATE ON reputation.reputation_score_events FOR EACH ROW EXECUTE FUNCTION platform.reject_mutation()"
     },
     {
       "table": "trade.cancellation_requests",
