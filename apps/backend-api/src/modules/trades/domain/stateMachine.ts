@@ -5,7 +5,8 @@
 // all refused the same jumps.
 //
 // `canTransition(action, from)` returns the states that action may reach, because design §6.2 gives
-// four actions more than one outcome (SEND, CLAIM_INVITATION, DELIVERY_SIGNAL, RESOLVE_DISPUTE).
+// four actions more than one outcome (SEND, CLAIM_INVITATION, DELIVERY_SIGNAL, RESOLVE_DISPUTE), and
+// F-032 a fifth (WITHDRAW_DISPUTE).
 // The caller names the target it intends and the whole triple is validated, here and in Postgres.
 
 import { TRADE_ACTIONS, TRADE_STATUSES, type TradeAction, type TradeStatus } from '@komtru/shared-types';
@@ -65,6 +66,11 @@ export const TRANSITIONS: TransitionMap = {
   SETTLE: { COMPLETED: ['SETTLED'] },
   DISPUTE: { SHIPPED: ['DISPUTED'], UNCONFIRMED_DELIVERY: ['DISPUTED'], INSPECTION: ['DISPUTED'] },
   RESOLVE_DISPUTE: { DISPUTED: ['RESOLVED_REFUNDED', 'RESOLVED_RELEASED'] },
+  // F-032 (owner, 2026-11-20): withdrawing a dispute hands the trade back to the status it was
+  // disputed from, with that status's clock resuming on the time it had left (domain/disputeWithdrawal.ts).
+  // The only backwards edges in the machine, and they lead exactly where DISPUTE could have come from.
+  // Which of the three applies is read from the DISPUTE row in trade_state_changes, never guessed.
+  WITHDRAW_DISPUTE: { DISPUTED: ['SHIPPED', 'UNCONFIRMED_DELIVERY', 'INSPECTION'] },
 };
 
 const NONE: readonly TradeStatus[] = [];

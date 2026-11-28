@@ -34,4 +34,6 @@ export * from './services/funding.service.js';
 export * from './services/cancellation.service.js';
 export * from './services/inspectionReminder.service.js';
 export * from './services/inspectionPorts.js';
+export * from './domain/disputeWithdrawal.js';
+export * from './services/disputeWithdrawal.service.js';
 export { createTradesModule, type TradesModuleOptions } from './module.js';

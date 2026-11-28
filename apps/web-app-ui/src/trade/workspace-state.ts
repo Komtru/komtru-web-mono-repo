@@ -380,6 +380,7 @@ const ACTIVITY_TITLE: Record<TradeActivityKind, string> = {
   REFUNDED: 'Cancelled and refunded',
   DISPUTE_OPENED: 'Issue reported',
   DISPUTE_RESOLVED: 'Dispute resolved',
+  DISPUTE_WITHDRAWN: 'Dispute withdrawn',
   DELIVERY_EXTENSION_REQUESTED: 'More time to deliver requested',
   DELIVERY_EXTENSION_ACCEPTED: 'More time to deliver agreed',
   DELIVERY_EXTENSION_DECLINED: 'More time to deliver declined',

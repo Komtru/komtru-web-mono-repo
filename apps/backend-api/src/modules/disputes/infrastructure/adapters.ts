@@ -4,7 +4,13 @@
 // live in `trade.trade_evidence_media`.
 import { and, eq, inArray } from 'drizzle-orm';
 import { grantAccess } from '../../files/index.js';
-import { applyTransition, tradeEvidenceMedia, tradeProofMedia, trades } from '../../trades/index.js';
+import {
+  applyTransition,
+  returnTradeFromWithdrawnDispute,
+  tradeEvidenceMedia,
+  tradeProofMedia,
+  trades,
+} from '../../trades/index.js';
 import type {
   CustodyPhoto,
   DisputableTrade,
@@ -66,6 +72,10 @@ export const moveTradeToDisputed: DisputePorts['moveTradeToDisputed'] = async (t
     context: { source: 'disputes' },
   });
 };
+
+/** F-032: M7 moves the trade back and resumes its clock; see `returnTradeFromWithdrawnDispute`. */
+export const returnTradeFromDispute: DisputePorts['returnTradeFromDispute'] = (tx, input) =>
+  returnTradeFromWithdrawnDispute(tx, input);
 
 /** T-081: the media already on the trade, which is most of what a comparison is made of. */
 export const tradeMedia: DisputePorts['tradeMedia'] = async (tx, tradeId) => {

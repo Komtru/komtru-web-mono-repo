@@ -51,6 +51,8 @@ describe('the trades module surface', () => {
       'fundTrade',
       'tradeCompletedEvent',
       'noDisputes',
+      'planDisputeWithdrawal',
+      'returnTradeFromWithdrawnDispute',
     ]) {
       expect(trades).toHaveProperty(name);
     }

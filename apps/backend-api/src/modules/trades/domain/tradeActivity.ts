@@ -57,6 +57,7 @@ const ACTION_KIND: Record<TradeAction, TradeActivityKind | null> = {
   SETTLE: 'SETTLED',
   DISPUTE: 'DISPUTE_OPENED',
   RESOLVE_DISPUTE: 'DISPUTE_RESOLVED',
+  WITHDRAW_DISPUTE: 'DISPUTE_WITHDRAWN',
 };
 
 /** The only `trade_activity` rows that reach a party, by the `event` they were written with. */

@@ -55,6 +55,8 @@ export const tradeAction = trade.enum('trade_action', [
   'SETTLE',
   'DISPUTE',
   'RESOLVE_DISPUTE',
+  // F-032, migration 0058. Last: Postgres can only append an enum value.
+  'WITHDRAW_DISPUTE',
 ]);
 
 /** The side the person who started the trade takes; the counterparty takes the other (design §6.3). */

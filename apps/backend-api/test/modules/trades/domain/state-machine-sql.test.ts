@@ -16,15 +16,20 @@ describe('transitionFunctionSql', () => {
     );
   });
 
-  // Found by name, not by number: migrations are renumbered when branches are merged, and a test
-  // pinned to 0018 would start passing vacuously the moment that happened.
-  it('matches the shipped migration, so the map and the database cannot drift', async () => {
+  // The function is redefined by every migration that changes the edge list (0023 first, then F-032's
+  // dispute withdrawal), and Postgres runs whichever came last. So it is the newest definition that
+  // must match the map: an older one matching proves nothing about what the database enforces.
+  // Found by content and ordered by the four-digit prefix, never pinned to a number, because
+  // migrations are renumbered when branches are merged.
+  it('matches the newest migration that defines it, so the map and the database cannot drift', async () => {
     const directory = new URL('../../../../drizzle/', import.meta.url);
-    const matches = (await readdir(directory)).filter((file) =>
-      /^\d{4}_trade_state_machine\.sql$/.test(file),
-    );
-    expect(matches).toHaveLength(1);
-    const migration = await readFile(new URL(matches[0]!, directory), 'utf8');
-    expect(migration).toContain(transitionFunctionSql());
+    const files = (await readdir(directory)).filter((file) => /^\d{4}_.+\.sql$/.test(file)).sort();
+    const defining: string[] = [];
+    for (const file of files) {
+      const text = await readFile(new URL(file, directory), 'utf8');
+      if (text.includes('CREATE OR REPLACE FUNCTION trade.is_valid_transition(')) defining.push(text);
+    }
+    expect(defining.length).toBeGreaterThanOrEqual(1);
+    expect(defining.at(-1)).toContain(transitionFunctionSql());
   });
 });

@@ -8,7 +8,11 @@
 // edit even to the owner. Those three are the ones that move money.
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { applyTransition, trades } from '../../../src/modules/trades/index.js';
+import {
+  applyTransition,
+  returnTradeFromWithdrawnDispute,
+  trades,
+} from '../../../src/modules/trades/index.js';
 import { openDispute, withdrawDispute } from '../../../src/modules/disputes/services/dispute.service.js';
 import {
   proposeMediation,
@@ -29,6 +33,10 @@ import { outboxEventTypes, seedUser } from '../identity/support.js';
 import { driveTo, insertTrade } from '../trades/support.js';
 
 const ESCROW = 45_200_000n;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+// The trigger stamps the dispute with the database's clock; a few seconds either way is noise.
+const SLACK_MS = 5_000;
 
 describe.runIf(infraEnabled)('disputes core (T-080)', () => {
   const t = useTestDatabase();
@@ -71,6 +79,7 @@ describe.runIf(infraEnabled)('disputes core (T-080)', () => {
         actor: { type: 'BUYER', id: input.actorUserId },
       });
     },
+    returnTradeFromDispute: (tx, input) => returnTradeFromWithdrawnDispute(tx, input),
     tradeMedia: () => Promise.resolve([]),
     custodyPhotos: () => Promise.resolve([]),
     shipmentTimeline: () => Promise.resolve([]),
@@ -102,6 +111,25 @@ describe.runIf(infraEnabled)('disputes core (T-080)', () => {
     return rows[0]?.status;
   };
 
+  const tradeStatus = async () => {
+    const { rows } = await t
+      .owner()
+      .query<{ status: string }>('SELECT status FROM trade.trades WHERE id = $1', [tradeId]);
+    return rows[0]?.status;
+  };
+
+  const withdrawn = async () => {
+    const dispute = await open();
+    return db().transaction((tx) =>
+      withdrawDispute(ports(), tx, {
+        disputeId: dispute.id,
+        userId: buyer,
+        reason: 'We sorted it out together',
+        actor: actor(buyer),
+      }),
+    );
+  };
+
   beforeEach(async () => {
     clock = new Date('2026-11-19T09:00:00.000Z');
     buyer = (await seedUser(t.app())).userId;
@@ -111,6 +139,13 @@ describe.runIf(infraEnabled)('disputes core (T-080)', () => {
     // refuses a second write. The escrow the dispute reads comes from the trade port stub above.
     tradeId = await insertTrade(t.owner(), { buyer, seller });
     await driveTo(t.owner(), tradeId, 'INSPECTION');
+    // F-032: every path into INSPECTION sets a deadline, and withdrawal resumes it. Set from the
+    // database's clock because the DISPUTE transition is stamped with it.
+    await t
+      .owner()
+      .query(`UPDATE trade.trades SET inspection_deadline_at = now() + interval '41 hours' WHERE id = $1`, [
+        tradeId,
+      ]);
   });
 
   // ------------------------------------------------------------------ D1 and the race
@@ -162,25 +197,67 @@ describe.runIf(infraEnabled)('disputes core (T-080)', () => {
     expect(rows).toHaveLength(1);
   });
 
-  // SKIPPED 2026-11-19, and the reason is a product gap, not a flaky test. Withdrawing a dispute
-  // closes the case but never moves the trade: `withdrawDispute` only calls `moveCase`, and
-  // trades/domain/stateMachine.ts offers no way out of DISPUTED except
-  // RESOLVE_DISPUTE -> RESOLVED_REFUNDED | RESOLVED_RELEASED. So a withdrawn dispute strands the
-  // trade in DISPUTED: it can never settle, complete, or be disputed again. This test asserts the
-  // behaviour we presumably want; un-skip it once the owner decides what withdrawal does to the
-  // trade. Logged in docs/manager/RUN_LOG.md.
-  it.skip('allows a second dispute once the first is closed', async () => {
-    const first = await open();
+  // F-032 (owner, 2026-11-20): a withdrawal hands the trade back to INSPECTION with the time it had
+  // left, so the buyer can open a new case within it. Skipped until then, because the trade was
+  // stranded in DISPUTED.
+  it('allows a second dispute once the first is closed', async () => {
+    const first = await withdrawn();
+    expect(first.status).toBe('CLOSED');
+    expect(await tradeStatus()).toBe('INSPECTION');
+    await expect(open()).resolves.toMatchObject({ status: 'MEDIATION' });
+    expect(await tradeStatus()).toBe('DISPUTED');
+  });
+
+  it('closes the case and returns the trade in one transaction, with the window it had left', async () => {
+    const dispute = await open();
+    // The real clock, three days on: the dispute was stamped by the database, not by the fixed clock.
+    clock = new Date(Date.now() + 3 * DAY);
     await db().transaction((tx) =>
       withdrawDispute(ports(), tx, {
-        disputeId: first.id,
+        disputeId: dispute.id,
         userId: buyer,
         reason: 'We sorted it out together',
         actor: actor(buyer),
       }),
     );
-    await driveTo(t.owner(), tradeId, 'INSPECTION');
-    await expect(open()).resolves.toMatchObject({ status: 'MEDIATION' });
+    const { rows } = await t
+      .owner()
+      .query<{ status: string; inspection_deadline_at: Date }>(
+        'SELECT status, inspection_deadline_at FROM trade.trades WHERE id = $1',
+        [tradeId],
+      );
+    expect(rows[0]?.status).toBe('INSPECTION');
+    // 41 hours were left when the case opened; they are counted again from the withdrawal.
+    expect(Math.abs(rows[0]!.inspection_deadline_at.getTime() - (clock.getTime() + 41 * HOUR))).toBeLessThan(
+      SLACK_MS,
+    );
+    const { rows: audit } = await t
+      .owner()
+      .query<{ metadata: Record<string, unknown> }>(
+        "SELECT metadata FROM identity.identity_audit_log WHERE action = 'DISPUTE_WITHDRAWN' ORDER BY occurred_at DESC LIMIT 1",
+      );
+    expect(audit[0]?.metadata).toMatchObject({ tradeReturnedTo: 'INSPECTION', resumedClock: 'INSPECTION' });
+  });
+
+  it('refuses a second withdrawal with 409 and leaves the trade where the first one put it', async () => {
+    const first = await withdrawn();
+    await expect(
+      db().transaction((tx) =>
+        withdrawDispute(ports(), tx, {
+          disputeId: first.id,
+          userId: buyer,
+          reason: 'Again',
+          actor: actor(buyer),
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(await tradeStatus()).toBe('INSPECTION');
+    const { rows } = await t
+      .owner()
+      .query("SELECT 1 FROM trade.trade_state_changes WHERE trade_id = $1 AND action = 'WITHDRAW_DISPUTE'", [
+        tradeId,
+      ]);
+    expect(rows).toHaveLength(1);
   });
 
   // ------------------------------------------------------------------ D4 and the trigger
