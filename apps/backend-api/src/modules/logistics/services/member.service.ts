@@ -23,6 +23,7 @@ import { ApiError } from '../../../platform/errors.js';
 import { publish, type Tx } from '../../../platform/events/publish.js';
 import { findUserByVerifiedEmail, userPhones } from '../../identity/index.js';
 import { LOGISTICS_AUDIT, eventActorFor, writeLogisticsAudit, type LogisticsActor } from './audit.js';
+import { portalRefusal, type CompanyStatus, type PortalRefusal } from '../domain/company.js';
 import { invitationDestinationHash, invitationExpiry, type InviteContact } from '../domain/contact.js';
 import {
   logisticsInvitationCreated,
@@ -80,11 +81,43 @@ export const alreadyInvited = (): ApiError =>
     'This email or phone already has a pending invitation to your team.',
   );
 
+export const companyDisabled = (): ApiError =>
+  new ApiError(
+    403,
+    'COMPANY_DISABLED',
+    'Your company is disabled',
+    'Komtru has disabled this company, so the team cannot be changed. You can still sign in and look. Contact Komtru support to have it enabled again.',
+  );
+
+export const parkTeamManagedByStaff = (): ApiError =>
+  new ApiError(
+    403,
+    'PARK_TEAM_MANAGED_BY_STAFF',
+    'Komtru manages the Park team',
+    "Park's team is managed by Komtru staff, not from the logistics portal.",
+  );
+
+/** The problem a portal refusal answers with (owner rulings, 2026-11-28). */
+export const refusalProblem = (refusal: PortalRefusal): ApiError =>
+  refusal === 'PARK_TEAM' ? parkTeamManagedByStaff() : companyDisabled();
+
+export interface LockedCompany {
+  id: string;
+  name: string;
+  status: CompanyStatus;
+  isDefault: boolean;
+}
+
 /** Locks the company row for the rest of the transaction; 404 if there is no such company. */
-export async function lockCompany(tx: Tx, companyId: string): Promise<{ id: string; name: string }> {
+export async function lockCompany(tx: Tx, companyId: string): Promise<LockedCompany> {
   const row = (
     await tx
-      .select({ id: logisticsCompanies.id, name: logisticsCompanies.name })
+      .select({
+        id: logisticsCompanies.id,
+        name: logisticsCompanies.name,
+        status: logisticsCompanies.status,
+        isDefault: logisticsCompanies.isDefault,
+      })
       .from(logisticsCompanies)
       .where(eq(logisticsCompanies.id, companyId))
       .for('update')
@@ -94,18 +127,27 @@ export async function lockCompany(tx: Tx, companyId: string): Promise<{ id: stri
 }
 
 /**
- * A portal caller must still be an ACTIVE ADMIN of this company, read under the company lock the
- * caller already holds. Staff (behind `logistics.manage`) pass through.
+ * A portal caller must still be allowed to change this company's team, read under the company lock
+ * the caller already holds: the company is not Park and not disabled (`portalRefusal`), and the caller
+ * is still an ACTIVE ADMIN of it. Under the lock, a staff member disabling the company at the same
+ * instant either committed first, and this refuses, or waits for this change to finish. Staff (behind
+ * `logistics.manage`) pass through: these rules are about members.
  */
-export async function requireActingAdmin(tx: Tx, companyId: string, actor: LogisticsActor): Promise<void> {
+export async function requireActingAdmin(
+  tx: Tx,
+  company: LockedCompany,
+  actor: LogisticsActor,
+): Promise<void> {
   if (actor.kind === 'STAFF') return;
+  const refusal = portalRefusal(company, { team: true, mutates: true });
+  if (refusal) throw refusalProblem(refusal);
   const row = (
     await tx
       .select({ role: logisticsCompanyMembers.role })
       .from(logisticsCompanyMembers)
       .where(
         and(
-          eq(logisticsCompanyMembers.companyId, companyId),
+          eq(logisticsCompanyMembers.companyId, company.id),
           eq(logisticsCompanyMembers.userId, actor.userId),
           eq(logisticsCompanyMembers.status, 'ACTIVE'),
         ),
@@ -154,7 +196,7 @@ export async function inviteToCompany(
   input: InviteInput,
 ): Promise<InviteOutcome> {
   const company = await lockCompany(tx, input.companyId);
-  await requireActingAdmin(tx, company.id, input.actor);
+  await requireActingAdmin(tx, company, input.actor);
   const { contact } = input;
 
   const existing =
@@ -291,8 +333,8 @@ export interface UpdateMemberInput {
  * removed POC keeps their Komtru account, and only loses this company.
  */
 export async function updateMember(tx: Tx, input: UpdateMemberInput): Promise<MemberView> {
-  await lockCompany(tx, input.companyId);
-  await requireActingAdmin(tx, input.companyId, input.actor);
+  const company = await lockCompany(tx, input.companyId);
+  await requireActingAdmin(tx, company, input.actor);
 
   const roster = await tx
     .select({

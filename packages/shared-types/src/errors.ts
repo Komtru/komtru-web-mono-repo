@@ -40,6 +40,11 @@ export const PROBLEM_CODES = [
   // its first sign-in cannot tell which company it is accepting, so it accepts none until support
   // settles it (the owner has not ruled which should win).
   'MULTIPLE_LOGISTICS_INVITATIONS',
+  // F-065, owner rulings 2026-11-28. A disabled company's members may sign in and read, but every
+  // portal change answers this; and Park's team is managed by Komtru staff, so a Park member gets
+  // none of the portal's team calls. Two codes, because the portal says different things for each.
+  'COMPANY_DISABLED',
+  'PARK_TEAM_MANAGED_BY_STAFF',
   'MERCHANT_CANNOT_BUY',
   // The selling limit for an account without merchant status (owner ruling 2026-11-20).
   'SELL_LIMIT_PER_TRADE',

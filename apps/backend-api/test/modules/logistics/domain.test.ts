@@ -12,7 +12,7 @@ import {
   invitationExpiry,
   parseInviteContact,
 } from '../../../src/modules/logistics/domain/contact.js';
-import { normaliseCompanyName } from '../../../src/modules/logistics/domain/company.js';
+import { normaliseCompanyName, portalRefusal } from '../../../src/modules/logistics/domain/company.js';
 import { createHmacHasher } from '../../../src/platform/crypto/hmac.js';
 
 const member = (id: string, role: RosterAdmin['role'], status: RosterAdmin['status']): RosterAdmin => ({
@@ -109,5 +109,35 @@ describe('invite contacts', () => {
 describe('company names', () => {
   it('trims and collapses whitespace', () => {
     expect(normaliseCompanyName('  Swift   Couriers  Ltd ')).toBe('Swift Couriers Ltd');
+  });
+});
+
+describe('what a company lets its members do on the portal (owner rulings 2026-11-28)', () => {
+  const courier = { status: 'ENABLED' as const, isDefault: false };
+  const disabled = { status: 'DISABLED' as const, isDefault: false };
+  const park = { status: 'ENABLED' as const, isDefault: true };
+
+  it('lets an enabled courier read and change its team', () => {
+    expect(portalRefusal(courier, { team: true, mutates: false })).toBeNull();
+    expect(portalRefusal(courier, { team: true, mutates: true })).toBeNull();
+  });
+
+  it('keeps a disabled company readable and refuses every change', () => {
+    expect(portalRefusal(disabled, { team: true, mutates: false })).toBeNull();
+    expect(portalRefusal(disabled, { team: false, mutates: false })).toBeNull();
+    expect(portalRefusal(disabled, { team: true, mutates: true })).toBe('COMPANY_DISABLED');
+    expect(portalRefusal(disabled, { team: false, mutates: true })).toBe('COMPANY_DISABLED');
+  });
+
+  it('refuses Park members every team call, reads included, and nothing else', () => {
+    expect(portalRefusal(park, { team: true, mutates: false })).toBe('PARK_TEAM');
+    expect(portalRefusal(park, { team: true, mutates: true })).toBe('PARK_TEAM');
+    expect(portalRefusal(park, { team: false, mutates: false })).toBeNull();
+  });
+
+  it('names Park first when Park is also disabled, since no change would help', () => {
+    expect(portalRefusal({ status: 'DISABLED', isDefault: true }, { team: true, mutates: true })).toBe(
+      'PARK_TEAM',
+    );
   });
 });

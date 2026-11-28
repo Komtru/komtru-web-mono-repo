@@ -7,6 +7,9 @@ import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { materialiseInvitations } from '../../../src/modules/logistics/services/invitation.service.js';
 import { acceptOnLogin } from '../../../src/modules/logistics/services/access.service.js';
+import { inviteToCompany } from '../../../src/modules/logistics/services/member.service.js';
+import { parseInviteContact } from '../../../src/modules/logistics/domain/contact.js';
+import { PARK_COMPANY_ID } from '../../../src/modules/logistics/index.js';
 import { attachEmail, markEmailVerified } from '../../../src/modules/identity/services/contact.service.js';
 import { infraEnabled } from '../../support/db-urls.js';
 import { useTestDatabase } from '../../support/db.js';
@@ -333,6 +336,142 @@ describe.runIf(infraEnabled)('logistics portal (T-086)', () => {
         ]);
       expect(rows[0]?.status).toBe('ACTIVE');
       expect((await consumerSession(app, operator.email)).length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('a disabled company is read-only (owner ruling, 2026-11-28)', () => {
+    const setStatus = (companyId: string, status: 'ENABLED' | 'DISABLED') =>
+      t
+        .app()
+        .query(`UPDATE logistics.logistics_companies SET status = $2 WHERE id = $1`, [companyId, status]);
+
+    it('still signs its members in and lets them read, and refuses every change with 403 COMPANY_DISABLED', async () => {
+      const { companyId, admin, memberId } = await companyWithAdmin();
+      const invitation = await request(app)
+        .post('/v1/logistics/members')
+        .set(bearer(await logisticsSession(app, admin.email)))
+        .send({ phone: '08031234567', role: 'OPERATOR' });
+      expect(invitation.status).toBe(201);
+      const invitationId = bodyOf<{ invitation: { id: string } }>(invitation).invitation.id;
+      await setStatus(companyId, 'DISABLED');
+
+      // A fresh sign-in, after the disable: allowed.
+      const token = await logisticsSession(app, admin.email);
+      const me = await request(app).get('/v1/logistics/me').set(bearer(token));
+      expect(me.status).toBe(200);
+      expect(me.body).toMatchObject({ company: { id: companyId, status: 'DISABLED' } });
+      expect((await request(app).get('/v1/logistics/members').set(bearer(token))).status).toBe(200);
+      expect((await request(app).get('/v1/logistics/invitations').set(bearer(token))).status).toBe(200);
+
+      for (const response of [
+        await request(app)
+          .post('/v1/logistics/members')
+          .set(bearer(token))
+          .send({ email: 'x@example.com', role: 'OPERATOR' }),
+        await request(app)
+          .patch(`/v1/logistics/members/${memberId}`)
+          .set(bearer(token))
+          .send({ role: 'OPERATOR' }),
+        await request(app).delete(`/v1/logistics/invitations/${invitationId}`).set(bearer(token)),
+      ]) {
+        expect(response.status).toBe(403);
+        expect(bodyOf<Problem>(response).code).toBe('COMPANY_DISABLED');
+      }
+      const { rows } = await t
+        .app()
+        .query<{ status: string }>(
+          `SELECT status::text AS status FROM logistics.logistics_member_invitations WHERE company_id = $1`,
+          [companyId],
+        );
+      expect(rows.map((row) => row.status)).toEqual(['PENDING']);
+    });
+
+    it('takes effect mid-session, with no new sign-in, and lifts the same way', async () => {
+      const { companyId, token } = await companyWithAdmin();
+      const invite = (email: string) =>
+        request(app).post('/v1/logistics/members').set(bearer(token)).send({ email, role: 'OPERATOR' });
+      expect((await invite('first@example.com')).status).toBe(201);
+
+      await setStatus(companyId, 'DISABLED');
+      const refused = await invite('second@example.com');
+      expect(refused.status).toBe(403);
+      expect(bodyOf<Problem>(refused).code).toBe('COMPANY_DISABLED');
+
+      await setStatus(companyId, 'ENABLED');
+      expect((await invite('second@example.com')).status).toBe(201);
+    });
+
+    it('refuses a change that was waiting on the company lock while staff disabled it', async () => {
+      const { companyId, admin } = await companyWithAdmin();
+      const rival = await t.owner().connect();
+      try {
+        await rival.query('BEGIN');
+        await rival.query(`UPDATE logistics.logistics_companies SET status = 'DISABLED' WHERE id = $1`, [
+          companyId,
+        ]);
+        // Passed every check made outside the lock; now waits on the company row behind the disable.
+        const change = t.db().transaction((tx) =>
+          inviteToCompany(tx, built.crypto, {
+            companyId,
+            role: 'OPERATOR',
+            contact: parseInviteContact({ email: 'late@example.com' })!,
+            invitedByUserId: admin.userId,
+            actor: { kind: 'MEMBER', userId: admin.userId, ip: null, userAgent: null },
+          }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        await rival.query('COMMIT');
+        await expect(change).rejects.toMatchObject({ status: 403, code: 'COMPANY_DISABLED' });
+      } finally {
+        rival.release();
+      }
+      const { rows } = await t
+        .app()
+        .query(`SELECT 1 FROM logistics.logistics_member_invitations WHERE company_id = $1`, [companyId]);
+      expect(rows).toHaveLength(0);
+    }, 20_000);
+  });
+
+  describe('Park members on the team routes (owner ruling, 2026-11-28)', () => {
+    it('keeps /logistics/me for routing, and refuses every team call with 403 PARK_TEAM_MANAGED_BY_STAFF', async () => {
+      const agent = await seedMember(t, app);
+      const memberId = await insertMember(t, {
+        companyId: PARK_COMPANY_ID,
+        userId: agent.userId,
+        role: 'ADMIN',
+      });
+      const token = await logisticsSession(app, agent.email);
+
+      const me = await request(app).get('/v1/logistics/me').set(bearer(token));
+      expect(me.status).toBe(200);
+      expect(me.body).toMatchObject({ company: { id: PARK_COMPANY_ID, isDefault: true } });
+
+      for (const response of [
+        await request(app).get('/v1/logistics/members').set(bearer(token)),
+        await request(app).get('/v1/logistics/invitations').set(bearer(token)),
+        await request(app)
+          .post('/v1/logistics/members')
+          .set(bearer(token))
+          .send({ email: 'x@example.com', role: 'OPERATOR' }),
+        await request(app)
+          .patch(`/v1/logistics/members/${memberId}`)
+          .set(bearer(token))
+          .send({ role: 'OPERATOR' }),
+        await request(app).delete(`/v1/logistics/invitations/${randomUUID()}`).set(bearer(token)),
+      ]) {
+        expect(response.status).toBe(403);
+        expect(bodyOf<Problem>(response).code).toBe('PARK_TEAM_MANAGED_BY_STAFF');
+      }
+      expect(await memberStatus(t, memberId)).toBe('ACTIVE');
+    });
+
+    it('still lets staff manage Park from the admin routes', async () => {
+      const staff = await seedMember(t, app, { roles: ['OPERATIONS_ADMIN'], mfa: true });
+      const staffToken = await staffSession(app, staff);
+      const roster = await request(app)
+        .get(`/v1/admin/logistics/companies/${PARK_COMPANY_ID}/members`)
+        .set(bearer(staffToken));
+      expect(roster.status).toBe(200);
     });
   });
 

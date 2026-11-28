@@ -7,9 +7,11 @@
 import { and, desc, eq, gt, sql } from 'drizzle-orm';
 import { isUniqueViolation } from '../../../db/errors.js';
 import type { Db } from '../../../db/index.js';
+import type { Encryption } from '../../../platform/crypto/encryption.js';
 import type { HmacHasher } from '../../../platform/crypto/hmac.js';
 import { publish, type Tx } from '../../../platform/events/publish.js';
 import { invitationDestinationHash, type InvitationChannel } from '../domain/contact.js';
+import type { MemberRole } from '../domain/membership.js';
 import { logisticsInvitationCancelled, logisticsMemberInvited } from '../domain/events.js';
 import {
   logisticsCompanies,
@@ -65,8 +67,8 @@ export async function cancelInvitation(
   tx: Tx,
   input: { companyId: string; invitationId: string; actor: LogisticsActor },
 ): Promise<InvitationView> {
-  await lockCompany(tx, input.companyId);
-  await requireActingAdmin(tx, input.companyId, input.actor);
+  const company = await lockCompany(tx, input.companyId);
+  await requireActingAdmin(tx, company, input.actor);
   const row = (
     await tx
       .update(logisticsMemberInvitations)
@@ -192,4 +194,54 @@ export async function materialiseInvitations(
     }
   }
   return materialised;
+}
+
+export interface PendingInvitationAddress {
+  channel: InvitationChannel;
+  /** The address as invited: an email, or an E.164 number. Never logged, never stored elsewhere. */
+  address: string;
+  masked: string;
+  companyName: string;
+  role: MemberRole;
+}
+
+/**
+ * Where an invitation's "sign up and join" message goes (owner ruling, 2026-11-28): the sealed address,
+ * opened, for notify's dispatch and again at its send time. Null once the invitation is no longer
+ * waiting — accepted, withdrawn, expired, or past its expiry — so a message is never sent for an
+ * invitation that can no longer be taken up.
+ */
+export async function pendingInvitationAddress(
+  reader: Pick<Db, 'select'>,
+  encryption: Encryption,
+  invitationId: string,
+): Promise<PendingInvitationAddress | null> {
+  const row = (
+    await reader
+      .select({
+        channel: logisticsMemberInvitations.channel,
+        destinationEnc: logisticsMemberInvitations.destinationEnc,
+        masked: logisticsMemberInvitations.destinationMasked,
+        role: logisticsMemberInvitations.role,
+        companyName: logisticsCompanies.name,
+      })
+      .from(logisticsMemberInvitations)
+      .innerJoin(logisticsCompanies, eq(logisticsCompanies.id, logisticsMemberInvitations.companyId))
+      .where(
+        and(
+          eq(logisticsMemberInvitations.id, invitationId),
+          eq(logisticsMemberInvitations.status, 'PENDING'),
+          gt(logisticsMemberInvitations.expiresAt, sql`now()`),
+        ),
+      )
+      .limit(1)
+  )[0];
+  if (!row) return null;
+  return {
+    channel: row.channel,
+    address: encryption.open(row.destinationEnc),
+    masked: row.masked,
+    companyName: row.companyName,
+    role: row.role,
+  };
 }
