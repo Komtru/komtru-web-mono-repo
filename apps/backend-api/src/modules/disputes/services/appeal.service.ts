@@ -2,12 +2,11 @@
 // original reviewer. After the appeal the case is CLOSED and final; an unappealed decision closes
 // by itself when its window lapses.
 import { desc, eq } from 'drizzle-orm';
-import { ApiError } from '../../../platform/errors.js';
 import { publish, type Tx } from '../../../platform/events/publish.js';
 import { assertDecisionSums, type DecisionAmounts } from '../domain/decision.js';
 import { disputeAppealResolved, disputeAppealed, disputeClosed } from '../domain/events.js';
 import { appealEligibility } from '../domain/appeal.js';
-import { appealRefused, disputeNotFound, reviewerRefused } from '../domain/errors.js';
+import { appealRefused, disputeNotFound, overturnNotSupported, reviewerRefused } from '../domain/errors.js';
 import { reviewerEligibility } from '../domain/assignment.js';
 import type { AppealOutcome, DecisionOutcome } from '../domain/types.js';
 import { disputeDecisionLog } from '../infrastructure/postgres/schema/decisions.js';
@@ -103,7 +102,13 @@ export async function decideAppeal(
   const row = await lockDispute(tx, input.disputeId);
   if (!row) throw disputeNotFound();
 
-  // D5's core rule: never the original reviewer.
+  // F-035: money moved when the case was decided (M3 §6), and nothing on record says how an overturn
+  // takes it back. Refused before anything is read or written; parked for the owner.
+  if (input.appealOutcome === 'OVERTURN') throw overturnNotSupported();
+
+  // D5's core rule: never the original reviewer — read from the decision log, which names whoever
+  // actually decided, not only from the assignment column.
+  const original = await latestDecision(tx, row.id);
   const related = await ports.relatedUsers(tx, {
     buyerUserId: row.buyerUserId,
     sellerUserId: row.sellerUserId,
@@ -112,24 +117,21 @@ export async function decideAppeal(
     reviewerId: input.leadId,
     buyerUserId: row.buyerUserId,
     sellerUserId: row.sellerUserId,
-    originalReviewerId: row.assignedReviewerId,
+    originalReviewerId: original.decidedByUserId ?? row.assignedReviewerId,
     isAppeal: true,
     sharedDeviceUserIds: related.sharedDeviceUserIds,
     sharedPayoutUserIds: related.sharedPayoutUserIds,
   });
   if (!eligible.allowed) throw reviewerRefused(eligible.reason);
 
-  const original = await latestDecision(tx, row.id);
-  const final =
-    input.appealOutcome === 'OVERTURN'
-      ? { outcome: requireOverturn(input).outcome, amounts: requireOverturn(input).amounts }
-      : {
-          outcome: original.outcome,
-          amounts: {
-            toBuyerMinor: original.amountToBuyerMinor,
-            toSellerMinor: original.amountToSellerMinor,
-          },
-        };
+  // Only UPHOLD reaches here (see the refusal above), so the final money is the original's.
+  const final = {
+    outcome: original.outcome,
+    amounts: {
+      toBuyerMinor: original.amountToBuyerMinor,
+      toSellerMinor: original.amountToSellerMinor,
+    },
+  };
 
   assertDecisionSums(final.outcome, final.amounts, row.totalEscrowMinor);
 
@@ -194,20 +196,6 @@ export async function decideAppeal(
   });
 
   return { dispute: toDisputeView(updated, now), decision: toDecisionView(decision) };
-}
-
-/** An OVERTURN that names no new money is not an overturn; it is an incomplete form. */
-function requireOverturn(input: DecideAppealInput): { outcome: DecisionOutcome; amounts: DecisionAmounts } {
-  if (!input.outcome || !input.amounts) {
-    throw new ApiError(
-      422,
-      'VALIDATION_FAILED',
-      'An overturned decision needs a new outcome and new amounts',
-      'Say what the money should be instead; to leave it as it was, uphold the decision.',
-      [{ path: 'outcome', message: 'Required when the appeal outcome is OVERTURN' }],
-    );
-  }
-  return { outcome: input.outcome, amounts: input.amounts };
 }
 
 /** The decision an UPHOLD repeats and an OVERTURN replaces: the newest row on the log. */

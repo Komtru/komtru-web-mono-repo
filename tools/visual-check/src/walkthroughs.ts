@@ -1,6 +1,7 @@
 // The walks a ticket can name. Add a row when a screen needs a state the URL alone does not reach. Each
 // entry is checked by a test (`test/walkthroughs.test.ts`) against the screen index, so a typo in a screen
 // id fails there, not as a wrong screenshot.
+import { DISPUTE_CASE_IDS } from './standin/disputesOps.ts';
 import { TRADE_IDS } from './standin/fixtures.ts';
 import type { Walkthrough } from './walk.ts';
 
@@ -296,6 +297,29 @@ export const WALKTHROUGHS: Readonly<Record<string, Walkthrough>> = {
       { click: 'role=button[name=/^(Continue|Not now)$/]' },
       { waitFor: 'role=heading[name=/all set/i]' },
     ],
+    content: 'main',
+  },
+  // F-035 TrustOps disputes (T-143), in the operations app as the `staff` persona: a case waiting for a
+  // decision, the settlements list, and an appeal the persona is the lead on.
+  'OP-20': {
+    screen: 'OP-20',
+    persona: 'staff',
+    scenario: 'with-trades',
+    path: `/disputes/${DISPUTE_CASE_IDS.decide}`,
+    content: 'main',
+  },
+  'OP-21': {
+    screen: 'OP-21',
+    persona: 'staff',
+    scenario: 'with-trades',
+    path: '/disputes/settlements',
+    content: 'main',
+  },
+  'OP-22': {
+    screen: 'OP-22',
+    persona: 'staff',
+    scenario: 'with-trades',
+    path: `/disputes/${DISPUTE_CASE_IDS.appeal}`,
     content: 'main',
   },
 };

@@ -1,6 +1,7 @@
 // The canned platform API and the session seeder, end to end over HTTP and against the app's own sealer.
 // No browser and no backend: the stand-in is started on an ephemeral port and the apps' contracts are
 // checked by the same schemas the apps parse with.
+import { DISPUTE_CASE_IDS } from '../src/standin/disputesOps.ts';
 import { createSessionSealer, subjectDigest } from '@komtru/app-kit';
 import { tradeListResponseSchema, viewerFactsSchema } from '@komtru/shared-types';
 import { describe, expect, it } from 'vitest';
@@ -150,6 +151,37 @@ describe('the logistics portal (F-065)', () => {
     try {
       const auth = { authorization: `Bearer ${await tokenFor(standin.apiUrl, 'buyer')}` };
       expect((await fetch(`${standin.apiUrl}/logistics/me`, { headers: auth })).status).toBe(403);
+    } finally {
+      await standin.close();
+    }
+  });
+});
+
+describe('the TrustOps dispute screens (F-035)', () => {
+  const tokenFor = async (apiUrl: string, persona: string): Promise<string> => {
+    const refresh = await fetch(`${apiUrl}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refreshToken: `vc.${persona}.with-trades` }),
+    });
+    return ((await refresh.json()) as { accessToken: string }).accessToken;
+  };
+
+  it('answers the staff persona on the dispute reads and refuses a consumer', async () => {
+    const standin = await startStandin({ port: 0, log: () => undefined });
+    try {
+      const staff = { authorization: `Bearer ${await tokenFor(standin.apiUrl, 'staff')}` };
+      expect((await fetch(`${standin.apiUrl}/admin/me`, { headers: staff })).status).toBe(200);
+      expect((await fetch(`${standin.apiUrl}/admin/disputes/queue`, { headers: staff })).status).toBe(200);
+      const list = await fetch(`${standin.apiUrl}/admin/disputes/settlements`, { headers: staff });
+      expect(((await list.json()) as { items: unknown[] }).items.length).toBeGreaterThan(0);
+      const one = await fetch(`${standin.apiUrl}/admin/disputes/${DISPUTE_CASE_IDS.decide}`, {
+        headers: staff,
+      });
+      expect(await one.json()).toMatchObject({ code: 'DIS-088213', status: 'UNDER_REVIEW' });
+
+      const buyer = { authorization: `Bearer ${await tokenFor(standin.apiUrl, 'buyer')}` };
+      expect((await fetch(`${standin.apiUrl}/admin/disputes/queue`, { headers: buyer })).status).toBe(403);
     } finally {
       await standin.close();
     }

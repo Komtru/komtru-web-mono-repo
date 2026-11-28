@@ -20,7 +20,7 @@ import {
 } from '../../../src/modules/disputes/services/mediation.service.js';
 import { submitEvidence } from '../../../src/modules/disputes/services/evidence.service.js';
 import { decideDispute, assignReviewer } from '../../../src/modules/disputes/services/review.service.js';
-import { fileAppeal } from '../../../src/modules/disputes/services/appeal.service.js';
+import { decideAppeal, fileAppeal } from '../../../src/modules/disputes/services/appeal.service.js';
 import {
   sweepAppealDeadlines,
   sweepEvidenceDeadlines,
@@ -80,6 +80,9 @@ describe.runIf(infraEnabled)('disputes core (T-080)', () => {
       });
     },
     returnTradeFromDispute: (tx, input) => returnTradeFromWithdrawnDispute(tx, input),
+    // F-035: these trades are never funded, so there is no escrow to settle. The real adapter — the
+    // ledger posting and the trade's RESOLVE_DISPUTE — is exercised in dispute-settlement.int.test.ts.
+    settleDecision: () => Promise.resolve(),
     tradeMedia: () => Promise.resolve([]),
     custodyPhotos: () => Promise.resolve([]),
     shipmentTimeline: () => Promise.resolve([]),
@@ -514,6 +517,126 @@ describe.runIf(infraEnabled)('disputes core (T-080)', () => {
         }),
       ),
     ).rejects.toMatchObject({ status: 404 });
+  });
+
+  // ------------------------------------------------------------------ F-035
+  it('F-035: records the decider as the reviewer, so they cannot decide the appeal', async () => {
+    const dispute = await decided();
+    await db().transaction((tx) =>
+      fileAppeal(ports(), tx, {
+        disputeId: dispute.id,
+        userId: buyer,
+        reason: 'Sealed box',
+        actor: actor(buyer),
+      }),
+    );
+    // D5: the reviewer who decided it is refused as the appeal lead, though nobody assigned them.
+    await expect(
+      db().transaction((tx) =>
+        assignReviewer(ports(), tx, { disputeId: dispute.id, reviewerId: reviewer, actor: actor(reviewer) }),
+      ),
+    ).rejects.toMatchObject({ status: 422 });
+    const lead = (await seedUser(t.app())).userId;
+    await db().transaction((tx) =>
+      assignReviewer(ports(), tx, { disputeId: dispute.id, reviewerId: lead, actor: actor(lead) }),
+    );
+    await expect(
+      db().transaction((tx) =>
+        decideAppeal(ports(), tx, {
+          disputeId: dispute.id,
+          leadId: reviewer,
+          appealOutcome: 'UPHOLD',
+          rationale: 'Deciding my own appeal',
+          actor: actor(reviewer),
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 422 });
+  });
+
+  it('F-035: refuses an overturn, and an uphold closes the case', async () => {
+    const dispute = await decided();
+    await db().transaction((tx) =>
+      fileAppeal(ports(), tx, {
+        disputeId: dispute.id,
+        userId: seller,
+        reason: 'Wrong call',
+        actor: actor(seller),
+      }),
+    );
+    const lead = (await seedUser(t.app())).userId;
+    await db().transaction((tx) =>
+      assignReviewer(ports(), tx, { disputeId: dispute.id, reviewerId: lead, actor: actor(lead) }),
+    );
+    await expect(
+      db().transaction((tx) =>
+        decideAppeal(ports(), tx, {
+          disputeId: dispute.id,
+          leadId: lead,
+          appealOutcome: 'OVERTURN',
+          outcome: 'RELEASE_SELLER_FULL',
+          amounts: { toBuyerMinor: 0n, toSellerMinor: ESCROW },
+          rationale: 'The seller was right',
+          actor: actor(lead),
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(await statusOf(dispute.id)).toBe('APPEAL_UNDER_REVIEW');
+
+    await db().transaction((tx) =>
+      decideAppeal(ports(), tx, {
+        disputeId: dispute.id,
+        leadId: lead,
+        appealOutcome: 'UPHOLD',
+        rationale: 'The photos support the original decision',
+        actor: actor(lead),
+      }),
+    );
+    expect(await statusOf(dispute.id)).toBe('CLOSED');
+  });
+
+  it('F-035: refuses a decision by someone other than the assigned reviewer', async () => {
+    const dispute = await underReview();
+    const other = (await seedUser(t.app())).userId;
+    await db().transaction((tx) =>
+      assignReviewer(ports(), tx, { disputeId: dispute.id, reviewerId: other, actor: actor(other) }),
+    );
+    await expect(
+      db().transaction((tx) =>
+        decideDispute(ports(), tx, {
+          disputeId: dispute.id,
+          reviewerId: reviewer,
+          outcome: 'REFUND_BUYER_FULL',
+          amounts: { toBuyerMinor: ESCROW, toSellerMinor: 0n },
+          rationale: 'Not my case',
+          actor: actor(reviewer),
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('F-035: a refused settlement rolls the decision back with it', async () => {
+    const dispute = await underReview();
+    const refusing: DisputePorts = {
+      ...ports(),
+      settleDecision: () => Promise.reject(new Error('the ledger refused')),
+    };
+    await expect(
+      db().transaction((tx) =>
+        decideDispute(refusing, tx, {
+          disputeId: dispute.id,
+          reviewerId: reviewer,
+          outcome: 'REFUND_BUYER_FULL',
+          amounts: { toBuyerMinor: ESCROW, toSellerMinor: 0n },
+          rationale: 'Refund',
+          actor: actor(reviewer),
+        }),
+      ),
+    ).rejects.toThrow('the ledger refused');
+    expect(await statusOf(dispute.id)).toBe('UNDER_REVIEW');
+    const { rows } = await t
+      .owner()
+      .query('SELECT 1 FROM disputes.dispute_decision_log WHERE dispute_id = $1', [dispute.id]);
+    expect(rows).toHaveLength(0);
   });
 
   // ------------------------------------------------------------------ helpers

@@ -15,8 +15,13 @@ export const ledgerEscrowReleasedEvent = defineEvent(
   z.object({
     tradeId: z.uuid(),
     journalEntryId: z.uuid(),
+    /** F-035: `DISPUTE_SPLIT` for a dispute decision, which resolves the trade itself. */
+    outcome: z.string().optional(),
   }),
 );
+
+/** F-035: the ledger's reason on a refund a dispute decided (`DISPUTE_REFUND_REASON` there). */
+export const DISPUTE_REFUND_REASON = 'DISPUTE_DECISION';
 
 /**
  * F-024: the ledger has escrowed the buyer's payment, so `PENDING_PAYMENT -> FUNDED`. Declared here for the

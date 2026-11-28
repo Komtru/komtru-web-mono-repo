@@ -88,6 +88,7 @@ export * from './domain/funding.js';
 export * from './domain/release.js';
 export * from './domain/payouts.js';
 export * from './domain/refunds.js';
+export * from './domain/disputeSettlement.js';
 export * from './infrastructure/postgres/schema/index.js';
 export {
   findAccountId,
@@ -119,6 +120,17 @@ export {
   type ReleaseInput,
   type ReleaseResult,
 } from './services/release.service.js';
+export {
+  settleDisputeDecision,
+  type DisputeSettlementDeps,
+  type DisputeSettlementInput,
+  type DisputeSettlementResult,
+} from './services/disputeSettlement.service.js';
+export {
+  countDisputeRefundsNeedingReview,
+  disputeMoneyForTrades,
+  type DisputeMoney,
+} from './services/disputeSettlementQuery.service.js';
 export {
   decideRefund,
   REFUNDABLE_STATUSES,

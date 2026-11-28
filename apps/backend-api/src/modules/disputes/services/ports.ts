@@ -5,7 +5,7 @@
 // the Park custody photos are things a fixture can hand over.
 import type { Db } from '../../../db/index.js';
 import type { Tx } from '../../../platform/events/publish.js';
-import type { DisputeCategory } from '../domain/types.js';
+import type { DecisionOutcome, DisputeCategory } from '../domain/types.js';
 
 /** The trade facts a dispute snapshots when it opens. Everything else it asks for at read time. */
 export interface DisputableTrade {
@@ -29,6 +29,20 @@ export interface TradeReturn {
   to: string;
   /** The resumed clock, or null where the trade had none running when the dispute opened. */
   clock: { kind: string; remainingMs: number; dueAt: Date } | null;
+}
+
+/** What `settleDecision` executes: one decision log row, and who is accountable for it. */
+export interface SettleDecisionInput {
+  disputeId: string;
+  tradeId: string;
+  decisionId: string;
+  outcome: DecisionOutcome;
+  toBuyerMinor: bigint;
+  toSellerMinor: bigint;
+  /** The reviewer, or null for an outcome the parties agreed in mediation. */
+  decidedByUserId: string | null;
+  /** Who the trade's state change is recorded against. */
+  actor: { type: 'STAFF' | 'BUYER' | 'SELLER'; id: string };
 }
 
 /** One piece of media already on the trade, as the comparison view shows it. */
@@ -77,6 +91,14 @@ export interface DisputePorts {
     tx: Tx,
     input: { tradeId: string; actorUserId: string; disputeId: string; now: Date },
   ) => Promise<TradeReturn>;
+
+  /**
+   * F-035: carry a decision out — the escrow settled as decided, the buyer's refund queued, and the
+   * trade moved out of DISPUTED — in the transaction that records the decision (M3 §6). M8 and M7 do
+   * the work behind their barrels; this module only asks. A refusal throws (`settlementRefused`), which
+   * rolls the decision back with it: a decision is never on the record without its money.
+   */
+  settleDecision: (tx: Tx, input: SettleDecisionInput) => Promise<void>;
 
   /** T-081: the seller's pre-shipment proof and the buyer's unboxing photos, from the trade. */
   tradeMedia: (tx: Tx, tradeId: string) => Promise<TradeMedia[]>;

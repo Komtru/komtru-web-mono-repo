@@ -193,6 +193,18 @@ export async function respondToMediation(
     set: { decidedAt: now, appealDeadlineAt: appealDeadline(now, appealDays) },
   });
 
+  // F-035: an agreed outcome is executed exactly like a reviewer's, in this transaction (M3 §6).
+  await ports.settleDecision(tx, {
+    disputeId: row.id,
+    tradeId: row.tradeId,
+    decisionId: String(decision.id),
+    outcome: proposal.outcome,
+    toBuyerMinor: amounts.toBuyerMinor,
+    toSellerMinor: amounts.toSellerMinor,
+    decidedByUserId: null,
+    actor: { type: acting.actorType === 'SELLER' ? 'SELLER' : 'BUYER', id: input.userId },
+  });
+
   await writeDisputeAudit(tx, acting, DISPUTE_AUDIT.MEDIATION_AGREED, {
     disputeId: row.id,
     proposalId: proposal.id,

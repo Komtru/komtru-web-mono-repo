@@ -35,7 +35,9 @@ import {
   CONTROL_CLASS,
   type TimelineEvent,
 } from '@komtru/ui-kit';
+import Link from 'next/link';
 import { useId, useState } from 'react';
+import { disputeHref } from '../disputes/format';
 import {
   failureMessage,
   clockLabel,
@@ -558,6 +560,12 @@ export function CaseDetail({ caseId }: { caseId: string }): React.JSX.Element {
         }
         evidence={
           <>
+            {/* F-035: a dispute is decided on its own screen, where the money is. */}
+            {data.subjectType === 'dispute' && (
+              <p className="mb-[12px] text-[12.5px] font-semibold">
+                <Link href={disputeHref(data.subjectId)}>Open the dispute to decide it</Link>
+              </p>
+            )}
             <Facts facts={data.facts} />
             <EvidenceRequests
               caseId={data.id}

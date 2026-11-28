@@ -33,6 +33,8 @@ export async function fundedTradeWithCharge(
     item?: bigint;
     fee?: bigint;
     refundableOnFullRefund?: boolean;
+    /** The frozen commission; zero under Q14, which is every other fixture's. */
+    commission?: bigint;
     /** An existing buyer, for tests that need several trades by one person. */
     buyer?: string;
   } = {},
@@ -46,7 +48,12 @@ export async function fundedTradeWithCharge(
   for (const step of ROUTES[options.status ?? 'FUNDED'] ?? []) {
     const extra = step.fees
       ? {
-          ...feeSnapshotColumnValues(item, fee, 0n, options.refundableOnFullRefund ?? true),
+          ...feeSnapshotColumnValues(
+            item,
+            fee,
+            options.commission ?? 0n,
+            options.refundableOnFullRefund ?? true,
+          ),
           accepted_terms_version_id: terms,
         }
       : {};

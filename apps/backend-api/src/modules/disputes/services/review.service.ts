@@ -4,7 +4,7 @@ import { eq, sql } from 'drizzle-orm';
 import { publish, type Tx } from '../../../platform/events/publish.js';
 import { disputeAssigned, disputeResolved } from '../domain/events.js';
 import { assertDecisionSums, type DecisionAmounts } from '../domain/decision.js';
-import { disputeNotFound, reviewerRefused } from '../domain/errors.js';
+import { disputeNotFound, notYourCase, reviewerRefused } from '../domain/errors.js';
 import { reviewerEligibility } from '../domain/assignment.js';
 import type { DecisionOutcome } from '../domain/types.js';
 import { appealDeadline } from '../domain/windows.js';
@@ -123,9 +123,10 @@ export interface DecisionResult {
  * Record the decision. The amounts are checked here, by the database trigger on insert, and again
  * by the ledger when it executes — M3 D4's "two checks, not one", with a third for good measure.
  *
- * Nothing about the money moves in this transaction. The decision is an instruction; M8 executes
- * it on the strength of `disputes.dispute.resolved`, and M7 moves the trade. This module never
- * writes to `trades` or to the ledger, which is the whole of M3's boundary argument.
+ * The money moves in this transaction (F-035): `ports.settleDecision` asks M8 to settle the escrow and
+ * M7 to move the trade, behind their barrels. This module never writes `trades` or the ledger itself,
+ * which is M3's boundary argument; what changed is that the decision and its execution now commit
+ * together, so a decided case can no longer leave the money held for ever.
  */
 export async function decideDispute(
   ports: DisputePorts,
@@ -151,6 +152,10 @@ export async function decideDispute(
     sharedPayoutUserIds: related.sharedPayoutUserIds,
   });
   if (!eligible.allowed) throw reviewerRefused(eligible.reason);
+  // F-035: a case assigned to one reviewer is not decided by another. An unassigned case is decided
+  // by whoever takes it, and they are recorded as its reviewer below — which is what D5's "never the
+  // original reviewer" is later checked against.
+  if (row.assignedReviewerId !== null && row.assignedReviewerId !== input.reviewerId) throw notYourCase();
 
   assertDecisionSums(input.outcome, input.amounts, row.totalEscrowMinor);
 
@@ -175,7 +180,24 @@ export async function decideDispute(
     to: 'DECIDED',
     actor: asParty(input.actor, row),
     reason: input.rationale,
-    set: { decidedAt: now, appealDeadlineAt: appealDeadline(now, appealDays) },
+    set: {
+      decidedAt: now,
+      appealDeadlineAt: appealDeadline(now, appealDays),
+      assignedReviewerId: input.reviewerId,
+    },
+  });
+
+  // F-035: the money and the trade move here, in this transaction (M3 §6). A refusal throws and takes
+  // the decision row and the case move above back with it.
+  await ports.settleDecision(tx, {
+    disputeId: row.id,
+    tradeId: row.tradeId,
+    decisionId: String(decision.id),
+    outcome: input.outcome,
+    toBuyerMinor: input.amounts.toBuyerMinor,
+    toSellerMinor: input.amounts.toSellerMinor,
+    decidedByUserId: input.reviewerId,
+    actor: { type: 'STAFF', id: input.reviewerId },
   });
 
   await writeDisputeAudit(tx, asParty(input.actor, row), DISPUTE_AUDIT.DECIDED, {

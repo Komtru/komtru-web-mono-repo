@@ -14,6 +14,7 @@ export * from './client.js';
 export * from './contracts.js';
 export * from './devices.js';
 export * from './disputes.js';
+export * from './disputeReview.js';
 export * from './entry.js';
 export * from './evidence.js';
 export * from './files.js';

@@ -14,6 +14,8 @@
 //   POST /disputes/:id/appeal                           AC6
 //   POST /internal/disputes                             Path B, M10's escalation
 //   GET  /admin/disputes/queue                          the reviewer queue
+//   GET  /admin/disputes/settlements[/summary]           OP-21: what decided cases' money did (F-035)
+//   GET  /admin/disputes/:id                            OP-20 / OP-22: one case, as staff see it (F-035)
 //   POST /admin/disputes/:id/assign | decide | appeal-decide | reopen-evidence
 //
 // RBAC NOTE, and it is not an oversight: the party routes name NO permission. M3 §8 catalogues
@@ -41,6 +43,11 @@ import {
   listReviewerQueue,
 } from '../services/read.service.js';
 import { assignReviewer, decideDispute } from '../services/review.service.js';
+import {
+  getDisputeForStaff as readDisputeForStaff,
+  listSettlements,
+  settlementSummary,
+} from '../services/staff.service.js';
 import { me, requestActor, requireReason, staffActor, type DisputesHttpDeps } from './context.js';
 import {
   appealBody,
@@ -65,6 +72,9 @@ import {
   queueQuery,
   reopenEvidenceBody,
   respondBody,
+  settlementListResponse,
+  settlementSummaryResponse,
+  staffDisputeDetail,
   submitEvidenceBody,
   timelineResponse,
   tradeIdParams,
@@ -352,6 +362,41 @@ export function disputeRoutes(deps: DisputesHttpDeps): RouteDefinition[] {
           limit: ctx.query.limit ?? 20,
           cursor: ctx.cursor,
         }),
+    }),
+
+    // Declared before `/admin/disputes/:id` so `settlements` is never read as an id.
+    defineRoute({
+      method: 'get',
+      path: '/admin/disputes/settlements',
+      scope: 'STAFF',
+      permission: VIEW,
+      summary: 'OP-21: decided cases, most recent first, with what their money did',
+      paginated: 'cursor',
+      rateLimit: { ...STAFF_READ_BUDGET },
+      schema: { response: settlementListResponse },
+      handler: (ctx) => listSettlements(deps.db(), { limit: ctx.query.limit ?? 20, cursor: ctx.cursor }),
+    }),
+
+    defineRoute({
+      method: 'get',
+      path: '/admin/disputes/settlements/summary',
+      scope: 'STAFF',
+      permission: VIEW,
+      summary: "OP-21's tiles: decided and still open, refunds needing a person, agreed this month",
+      rateLimit: { ...STAFF_READ_BUDGET },
+      schema: { response: settlementSummaryResponse },
+      handler: () => settlementSummary(deps.db()),
+    }),
+
+    defineRoute({
+      method: 'get',
+      path: '/admin/disputes/:id',
+      scope: 'STAFF',
+      permission: VIEW,
+      summary: 'OP-20 / OP-22: one case with both sides, the decisions, the appeal and the money',
+      rateLimit: { ...STAFF_READ_BUDGET },
+      schema: { params: idParams, response: staffDisputeDetail },
+      handler: (ctx) => readDisputeForStaff(deps.db(), { disputeId: ctx.params.id }),
     }),
 
     defineRoute({
