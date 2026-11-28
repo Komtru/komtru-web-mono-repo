@@ -77,6 +77,9 @@ describe('Report or Block (I4)', () => {
     renderWithApi(api.call, <ReportOrBlock slug="techedge-ng" />);
     expect(await screen.findByText(/You’ve blocked TechEdge NG/)).toBeDefined();
     expect(screen.getAllByRole('radio')).toHaveLength(3);
+    // Something is selected, so Submit is not left disabled with nothing chosen
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: /impersonating/ }).checked).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Submit' }).disabled).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Unblock' }));
     expect(await screen.findByText('TechEdge NG is unblocked')).toBeDefined();
     expect(callsTo(api.call, 'DELETE', '/passports/:slug/block')).toHaveLength(1);

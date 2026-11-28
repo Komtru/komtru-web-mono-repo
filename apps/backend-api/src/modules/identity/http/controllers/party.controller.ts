@@ -101,6 +101,10 @@ export async function postPartyInvite(
       },
     ]);
   }
+  if (result.outcome === 'REFUSED') {
+    // Unreachable from this route, which passes no `refuseOwner`; answered as a miss all the same.
+    throw new ApiError(404, 'NOT_FOUND', 'That person cannot be reached');
+  }
   if (result.outcome === 'SELF') {
     throw new ApiError(422, 'VALIDATION_FAILED', 'That is your own contact', undefined, [
       { path: 'destination', message: 'You cannot be both parties to a trade' },

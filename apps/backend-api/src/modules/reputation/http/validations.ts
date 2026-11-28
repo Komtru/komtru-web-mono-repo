@@ -43,7 +43,12 @@ export const ratingsResponse = paginatedSchema(ratingView);
 export const rateBody = z
   .object({
     stars: z.number().int().min(1).max(5),
-    comment: z.string().trim().max(RATING_COMMENT_MAX).nullish(),
+    comment: z
+      .string()
+      .trim()
+      .max(RATING_COMMENT_MAX)
+      .nullish()
+      .transform((value) => (value === undefined || value === '' ? null : value)),
   })
   .strict();
 export const rateResponse = z.object({

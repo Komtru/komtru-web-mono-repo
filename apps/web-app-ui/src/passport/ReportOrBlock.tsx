@@ -44,7 +44,7 @@ export function ReportOrBlock({ slug }: { slug: string }): React.JSX.Element {
   const block = useBlockUser(slug);
   const unblock = useUnblockUser(slug);
   const report = useReportUser(slug);
-  const [choice, setChoice] = useState<Choice>('BLOCK');
+  const [picked, setPicked] = useState<Choice | null>(null);
   const [details, setDetails] = useState('');
   const [done, setDone] = useState<Done | null>(null);
 
@@ -62,6 +62,8 @@ export function ReportOrBlock({ slug }: { slug: string }): React.JSX.Element {
     );
   }
   const name = passport.data.displayName;
+  // Block is the first option, unless it is already done: then the first report reason.
+  const choice: Choice = picked ?? (relationship.data.blocked ? 'IMPERSONATION' : 'BLOCK');
   const back = passportHref(slug);
 
   if (done !== null) {
@@ -154,7 +156,7 @@ export function ReportOrBlock({ slug }: { slug: string }): React.JSX.Element {
               value={option.id}
               checked={choice === option.id}
               onChange={() => {
-                setChoice(option.id);
+                setPicked(option.id);
               }}
             >
               {option.label}

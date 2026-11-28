@@ -54,9 +54,14 @@ export async function onDisputeOpened(
   });
 }
 
-/** A case this module did not see open (it predates reputation): the record is made from the case itself. */
-async function recordFor(tx: Tx, disputeId: string) {
-  const [existing] = await tx.select().from(disputeRecords).where(eq(disputeRecords.disputeId, disputeId));
+/**
+ * A case this module did not see open (it predates reputation): the record is made from the case itself.
+ * Returned locked, so two decisions about one dispute are applied one after the other.
+ */
+async function lockedRecordFor(tx: Tx, disputeId: string) {
+  const locked = () =>
+    tx.select().from(disputeRecords).where(eq(disputeRecords.disputeId, disputeId)).for('update');
+  const [existing] = await locked();
   if (existing) return existing;
   const [dispute] = await tx
     .select({ buyer: disputeCases.buyerUserId, seller: disputeCases.sellerUserId })
@@ -64,7 +69,7 @@ async function recordFor(tx: Tx, disputeId: string) {
     .where(eq(disputeCases.id, disputeId));
   if (!dispute) throw new Error(`reputation: dispute ${disputeId} is not a case this platform knows`);
   await onDisputeOpened(tx, { disputeId, buyerUserId: dispute.buyer, sellerUserId: dispute.seller });
-  const [created] = await tx.select().from(disputeRecords).where(eq(disputeRecords.disputeId, disputeId));
+  const [created] = await locked();
   if (!created) throw new Error(`reputation: the record for dispute ${disputeId} was not written`);
   return created;
 }
@@ -72,6 +77,9 @@ async function recordFor(tx: Tx, disputeId: string) {
 /**
  * A decision, or an appeal's decision. The fault follows the outcome the case ENDED on: an overturn moves
  * it from one party to the other rather than counting it twice, which is why it is kept per dispute.
+ *
+ * The original and the appeal's decision arrive on separate queues, in no promised order, so the record is
+ * locked and an appeal's decision is never undone by an original one that turns up late.
  */
 export async function onDisputeDecided(
   tx: Tx,
@@ -83,7 +91,8 @@ export async function onDisputeDecided(
     now: Date;
   },
 ): Promise<void> {
-  const record = await recordFor(tx, input.disputeId);
+  const record = await lockedRecordFor(tx, input.disputeId);
+  if (record.lastDecisionType === 'APPEAL' && input.decisionType !== 'APPEAL') return;
   const next = faultFor({
     outcome: input.outcome,
     decisionType: input.decisionType,
@@ -93,21 +102,26 @@ export async function onDisputeDecided(
   const previous = record.atFaultUserId;
   await tx
     .update(disputeRecords)
-    .set({ atFaultUserId: next, resolvedAt: record.resolvedAt ?? input.now })
+    .set({
+      atFaultUserId: next,
+      lastDecisionType: input.decisionType,
+      resolvedAt: record.resolvedAt ?? input.now,
+    })
     .where(eq(disputeRecords.disputeId, input.disputeId));
   if (previous === next) return;
   const detail = { disputeId: input.disputeId, outcome: input.outcome, decisionType: input.decisionType };
-  // The reversal first, so a moved fault never leaves both parties faulted for a moment.
-  if (previous) {
+  // One profile row at a time, in a fixed order across the whole module (see applyToBoth).
+  const moves = [
+    ...(previous ? [{ userId: previous, delta: -1 }] : []),
+    ...(next ? [{ userId: next, delta: 1 }] : []),
+  ].sort((x, y) => x.userId.localeCompare(y.userId));
+  for (const move of moves) {
     await applyDelta(tx, {
-      userId: previous,
-      delta: { disputesAtFault: -1 },
+      userId: move.userId,
+      delta: { disputesAtFault: move.delta },
       eventName: input.eventName,
       detail,
     });
-  }
-  if (next) {
-    await applyDelta(tx, { userId: next, delta: { disputesAtFault: 1 }, eventName: input.eventName, detail });
   }
 }
 

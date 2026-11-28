@@ -5,6 +5,7 @@ CREATE TABLE "reputation"."dispute_records" (
 	"buyer_user_id" uuid NOT NULL,
 	"seller_user_id" uuid NOT NULL,
 	"at_fault_user_id" uuid,
+	"last_decision_type" text,
 	"resolved_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );

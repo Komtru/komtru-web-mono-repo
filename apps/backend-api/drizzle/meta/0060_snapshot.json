@@ -1,5 +1,5 @@
 {
-  "id": "22814eb5-5b71-406f-acca-0fac76e500db",
+  "id": "b0187d12-eef3-4c05-b0ce-4875ed89525e",
   "prevId": "e4561352-30a0-4e08-bd57-f04ad5d2343c",
   "version": "7",
   "dialect": "postgresql",
@@ -10816,6 +10816,12 @@
         "at_fault_user_id": {
           "name": "at_fault_user_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_decision_type": {
+          "name": "last_decision_type",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

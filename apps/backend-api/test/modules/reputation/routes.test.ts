@@ -75,6 +75,12 @@ describe('the reputation route table', () => {
 });
 
 describe('what the routes accept', () => {
+  it('stores a blank comment as none', () => {
+    expect(rateBody.parse({ stars: 4, comment: '   ' }).comment).toBeNull();
+    expect(rateBody.parse({ stars: 4 }).comment).toBeNull();
+    expect(rateBody.parse({ stars: 4, comment: ' ok ' }).comment).toBe('ok');
+  });
+
   it('takes a slug that looks like a username and nothing that could be a path', () => {
     expect(slugParams.safeParse({ slug: 'techedge-ng' }).success).toBe(true);
     expect(slugParams.safeParse({ slug: 'Ada.O_1' }).success).toBe(true);

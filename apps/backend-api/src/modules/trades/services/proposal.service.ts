@@ -428,6 +428,9 @@ async function findCounterparty(deps: TradeDeps, input: SendInput): Promise<Foun
   return { kind: 'INVITE' };
 }
 
+/** I4. The same words wherever a block is met, so one path cannot tell the sender more than another. */
+const blockedError = (): ApiError => new ApiError(404, 'NOT_FOUND', 'That person cannot be reached');
+
 /** Writes the invitation. Called last, once everything that can refuse the send has been checked. */
 async function inviteCounterparty(
   deps: TradeDeps,
@@ -441,7 +444,12 @@ async function inviteCounterparty(
     destination: input.counterparty.value,
     intendedRole: counterpartyRole,
     context: { type: 'TRADE', id: trade.id },
+    // I4: a block holds for the owner of an address the lookup could not find, too.
+    ...(deps.isBlockedBy
+      ? { refuseOwner: (ownerUserId: string) => deps.isBlockedBy!(ownerUserId, input.userId) }
+      : {}),
   });
+  if (invited.outcome === 'REFUSED') throw blockedError();
   if (invited.outcome === 'SELF') throw selfTradeError();
   if (invited.outcome !== 'CREATED') {
     throw new ApiError(422, 'VALIDATION_FAILED', 'That is not a valid email or phone', undefined, [
@@ -500,9 +508,7 @@ export async function sendProposal(deps: TradeDeps, input: SendInput): Promise<T
     if (target.userId === input.userId) throw selfTradeError();
     // I4: someone who blocked the sender is not reachable by them. Answered as a miss rather than a
     // refusal, so a block is not something the blocked person can read off the screen.
-    if (await deps.isBlockedBy?.(target.userId, input.userId)) {
-      throw new ApiError(404, 'NOT_FOUND', 'That person cannot be reached');
-    }
+    if (await deps.isBlockedBy?.(target.userId, input.userId)) throw blockedError();
     // Rejected before send: a certified merchant cannot be named as the buyer.
     if (counterpartyRole === 'BUYER') {
       await refuseMerchantBuyer(deps, {
@@ -667,6 +673,11 @@ const staleTradeError = (): ApiError =>
 export async function counterPropose(deps: TradeDeps, input: CounterInput): Promise<TradeView> {
   const before = await deps.db.transaction((tx) => loadTrade(tx, input.tradeId));
   const side = requireParty(before, input.userId);
+  // I4: a negotiation that was live before a block does not let the blocked party keep sending terms.
+  const other = side === 'BUYER' ? before.sellerUserId : before.buyerUserId;
+  if (other && before.status === 'AWAITING_ACCEPTANCE' && (await deps.isBlockedBy?.(other, input.userId))) {
+    throw blockedError();
+  }
   // The buyer gate, re-checked: a buyer countering is taking the buyer side again, and
   // certification can be granted after the proposal was sent. A retry on a trade that has moved on
   // is answered below, not refused here.

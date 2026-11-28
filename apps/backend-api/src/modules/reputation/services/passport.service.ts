@@ -1,6 +1,7 @@
 // The Trust Passport reads (T-102 AC3; I1, I2, Customer-6). Public by design, so every field here is one
 // the person is happy for a stranger from a WhatsApp link to read: no email, phone, legal name or
-// address, and no KYC detail. Verification appears only as the badge vocabulary identity already owns.
+// address, and no KYC detail. Verification is the badge vocabulary identity owns, and the level those badges
+// were derived from (a coarse grade, not evidence).
 import { and, desc, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/index.js';
 import { ApiError } from '../../../platform/errors.js';
@@ -93,8 +94,13 @@ async function viewOf(db: Db, subject: Subject, slug: string | null): Promise<Pa
   return {
     slug,
     publicId: subject.publicId,
-    username: subject.username,
-    displayName: subject.merchant?.businessName ?? subject.displayName ?? subject.username ?? 'Komtru member',
+    // Not volunteered by a person who hid their handle, even when a storefront slug reached them.
+    username: subject.discoverableByUsername ? subject.username : null,
+    displayName:
+      subject.merchant?.businessName ??
+      subject.displayName ??
+      (subject.discoverableByUsername ? subject.username : null) ??
+      'Komtru member',
     kind: subject.merchant ? 'MERCHANT' : 'MEMBER',
     merchant: subject.merchant
       ? { businessName: subject.merchant.businessName, businessType: subject.merchant.businessType }
@@ -120,7 +126,7 @@ export async function getPassport(db: Db, slug: string): Promise<PassportView> {
 export async function getOwnPassport(db: Db, userId: string): Promise<PassportView> {
   const subject = await findSubjectById(db, userId);
   if (!subject) throw notFound();
-  return viewOf(db, subject, subject.username?.toLowerCase() ?? null);
+  return viewOf(db, subject, subject.publicSlug);
 }
 
 export async function listRatings(

@@ -11,6 +11,10 @@ export interface Subject {
   userId: string;
   publicId: string;
   username: string | null;
+  /** `users.discoverable_by_username`. When false the handle is not published, whatever slug reached them. */
+  discoverableByUsername: boolean;
+  /** The slug a stranger can open this passport by: the storefront slug, else a discoverable username. */
+  publicSlug: string | null;
   displayName: string | null;
   verificationLevel: string;
   createdAt: Date;
@@ -25,6 +29,7 @@ const loadSubject = async (db: Reader, userId: string): Promise<Subject | null> 
       userId: users.id,
       publicId: users.publicId,
       username: users.username,
+      discoverable: users.discoverableByUsername,
       status: users.status,
       verificationLevel: users.verificationLevel,
       createdAt: users.createdAt,
@@ -40,6 +45,7 @@ const loadSubject = async (db: Reader, userId: string): Promise<Subject | null> 
       businessName: merchantProfiles.businessName,
       businessType: merchantProfiles.businessType,
       certifiedAt: merchantProfiles.certifiedAt,
+      storefrontSlug: merchantProfiles.storefrontSlug,
     })
     .from(merchantProfiles)
     .where(and(eq(merchantProfiles.userId, userId), eq(merchantProfiles.certificationStatus, 'CERTIFIED')))
@@ -48,6 +54,12 @@ const loadSubject = async (db: Reader, userId: string): Promise<Subject | null> 
     userId: row.userId,
     publicId: row.publicId,
     username: row.username,
+    discoverableByUsername: row.discoverable,
+    publicSlug: merchant
+      ? merchant.storefrontSlug
+      : row.discoverable
+        ? (row.username?.toLowerCase() ?? null)
+        : null,
     displayName: row.displayName,
     verificationLevel: row.verificationLevel,
     createdAt: row.createdAt,

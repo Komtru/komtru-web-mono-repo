@@ -116,6 +116,33 @@ describe.runIf(infraEnabled)('reputation (T-102)', () => {
     expect(await profile(buyer)).toMatchObject({ disputes_at_fault: 1 });
   });
 
+  it('does not let an original decision that arrives late undo the appeal', async () => {
+    await settle();
+    await db().transaction((tx) =>
+      onDisputeOpened(tx, { disputeId, buyerUserId: buyer, sellerUserId: seller }),
+    );
+    await db().transaction((tx) =>
+      onDisputeDecided(tx, {
+        disputeId,
+        outcome: 'RELEASE_SELLER_FULL',
+        decisionType: 'APPEAL',
+        eventName: 'disputes.appeal.resolved',
+        now,
+      }),
+    );
+    await db().transaction((tx) =>
+      onDisputeDecided(tx, {
+        disputeId,
+        outcome: 'REFUND_BUYER_FULL',
+        decisionType: 'ORIGINAL',
+        eventName: 'disputes.dispute.resolved',
+        now,
+      }),
+    );
+    expect(await profile(buyer)).toMatchObject({ disputes_at_fault: 1 });
+    expect(await profile(seller)).toMatchObject({ disputes_at_fault: 0 });
+  });
+
   it('leaves a withdrawn dispute resolved and nobody at fault', async () => {
     await db().transaction((tx) =>
       onDisputeOpened(tx, { disputeId, buyerUserId: buyer, sellerUserId: seller }),
@@ -149,10 +176,15 @@ describe.runIf(infraEnabled)('reputation (T-102)', () => {
     ).rejects.toMatchObject({ status: 404 });
     // the seller can rate the buyer: the two directions are independent
     await submitRating(ratingDeps(), { userId: seller, tradeId, stars: 3, comment: null });
+  });
+
+  it('refuses a rating once the window has closed, from a party who has not rated yet', async () => {
+    await settle();
     now = new Date('2026-12-20T09:00:00.000Z');
     await expect(
       submitRating(ratingDeps(), { userId: seller, tradeId, stars: 3, comment: null }),
     ).rejects.toMatchObject({ status: 409 });
+    expect((await t.owner().query('SELECT 1 FROM reputation.ratings')).rowCount).toBe(0);
   });
 
   it('lets only the rated party respond, once', async () => {
@@ -170,23 +202,33 @@ describe.runIf(infraEnabled)('reputation (T-102)', () => {
   });
 
   it('answers a blocked sender as the blocker sees it, and stops at an unblock', async () => {
-    await t.owner().query(`UPDATE identity.users SET username = 'buyer-one' WHERE id = $1`, [buyer]);
-    await blockUser(db(), seller, 'buyer-one');
+    await t
+      .owner()
+      .query(
+        `UPDATE identity.users SET username = 'buyerone', username_skeleton = 'buyerone' WHERE id = $1`,
+        [buyer],
+      );
+    await blockUser(db(), seller, 'buyerone');
     expect(await isBlockedBy(db(), seller, buyer)).toBe(true);
     expect(await isBlockedBy(db(), buyer, seller)).toBe(false);
-    await unblockUser(db(), seller, 'buyer-one');
+    await unblockUser(db(), seller, 'buyerone');
     expect(await isBlockedBy(db(), seller, buyer)).toBe(false);
   });
 
   it('shows a passport by username, and 404s a person who is not discoverable or not there', async () => {
-    await t.owner().query(`UPDATE identity.users SET username = 'techedge-ng' WHERE id = $1`, [seller]);
+    await t
+      .owner()
+      .query(
+        `UPDATE identity.users SET username = 'techedgeng', username_skeleton = 'techedgeng' WHERE id = $1`,
+        [seller],
+      );
     await settle();
-    const view = await getPassport(db(), 'TechEdge-NG');
+    const view = await getPassport(db(), 'TechEdgeNG');
     expect(view.stats.tradesCompleted).toBe(1);
     expect(view.stats.fulfilmentRate).toBe(100);
     await t
       .owner()
       .query(`UPDATE identity.users SET discoverable_by_username = false WHERE id = $1`, [seller]);
-    await expect(getPassport(db(), 'techedge-ng')).rejects.toMatchObject({ status: 404 });
+    await expect(getPassport(db(), 'techedgeng')).rejects.toMatchObject({ status: 404 });
   });
 });
