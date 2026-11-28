@@ -219,11 +219,13 @@ export function portalInviteHandler(
   req: Request,
   body: z.output<typeof inviteBody>,
 ) {
-  const member = requireAdmin(portalMember(actor));
+  const member = portalMember(actor);
   const contact = contactOf(body);
   const db = deps.db();
   return (async () => {
+    // The company's refusal first: a Park or disabled company's operator is told that, not "admins only".
     await teamCompany(db, member, true);
+    requireAdmin(member);
     return db.transaction((tx) =>
       inviteToCompany(tx, deps.crypto(), {
         companyId: member.companyId,
@@ -243,10 +245,11 @@ export function portalUpdateMemberHandler(
   memberId: string,
   body: z.output<typeof updateMemberBody>,
 ) {
-  const member = requireAdmin(portalMember(actor));
+  const member = portalMember(actor);
   const db = deps.db();
   return (async () => {
     await teamCompany(db, member, true);
+    requireAdmin(member);
     return db.transaction((tx) =>
       updateMember(tx, {
         companyId: member.companyId,
@@ -282,10 +285,11 @@ export function portalCancelInvitationHandler(
   req: Request,
   invitationId: string,
 ) {
-  const member = requireAdmin(portalMember(actor));
+  const member = portalMember(actor);
   const db = deps.db();
   return (async () => {
     await teamCompany(db, member, true);
+    requireAdmin(member);
     return db.transaction((tx) =>
       cancelInvitation(tx, {
         companyId: member.companyId,
