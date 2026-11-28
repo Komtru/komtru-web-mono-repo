@@ -31,6 +31,7 @@ const notifyConfig = {
   rateLimitMaxPerWindow: 100,
   smsDryRun: true,
   pushDryRun: true,
+  appUrl: 'https://app.test',
 };
 
 describe.runIf(infraEnabled)('trade notifications through the pipeline (T-068)', () => {

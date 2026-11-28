@@ -122,18 +122,6 @@ describe('the portal derives the company from the principal (m2 §5b)', () => {
     expect(() => http.portalMember(ANONYMOUS_ACTOR)).toThrow(expect.objectContaining({ status: 401 }));
   });
 
-  it('refuses an OPERATOR every roster change before touching the database', () => {
-    const operator = logisticsActor('OPERATOR');
-    const refused: unknown = expect.objectContaining({ status: 403, code: 'FORBIDDEN' });
-    expect(() =>
-      http.portalInviteHandler(deps, operator, req, { email: 'a@example.com', role: 'OPERATOR' }),
-    ).toThrow(refused);
-    expect(() =>
-      http.portalUpdateMemberHandler(deps, operator, req, randomUUID(), { status: 'REMOVED' }),
-    ).toThrow(refused);
-    expect(() => http.portalCancelInvitationHandler(deps, operator, req, randomUUID())).toThrow(refused);
-  });
-
   it('refuses an invalid contact as a 422 before touching the database', () => {
     expect(() =>
       http.portalInviteHandler(deps, logisticsActor('ADMIN'), req, {
@@ -141,6 +129,107 @@ describe('the portal derives the company from the principal (m2 §5b)', () => {
         role: 'OPERATOR',
       }),
     ).toThrow(expect.objectContaining({ status: 422, code: 'VALIDATION_FAILED' }));
+  });
+});
+
+describe('the team routes read the company for every call (owner rulings, 2026-11-28)', () => {
+  /** A database that answers the one company read and fails the test on anything else. */
+  const companyDb = (company: { status: 'ENABLED' | 'DISABLED'; isDefault: boolean }) =>
+    ({
+      select: () => ({
+        from: () => ({
+          where: () =>
+            Promise.resolve([{ id: randomUUID(), name: 'Swift', createdAt: new Date(), ...company }]),
+        }),
+      }),
+      transaction: () => {
+        throw new Error('a transaction was opened for a call the company refuses');
+      },
+    }) as unknown as Db;
+  const withCompany = (company: { status: 'ENABLED' | 'DISABLED'; isDefault: boolean }) => ({
+    db: () => companyDb(company),
+    crypto: () => ({}) as LogisticsCrypto,
+  });
+  const admin = () => logisticsActor('ADMIN');
+  const park = withCompany({ status: 'ENABLED', isDefault: true });
+  const disabled = withCompany({ status: 'DISABLED', isDefault: false });
+
+  it('refuses a Park admin every team call, reads included, with 403 PARK_TEAM_MANAGED_BY_STAFF', async () => {
+    const refused: unknown = expect.objectContaining({ status: 403, code: 'PARK_TEAM_MANAGED_BY_STAFF' });
+    await expect(http.portalMembersHandler(park, admin(), { page: 1, limit: 20 })).rejects.toEqual(refused);
+    await expect(http.portalInvitationsHandler(park, admin(), { page: 1, limit: 20 })).rejects.toEqual(
+      refused,
+    );
+    await expect(
+      http.portalInviteHandler(park, admin(), req, { email: 'a@example.com', role: 'OPERATOR' }),
+    ).rejects.toEqual(refused);
+    await expect(
+      http.portalUpdateMemberHandler(park, admin(), req, randomUUID(), { role: 'ADMIN' }),
+    ).rejects.toEqual(refused);
+    await expect(http.portalCancelInvitationHandler(park, admin(), req, randomUUID())).rejects.toEqual(
+      refused,
+    );
+  });
+
+  it('refuses a disabled company admin every change with 403 COMPANY_DISABLED, before any transaction', async () => {
+    const refused: unknown = expect.objectContaining({ status: 403, code: 'COMPANY_DISABLED' });
+    await expect(
+      http.portalInviteHandler(disabled, admin(), req, { phone: '08031234567', role: 'OPERATOR' }),
+    ).rejects.toEqual(refused);
+    await expect(
+      http.portalUpdateMemberHandler(disabled, admin(), req, randomUUID(), { status: 'REMOVED' }),
+    ).rejects.toEqual(refused);
+    await expect(http.portalCancelInvitationHandler(disabled, admin(), req, randomUUID())).rejects.toEqual(
+      refused,
+    );
+  });
+
+  it("gives a Park or disabled company's operator the company's reason, not the admin-only one", async () => {
+    const operator = () => logisticsActor('OPERATOR');
+    const parkRefused: unknown = expect.objectContaining({ status: 403, code: 'PARK_TEAM_MANAGED_BY_STAFF' });
+    await expect(
+      http.portalInviteHandler(park, operator(), req, { email: 'a@example.com', role: 'OPERATOR' }),
+    ).rejects.toEqual(parkRefused);
+    await expect(
+      http.portalUpdateMemberHandler(park, operator(), req, randomUUID(), { role: 'ADMIN' }),
+    ).rejects.toEqual(parkRefused);
+    await expect(http.portalCancelInvitationHandler(park, operator(), req, randomUUID())).rejects.toEqual(
+      parkRefused,
+    );
+    const disabledRefused: unknown = expect.objectContaining({ status: 403, code: 'COMPANY_DISABLED' });
+    await expect(
+      http.portalInviteHandler(disabled, operator(), req, { email: 'a@example.com', role: 'OPERATOR' }),
+    ).rejects.toEqual(disabledRefused);
+    await expect(http.portalCancelInvitationHandler(disabled, operator(), req, randomUUID())).rejects.toEqual(
+      disabledRefused,
+    );
+  });
+
+  // The company is read first so its reason wins (above); the role is still decided before any
+  // transaction opens, and `companyDb` fails the test if one does.
+  it("refuses an enabled courier's OPERATOR every roster change, before any transaction", async () => {
+    const courier = withCompany({ status: 'ENABLED', isDefault: false });
+    const operator = logisticsActor('OPERATOR');
+    const refused: unknown = expect.objectContaining({ status: 403, code: 'FORBIDDEN' });
+    await expect(
+      http.portalInviteHandler(courier, operator, req, { email: 'a@example.com', role: 'OPERATOR' }),
+    ).rejects.toEqual(refused);
+    await expect(
+      http.portalUpdateMemberHandler(courier, operator, req, randomUUID(), { status: 'REMOVED' }),
+    ).rejects.toEqual(refused);
+    await expect(http.portalCancelInvitationHandler(courier, operator, req, randomUUID())).rejects.toEqual(
+      refused,
+    );
+  });
+
+  it('answers NO_LOGISTICS_ACCESS when the company row is gone', async () => {
+    const gone = {
+      db: () => ({ select: () => ({ from: () => ({ where: () => Promise.resolve([]) }) }) }) as unknown as Db,
+      crypto: () => ({}) as LogisticsCrypto,
+    };
+    await expect(http.portalMembersHandler(gone, admin(), { page: 1, limit: 20 })).rejects.toEqual(
+      expect.objectContaining({ status: 403, code: 'NO_LOGISTICS_ACCESS' }),
+    );
   });
 });
 

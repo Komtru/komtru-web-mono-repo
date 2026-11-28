@@ -43,6 +43,7 @@ describe.runIf(infraEnabled)('runSendJob', () => {
     rateLimitMaxPerWindow: 20,
     smsDryRun: false,
     pushDryRun: false,
+    appUrl: 'https://app.test',
     termii: { apiKey: 'key', senderId: 'Komtru', baseUrl: stub?.url ?? '' },
     ...overrides,
   });
@@ -255,6 +256,7 @@ describe.runIf(infraEnabled)('an OTP to an unverified address (T-032)', () => {
             rateLimitMaxPerWindow: 20,
             smsDryRun: true,
             pushDryRun: true,
+            appUrl: 'https://app.test',
             termii: { apiKey: 'key', senderId: 'Komtru', baseUrl: 'http://127.0.0.1:1' },
           },
           logger,

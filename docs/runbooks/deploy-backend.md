@@ -85,6 +85,7 @@ differ from the example:
 | `REDIS_URL`                                                    | `redis://127.0.0.1:6379`                  | The distribution default port, not the 56379 that `docker-compose.yml` uses locally.                                                       |
 | `ALLOWED_ORIGINS`, `SOCKET_CORS_ORIGINS`                       | the real app origins                      | No `localhost` entries.                                                                                                                    |
 | `IDENTITY_TOKEN_ISSUER`                                        | `https://staging-api.komtru.com`          | Tokens are validated against it; a stale issuer rejects every session.                                                                     |
+| `NOTIFY_APP_URL`                                               | `https://staging.komtru.com`              | The consumer app links in messages open (an invitee's sign-up link). Unset falls back to production's `https://app.komtru.com`.            |
 | `MAILJET_SANDBOX`, `NOTIFY_SMS_DRY_RUN`, `NOTIFY_PUSH_DRY_RUN` | `true` on staging                         | See [Live-fire defaults](#live-fire-defaults).                                                                                             |
 
 ## Every release

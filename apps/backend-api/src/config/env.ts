@@ -151,6 +151,12 @@ const VARIABLES = {
   NOTIFY_RATE_LIMIT_WINDOW_MINUTES: { schema: int(1, 1440), required: false },
   NOTIFY_RATE_LIMIT_MAX_PER_WINDOW: { schema: int(1, 10_000), required: false },
   /** Renders, records and logs an SMS with the recipient masked, but never sends it. */
+  /**
+   * The consumer app's origin, for links in messages (F-065: an invitee's sign-up link). Optional so
+   * a host that has not set it still boots; it then links to production's app, so every non-production
+   * host should set it (staging: `https://staging.komtru.com`).
+   */
+  NOTIFY_APP_URL: { schema: z.url(), required: false },
   NOTIFY_SMS_DRY_RUN: { schema: bool, required: false },
   NOTIFY_PUSH_DRY_RUN: { schema: bool, required: false },
   MAILJET_API_KEY: { schema: z.string().min(1), required: false },
@@ -414,6 +420,8 @@ export interface NotifyConfig {
    */
   smsDryRun: boolean;
   pushDryRun: boolean;
+  /** `NOTIFY_APP_URL` without a trailing slash: where a link in a message opens the consumer app. */
+  appUrl: string;
   mailjet?: {
     apiKey: string;
     apiSecret: string;
@@ -679,6 +687,7 @@ function notifyConfig(v: Parsed, nodeEnv: (typeof NODE_ENVS)[number]): NotifyCon
     rateLimitMaxPerWindow: v.NOTIFY_RATE_LIMIT_MAX_PER_WINDOW ?? 20,
     smsDryRun: v.NOTIFY_SMS_DRY_RUN ?? nodeEnv !== 'production',
     pushDryRun: v.NOTIFY_PUSH_DRY_RUN ?? nodeEnv !== 'production',
+    appUrl: (v.NOTIFY_APP_URL ?? 'https://app.komtru.com').replace(/\/+$/, ''),
     ...(mailjet ? { mailjet } : {}),
     ...(termii ? { termii } : {}),
     ...(fcm ? { fcm } : {}),

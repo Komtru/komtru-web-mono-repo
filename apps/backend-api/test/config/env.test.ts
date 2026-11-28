@@ -174,6 +174,14 @@ describe('loadConfig: notifications', () => {
     });
   });
 
+  it("links messages to this backend's own app, production's only when none is configured", () => {
+    expect(loadConfig(minimal).notify.appUrl).toBe('https://app.komtru.com');
+    expect(loadConfig({ ...minimal, NOTIFY_APP_URL: 'https://staging.komtru.com/' }).notify.appUrl).toBe(
+      'https://staging.komtru.com',
+    );
+    expect(failure({ ...minimal, NOTIFY_APP_URL: 'not a url' }).invalid).toContain('NOTIFY_APP_URL');
+  });
+
   it('defaults SMS and push to dry run outside production', () => {
     expect(loadConfig({ ...minimal, NODE_ENV: 'development' }).notify).toMatchObject({
       smsDryRun: true,

@@ -1,11 +1,12 @@
 'use client';
 
-import { Button, ConsoleShell, EmptyState, type NavItem } from '@komtru/ui-kit';
+import { Banner, Button, ConsoleShell, EmptyState, type NavItem } from '@komtru/ui-kit';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { appSpec } from '../app-config';
 import { destinationFor, parkUrl } from '../auth/park';
+import { companyNotice } from '../team/roster';
 import { SIGN_OUT_ICON, TEAM_ICON } from './icons';
 import { SECTIONS, type SectionId } from './nav';
 import { signOut } from './sign-out';
@@ -94,7 +95,19 @@ export function PortalFrame({ current, title, description, children }: PortalFra
       />
     );
   } else {
-    body = children({ ...viewer, me: viewer.me });
+    // A disabled company is read-only, not locked out (owner ruling, 2026-11-28): one calm banner
+    // above whatever screen this is, re-read with `me`, so a disable mid-session shows up here too.
+    const notice = companyNotice(viewer.me.company);
+    body = (
+      <>
+        {notice !== null && (
+          <Banner tone={notice.tone} title={notice.title}>
+            {notice.body}
+          </Banner>
+        )}
+        {children({ ...viewer, me: viewer.me })}
+      </>
+    );
   }
 
   return (

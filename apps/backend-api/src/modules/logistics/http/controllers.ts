@@ -4,6 +4,12 @@
 // is the principal's, re-resolved from the database this request (identity's principal service), and
 // never read from the path, the query or the body. A caller whose membership was removed a second ago
 // has none, and is answered `403 NO_LOGISTICS_ACCESS`.
+//
+// The team routes add the company's own rules (owner rulings, 2026-11-28), read from the company row
+// on every request and never from the session: Park's members get none of them
+// (`403 PARK_TEAM_MANAGED_BY_STAFF`), and a disabled company's members may read but not change
+// (`403 COMPANY_DISABLED`). `teamCompany` is the readable answer up front; the mutations decide again
+// under the company lock (`requireActingAdmin`), which is the authority.
 import { isIP } from 'node:net';
 import { and, eq } from 'drizzle-orm';
 import type { Request } from 'express';
@@ -13,12 +19,18 @@ import { ApiError } from '../../../platform/errors.js';
 import type { Actor, CompanyMembership } from '../../../platform/http/principal.js';
 import { requireUserId } from '../../../platform/http/principal.js';
 import { parseInviteContact, type InviteContact } from '../domain/contact.js';
+import { portalRefusal } from '../domain/company.js';
 import { MEMBER_ROLES, canManageMembers, type MemberRole } from '../domain/membership.js';
 import { logisticsCompanyMembers } from '../infrastructure/postgres/schema/index.js';
 import { listCompanies, listMembers, onboardCompany, updateCompany } from '../services/company.service.js';
 import { cancelInvitation, listInvitations } from '../services/invitation.service.js';
 import type { LogisticsActor } from '../services/audit.js';
-import { inviteToCompany, updateMember, type LogisticsCrypto } from '../services/member.service.js';
+import {
+  inviteToCompany,
+  refusalProblem,
+  updateMember,
+  type LogisticsCrypto,
+} from '../services/member.service.js';
 import { findCompany } from '../services/views.js';
 import type {
   companiesQuery,
@@ -65,6 +77,18 @@ export function portalMember(actor: Actor): PortalMember {
   const membership = actor.principal?.companyMembership;
   if (!membership || !isMemberRole(membership.role)) throw noLogisticsAccess();
   return { userId, companyId: membership.companyId, role: membership.role };
+}
+
+/**
+ * The caller's company may be used for this team call: it still exists, it is not Park, and, for a
+ * change, it is not disabled. Read for this request, so a company disabled a second ago already
+ * refuses. Not the authority for a change, which is re-decided under the company lock.
+ */
+async function teamCompany(db: Db, member: PortalMember, mutates: boolean): Promise<void> {
+  const company = await findCompany(db, member.companyId);
+  if (!company) throw noLogisticsAccess();
+  const refusal = portalRefusal(company, { team: true, mutates });
+  if (refusal) throw refusalProblem(refusal);
 }
 
 /** Who is acting, for the audit row and the event, with the request's network facts. */
@@ -171,17 +195,23 @@ export async function portalMeHandler(deps: LogisticsHttpDeps, actor: Actor) {
   return { company, member: row };
 }
 
-export const portalMembersHandler = (
+export function portalMembersHandler(
   deps: LogisticsHttpDeps,
   actor: Actor,
   query: z.output<typeof membersQuery>,
-) =>
-  listMembers(deps.db(), {
-    companyId: portalMember(actor).companyId,
-    page: query.page,
-    limit: query.limit,
-    ...(query.status ? { statuses: [query.status] } : {}),
-  });
+) {
+  const member = portalMember(actor);
+  const db = deps.db();
+  return (async () => {
+    await teamCompany(db, member, false);
+    return listMembers(db, {
+      companyId: member.companyId,
+      page: query.page,
+      limit: query.limit,
+      ...(query.status ? { statuses: [query.status] } : {}),
+    });
+  })();
+}
 
 export function portalInviteHandler(
   deps: LogisticsHttpDeps,
@@ -189,17 +219,23 @@ export function portalInviteHandler(
   req: Request,
   body: z.output<typeof inviteBody>,
 ) {
-  const member = requireAdmin(portalMember(actor));
+  const member = portalMember(actor);
   const contact = contactOf(body);
-  return deps.db().transaction((tx) =>
-    inviteToCompany(tx, deps.crypto(), {
-      companyId: member.companyId,
-      role: body.role,
-      contact,
-      invitedByUserId: member.userId,
-      actor: actingAs('MEMBER', member.userId, actor, req),
-    }),
-  );
+  const db = deps.db();
+  return (async () => {
+    // The company's refusal first: a Park or disabled company's operator is told that, not "admins only".
+    await teamCompany(db, member, true);
+    requireAdmin(member);
+    return db.transaction((tx) =>
+      inviteToCompany(tx, deps.crypto(), {
+        companyId: member.companyId,
+        role: body.role,
+        contact,
+        invitedByUserId: member.userId,
+        actor: actingAs('MEMBER', member.userId, actor, req),
+      }),
+    );
+  })();
 }
 
 export function portalUpdateMemberHandler(
@@ -209,28 +245,39 @@ export function portalUpdateMemberHandler(
   memberId: string,
   body: z.output<typeof updateMemberBody>,
 ) {
-  const member = requireAdmin(portalMember(actor));
-  return deps.db().transaction((tx) =>
-    updateMember(tx, {
-      companyId: member.companyId,
-      memberId,
-      change: 'role' in body ? { kind: 'ROLE', role: body.role } : { kind: 'REMOVE' },
-      actor: actingAs('MEMBER', member.userId, actor, req),
-    }),
-  );
+  const member = portalMember(actor);
+  const db = deps.db();
+  return (async () => {
+    await teamCompany(db, member, true);
+    requireAdmin(member);
+    return db.transaction((tx) =>
+      updateMember(tx, {
+        companyId: member.companyId,
+        memberId,
+        change: 'role' in body ? { kind: 'ROLE', role: body.role } : { kind: 'REMOVE' },
+        actor: actingAs('MEMBER', member.userId, actor, req),
+      }),
+    );
+  })();
 }
 
-export const portalInvitationsHandler = (
+export function portalInvitationsHandler(
   deps: LogisticsHttpDeps,
   actor: Actor,
   query: z.output<typeof invitationsQuery>,
-) =>
-  listInvitations(deps.db(), {
-    companyId: portalMember(actor).companyId,
-    page: query.page,
-    limit: query.limit,
-    ...(query.status ? { status: query.status } : {}),
-  });
+) {
+  const member = portalMember(actor);
+  const db = deps.db();
+  return (async () => {
+    await teamCompany(db, member, false);
+    return listInvitations(db, {
+      companyId: member.companyId,
+      page: query.page,
+      limit: query.limit,
+      ...(query.status ? { status: query.status } : {}),
+    });
+  })();
+}
 
 export function portalCancelInvitationHandler(
   deps: LogisticsHttpDeps,
@@ -238,12 +285,17 @@ export function portalCancelInvitationHandler(
   req: Request,
   invitationId: string,
 ) {
-  const member = requireAdmin(portalMember(actor));
-  return deps.db().transaction((tx) =>
-    cancelInvitation(tx, {
-      companyId: member.companyId,
-      invitationId,
-      actor: actingAs('MEMBER', member.userId, actor, req),
-    }),
-  );
+  const member = portalMember(actor);
+  const db = deps.db();
+  return (async () => {
+    await teamCompany(db, member, true);
+    requireAdmin(member);
+    return db.transaction((tx) =>
+      cancelInvitation(tx, {
+        companyId: member.companyId,
+        invitationId,
+        actor: actingAs('MEMBER', member.userId, actor, req),
+      }),
+    );
+  })();
 }

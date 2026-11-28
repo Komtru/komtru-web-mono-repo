@@ -54,6 +54,7 @@ const notifyConfig = (overrides: Partial<NotifyConfig> = {}): NotifyConfig => ({
   rateLimitMaxPerWindow: 20,
   smsDryRun: true,
   pushDryRun: true,
+  appUrl: 'https://app.test',
   ...overrides,
 });
 
@@ -129,7 +130,7 @@ describe.runIf(infraEnabled)('the registration flow end to end (M1 §9.3)', () =
             payload: row.payload,
           },
           templateKey: binding.templateKey,
-          recipients: binding.recipients(row.payload),
+          recipients: binding.recipients(row.payload, { appUrl: notifyConfig().appUrl }),
         }),
       );
     }

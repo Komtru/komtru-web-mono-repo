@@ -14,3 +14,25 @@ export const PARK_COMPANY_NAME = 'Komtru Park';
 
 /** A company name as staff type it: trimmed, with inner runs of whitespace collapsed. */
 export const normaliseCompanyName = (raw: string): string => raw.trim().replace(/\s+/g, ' ');
+
+/**
+ * Why the portal refuses a company's member this call, or null (owner rulings, 2026-11-28).
+ *
+ *   - `PARK_TEAM`: Park's team is managed by Komtru staff, so a Park member gets none of the team
+ *     calls, reads included. Checked first: when Park is also disabled, re-enabling it would still not
+ *     let its members manage the team, so this is the reason to give.
+ *   - `COMPANY_DISABLED`: a disabled company's members may still sign in and read, but change nothing.
+ *
+ * Always decided from the company row as read for this request, never from the session, so a company
+ * disabled mid-session refuses its members' next call without a sign-out.
+ */
+export type PortalRefusal = 'PARK_TEAM' | 'COMPANY_DISABLED';
+
+export function portalRefusal(
+  company: { status: CompanyStatus; isDefault: boolean },
+  call: { team: boolean; mutates: boolean },
+): PortalRefusal | null {
+  if (call.team && company.isDefault) return 'PARK_TEAM';
+  if (call.mutates && company.status === 'DISABLED') return 'COMPANY_DISABLED';
+  return null;
+}

@@ -43,6 +43,8 @@ describe('problemDetailsSchema', () => {
         'LAST_ADMIN',
         'ALREADY_HAS_ACTIVE_COMPANY',
         'ALREADY_A_MEMBER',
+        'COMPANY_DISABLED',
+        'PARK_TEAM_MANAGED_BY_STAFF',
         'MERCHANT_CANNOT_BUY',
         'ADDRESS_REQUIRED',
         'PARK_NOT_AVAILABLE_IN_CITY',

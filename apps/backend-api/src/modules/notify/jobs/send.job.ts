@@ -20,9 +20,11 @@ import {
   markDeadLettered,
   markFailed,
   markSent,
+  markSuppressed,
   notificationExists,
   type ClaimedNotification,
 } from '../services/delivery.service.js';
+import { resolveAddressRef, type AddressDeps } from '../services/address.service.js';
 import { allowsUnverifiedDestination, phoneTargetFor } from '../domain/binding.js';
 import { resolveDestination } from '../services/recipients.service.js';
 import { sendEmail } from '../infrastructure/providers/mailjet.client.js';
@@ -33,7 +35,7 @@ export interface SendJobData {
   notificationId: string;
 }
 
-export interface SendJobDeps {
+export interface SendJobDeps extends AddressDeps {
   db: Db;
   config: NotifyConfig;
   logger: Logger;
@@ -85,6 +87,36 @@ export async function runSendJob(deps: SendJobDeps, data: SendJobData): Promise<
     throw new Error(`notify: ${data.notificationId} is not committed yet`);
   }
 
+  if (claimed.recipientRef !== null) {
+    // A person with no account (F-065): their address is re-read from the row that holds it, so an
+    // invitation withdrawn or taken up since dispatch is not sent to. That is the recipient going
+    // away, not a failure: suppressed, quietly.
+    let address;
+    try {
+      address = await resolveAddressRef(db, deps, claimed.recipientRef, claimed.channel);
+    } catch (error) {
+      // Counted against the same attempt cap as a provider failure: a blip is retried, and a sealed
+      // address that will never open dead-letters rather than circling through the sweep for ever.
+      const reason = error instanceof Error ? error.message : 'address could not be resolved';
+      if (claimed.attemptNumber >= config.maxAttempts) {
+        await markDeadLettered(db, claimed, reason, logger);
+        throw new UnrecoverableError(`notify: ${claimed.id} address could not be resolved: ${reason}`);
+      }
+      await markFailed(db, claimed, reason, logger);
+      throw error;
+    }
+    if (!address) {
+      await markSuppressed(db, claimed, 'recipient_gone', logger);
+      return;
+    }
+    return sendTo(deps, claimed, address.address);
+  }
+  if (claimed.userId === null) {
+    // Dispatch writes a user or a ref, never neither; a row like this was written by hand.
+    await markDeadLettered(db, claimed, 'no recipient on the row', logger);
+    throw new UnrecoverableError(`notify: ${claimed.id} names no user and no recipient ref`);
+  }
+
   // The same allowance dispatch used, derived from the same column, so a row cannot be QUEUED at
   // dispatch and dead-letter here for a reason that never changed.
   const destination = await resolveDestination(db, claimed.userId, claimed.channel, {
@@ -96,7 +128,12 @@ export async function runSendJob(deps: SendJobDeps, data: SendJobData): Promise<
     await markDeadLettered(db, claimed, 'no destination at send time', logger);
     throw new UnrecoverableError(`notify: ${claimed.id} has no destination for ${claimed.channel}`);
   }
+  return sendTo(deps, claimed, destination.address);
+}
 
+/** The credential check, the dry-run gate and the provider call, whoever the recipient is. */
+async function sendTo(deps: SendJobDeps, claimed: ClaimedNotification, address: string[]): Promise<void> {
+  const { db, config, logger } = deps;
   const missing = missingCredential(config, claimed.channel);
   if (missing !== undefined) {
     // Loud, and visible to ops and to T-100: nothing was delivered, and the record says so.
@@ -121,7 +158,7 @@ export async function runSendJob(deps: SendJobDeps, data: SendJobData): Promise<
   }
 
   try {
-    const { providerReference } = await deliver(deps, claimed, destination.address);
+    const { providerReference } = await deliver(deps, claimed, address);
     await markSent(db, claimed, providerReference, logger);
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'unknown provider failure';

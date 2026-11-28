@@ -20,15 +20,21 @@ import {
   otpPurposeLabel,
 } from '../../identity/index.js';
 import { identitySessionReuseDetectedEvent } from '@komtru/shared-types';
-import { logisticsMemberInvited } from '../../logistics/index.js';
+import { logisticsInvitationCreated, logisticsMemberInvited } from '../../logistics/index.js';
 import { decisionLine, merchantApplicationDecided } from '../../merchant/index.js';
 import { TRADE_NOTIFICATION_PLANS, resolveTradeAudience } from '../../trades/index.js';
 import type { Tx } from '../../../platform/events/publish.js';
+import { addressRef } from './address.js';
 
-export interface NotificationRecipient {
-  userId: string;
+interface RecipientBase {
   /** Exactly the variables the bound template declares. A missing one fails the handler, loudly. */
   variables: Record<string, string>;
+}
+
+/** A Komtru account: its destinations are read from identity at dispatch and at send time. */
+export interface UserRecipient extends RecipientBase {
+  userId: string;
+  recipientRef?: never;
   /**
    * Restrict the fan-out to these channels. Absent means every channel the template declares.
    *
@@ -40,13 +46,35 @@ export interface NotificationRecipient {
   channels?: NotificationChannel[];
 }
 
+/**
+ * A person with no account yet, named by a ref to the row that holds their address sealed
+ * (domain/address.ts). No preferences and no per-user cap apply, because there is no user; the
+ * channel is required, because an address takes exactly one.
+ */
+export interface AddressRecipient extends RecipientBase {
+  recipientRef: string;
+  userId?: never;
+  channels: NotificationChannel[];
+}
+
+export type NotificationRecipient = UserRecipient | AddressRecipient;
+
+export const isAddressRecipient = (recipient: NotificationRecipient): recipient is AddressRecipient =>
+  recipient.recipientRef !== undefined;
+
+/** What a binding may link to, from this backend's configuration (`NOTIFY_APP_URL`). */
+export interface NotificationLinks {
+  /** The consumer app's origin, no trailing slash: `https://staging.komtru.com` on staging. */
+  appUrl: string;
+}
+
 export interface NotificationBinding<S extends z.ZodType = z.ZodType> {
   /** The platform subscriber name: `notify.on-<event>`, e.g. `notify.on-otp-requested`. */
   subscriber: string;
   event: EventDefinition<S>;
   templateKey: string;
   /** Usually one recipient; a trade event tells both parties, so it is a list. */
-  recipients: (payload: z.output<S>) => NotificationRecipient[];
+  recipients: (payload: z.output<S>, links: NotificationLinks) => NotificationRecipient[];
   /**
    * For an event whose payload names a thing but not its people (a trade event carries a trade id, not
    * its buyer and seller). When present it is used INSTEAD of `recipients`, inside the subscriber's
@@ -108,6 +136,12 @@ export const phoneTargetFor = (templateKey: string): PhoneTarget => {
 
 export const allowsUnverifiedDestination = (templateKey: string): boolean =>
   UNVERIFIED_DESTINATION_TEMPLATES.has(templateKey);
+
+/**
+ * Where an invitee with no account signs up: the app's own sign-up screen, on THIS backend's app
+ * (`NOTIFY_APP_URL`), so a staging invitation never sends someone to production's sign-up.
+ */
+export const signUpLink = ({ appUrl }: NotificationLinks): string => `${appUrl.replace(/\/+$/, '')}/signup`;
 
 /** Africa/Lagos, because that is where the person reading the message is (M1 locale defaults). */
 const whenFor = (iso: string): string =>
@@ -271,6 +305,26 @@ export const BINDINGS: NotificationBinding[] = [
         variables: {
           companyName: payload.companyName,
           roleLabel: payload.role === 'ADMIN' ? 'an admin' : 'an operator',
+        },
+      },
+    ],
+  }),
+
+  // F-065 (owner, 2026-11-28): an invitee with no Komtru account is told too, on the one channel they
+  // were invited by, with a link to sign up. Signing up with that address is what joins them.
+  defineBinding({
+    subscriber: 'notify.on-logistics-invitation-created',
+    event: logisticsInvitationCreated,
+    templateKey: 'logistics.invitation.created',
+    recipients: (payload, links) => [
+      {
+        recipientRef: addressRef('logistics.invitation', payload.invitationId),
+        channels: [payload.channel === 'EMAIL' ? 'EMAIL' : 'SMS'],
+        variables: {
+          companyName: payload.companyName,
+          roleLabel: payload.role === 'ADMIN' ? 'an admin' : 'an operator',
+          contactLabel: payload.channel === 'EMAIL' ? 'this email address' : 'this phone number',
+          link: signUpLink(links),
         },
       },
     ],
