@@ -254,6 +254,36 @@ export const WALKTHROUGHS: Readonly<Record<string, Walkthrough>> = {
     path: '/account/payouts',
     content: 'main',
   },
+  // F-016 the Trust Passport (T-114). I1, I2 and I4 are public pages; the walk still seeds a session because I4
+  // submits as someone signed in. The stand-in's one passport is the reference's own TechEdge NG.
+  I1: {
+    screen: 'I1',
+    persona: 'buyer',
+    scenario: 'with-trades',
+    path: '/passport/techedge-ng',
+    content: 'main',
+  },
+  I2: {
+    screen: 'I2',
+    persona: 'buyer',
+    scenario: 'with-trades',
+    path: '/passport/techedge-ng/listings',
+    content: 'main',
+  },
+  I4: {
+    screen: 'I4',
+    persona: 'buyer',
+    scenario: 'with-trades',
+    path: '/passport/techedge-ng/report',
+    content: 'main',
+  },
+  'Customer-6': {
+    screen: 'Customer-6',
+    persona: 'buyer',
+    scenario: 'with-trades',
+    path: '/account/trust-history',
+    content: 'main',
+  },
   // onboarding desktop & tablet
   // OB5 is only reached through OB4 (a deep link goes to the app), so the walk gets past the notification ask first
   // (a headless browser reports notifications as blocked, so the way on is Continue, otherwise Not now).

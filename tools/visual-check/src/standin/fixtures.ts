@@ -16,6 +16,8 @@ import type {
   PaymentStatus,
   Payout,
   PayoutAccount,
+  Passport,
+  PassportRating,
   PayoutSummary,
   ShipOptions,
   TradeStandard,
@@ -1518,4 +1520,101 @@ export function tradeActivityFor(
     ],
     nextCursor: null,
   };
+}
+
+// F-016 the Trust Passport (I1, I2, I4, Customer-6). The public one is the reference's own seller, TechEdge NG,
+// so a screenshot and the frame beside it carry the same words and numbers.
+
+export const PASSPORT_SLUG = 'techedge-ng';
+
+const passportRating = (n: number, over: Partial<PassportRating> = {}): PassportRating => ({
+  id: `0190b0a0-0000-7000-8000-0000000009${String(10 + n)}`,
+  stars: 5,
+  comment: 'Item matched the listing exactly, shipped same day.',
+  raterName: 'Bola O.',
+  createdAt: '2026-11-26T10:00:00.000Z',
+  response: null,
+  ...over,
+});
+
+/** `GET /passports/:slug`: a certified merchant with a long record. Any other slug is not a passport. */
+export function passportFor(slug: string): Passport | null {
+  if (slug !== PASSPORT_SLUG) return null;
+  return {
+    slug,
+    publicId: 'KMT-U-7F3K9Q',
+    username: slug,
+    displayName: 'TechEdge NG',
+    kind: 'MERCHANT',
+    merchant: { businessName: 'TechEdge NG', businessType: 'REGISTERED_BUSINESS' },
+    verificationLevel: 'BUSINESS_VERIFIED',
+    badges: ['EMAIL_VERIFIED', 'PHONE_VERIFIED', 'IDENTITY_VERIFIED', 'BUSINESS_VERIFIED'],
+    memberSince: '2022-03-01',
+    stats: {
+      tradesCompleted: 342,
+      fulfilmentRate: 98.7,
+      unresolvedDisputes: 0,
+      ratingAverage: 4.8,
+      ratingCount: 342,
+    },
+    score: 78.4,
+  };
+}
+
+/** `GET /passports/:slug/ratings`. */
+export function passportRatingsFor(slug: string): PassportRating[] {
+  if (slug !== PASSPORT_SLUG) return [];
+  return [
+    passportRating(1, { createdAt: '2026-11-26T10:00:00.000Z' }),
+    passportRating(2, {
+      stars: 4,
+      comment: 'Good packaging, a day later than promised.',
+      raterName: 'Chidi E.',
+      createdAt: '2026-11-18T10:00:00.000Z',
+      response: {
+        body: 'Thank you Chidi, the courier was held up in Ore.',
+        createdAt: '2026-11-19T09:00:00.000Z',
+      },
+    }),
+  ];
+}
+
+/** `GET /me/passport`: the persona's own record. The buyer is new, and the seller has a few trades behind them. */
+export function myPassportFor(persona: PersonaId): Passport {
+  const facts = PERSONAS[persona];
+  const sold = persona === 'seller' || persona === 'merchant';
+  return {
+    slug: facts.displayName.toLowerCase().replace(/\s+/g, '-'),
+    publicId: 'KMT-U-2B8M4X',
+    username: facts.displayName.toLowerCase().replace(/\s+/g, '-'),
+    displayName: facts.displayName,
+    kind: 'MEMBER',
+    merchant: null,
+    verificationLevel: 'IDENTITY_VERIFIED',
+    badges: ['EMAIL_VERIFIED', 'PHONE_VERIFIED', 'IDENTITY_VERIFIED'],
+    memberSince: '2024-06-12',
+    stats: sold
+      ? {
+          tradesCompleted: 43,
+          fulfilmentRate: 97.7,
+          unresolvedDisputes: 0,
+          ratingAverage: 4.7,
+          ratingCount: 31,
+        }
+      : { tradesCompleted: 4, fulfilmentRate: 100, unresolvedDisputes: 0, ratingAverage: 5, ratingCount: 2 },
+    score: sold ? 71.2 : 63,
+  };
+}
+
+/** `GET /me/passport/ratings`. */
+export function myRatingsFor(persona: PersonaId): PassportRating[] {
+  return [
+    passportRating(3, { comment: 'Paid fast and collected on time.', raterName: 'Tunde B.' }),
+    passportRating(4, {
+      stars: 5,
+      comment: null,
+      raterName: 'Ngozi E.',
+      createdAt: '2026-10-30T10:00:00.000Z',
+    }),
+  ].slice(0, persona === 'buyer' || persona === 'seller' || persona === 'merchant' ? 2 : 0);
 }

@@ -63,6 +63,11 @@ export interface TradeDeps {
    * an avatar URL, and only for users that still exist. See `postgresCounterpartyDisplays`.
    */
   displays(tx: Tx, userIds: readonly string[]): Promise<Map<string, CounterpartyDisplay>>;
+  /**
+   * I4 (F-016): has `blockerUserId` blocked `blockedUserId`? Wired by `createModules` from the reputation
+   * module, which owns blocks; absent in a process with no such wiring, where nobody is blocked.
+   */
+  isBlockedBy?: (blockerUserId: string, blockedUserId: string) => Promise<boolean>;
 }
 
 export const postgresStandards = (db: Db): TradeDeps['standards'] => {

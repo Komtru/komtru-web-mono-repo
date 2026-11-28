@@ -48,6 +48,12 @@ export interface CreateInvitationInput {
   destination: string;
   intendedRole: InvitedRole;
   context?: { type: string; id: string };
+  /**
+   * Asked once the destination's verified owner is known, if there is one: true refuses the invitation. Trades
+   * passes "has that person blocked the inviter", so a block holds even where the lookup missed them (a person
+   * who hid their email or phone from lookup still owns it).
+   */
+  refuseOwner?: (ownerUserId: string) => Promise<boolean>;
 }
 
 export type CreateInvitationResult =
@@ -59,6 +65,8 @@ export type CreateInvitationResult =
       expiresAt: Date;
     }
   | { outcome: 'INVALID_DESTINATION' }
+  /** `refuseOwner` said no. Carries nothing: the caller answers as it does for any miss. */
+  | { outcome: 'REFUSED' }
   /** The inviter's own verified address. Not an enumeration leak: it is a fact about the caller. */
   | { outcome: 'SELF' };
 
@@ -102,6 +110,7 @@ export async function createInvitation(
         ? await findUserByVerifiedEmail(tx, key.canonical)
         : await findUserByVerifiedPhone(tx, key.canonical);
     if (owner?.userId === input.inviterUserId) return { outcome: 'SELF' };
+    if (owner && input.refuseOwner && (await input.refuseOwner(owner.userId))) return { outcome: 'REFUSED' };
 
     const expiresAt = invitationExpiry(now);
     const row = (

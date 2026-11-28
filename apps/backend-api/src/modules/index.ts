@@ -34,6 +34,7 @@ import { ledgerModule } from './ledger/index.js';
 import { acceptOnLogin, activeMembership, hasLogisticsAccess, logisticsModule } from './logistics/index.js';
 import { merchantModule } from './merchant/index.js';
 import { notifyModule } from './notify/index.js';
+import { isBlockedBy, reputationModule } from './reputation/index.js';
 import { createSocketModule } from './socket/index.js';
 import { TERMINAL_STATUSES, createTradesModule, trades } from './trades/index.js';
 import { createTrustModule } from './trust/index.js';
@@ -173,6 +174,9 @@ export const createModules: ModuleBuilder = (deps) => {
       // Passed as a function rather than the module, so trades still depends on nothing of
       // disputes but one read.
       hasOpenDispute,
+      // I4: a block stops a proposal reaching the person who made it. Passed as a function, so trades
+      // depends on nothing of reputation but one read.
+      isBlockedBy: (blocker, blocked) => isBlockedBy(deps.db, blocker, blocked),
     }),
     // After identity, whose audit log and role grants every staff change to a case reads and writes.
     casesModule,
@@ -180,6 +184,9 @@ export const createModules: ModuleBuilder = (deps) => {
     // files (the evidence grants) and cases (where it registers itself as staff work). Before
     // notify, which subscribes to the events it publishes.
     createDisputesModule(),
+    // After trades and disputes, whose events it counts, and identity and merchant, which its passport
+    // reads through their barrels. Before notify, which subscribes to what it publishes.
+    reputationModule,
     // T-085/T-086: after identity, whose verified contacts and contact events it reads through the
     // barrel. Before notify, which tells an invitee they were added.
     logisticsModule,
