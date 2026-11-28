@@ -74,6 +74,21 @@ describe('trade notification catalogue', () => {
     }
   });
 
+  it("links a trade notification to THIS backend's app (NOTIFY_APP_URL), not production's", async () => {
+    const plan = TRADE_NOTIFICATION_PLANS.find((p) => p.templateKey === 'trades.funded')!;
+    const binding = BINDINGS.find((b) => b.subscriber === plan.subscriber)!;
+    const tx = { select: () => ({ from: () => ({ where: () => Promise.resolve([parties]) }) }) } as never;
+    const recipients = await binding.audience!(samplePayload(plan), tx, {
+      appUrl: 'https://staging.komtru.com',
+    });
+    expect(recipients.length).toBeGreaterThan(0);
+    for (const r of recipients) {
+      expect((r as { variables: Record<string, string> }).variables.link).toBe(
+        `https://staging.komtru.com/trades/${code}`,
+      );
+    }
+  });
+
   it('uses the TRADE category, never as security-critical, so opt-outs apply', () => {
     for (const plan of TRADE_NOTIFICATION_PLANS) {
       for (const template of templatesFor(plan.templateKey)) {

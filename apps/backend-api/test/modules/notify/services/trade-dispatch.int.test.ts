@@ -63,7 +63,9 @@ describe.runIf(infraEnabled)('trade notifications through the pipeline (T-068)',
       payload,
     } as EventEnvelope<unknown>;
     await t.db().transaction(async (tx) => {
-      const recipients = await binding.audience!(binding.event.payload.parse(payload), tx);
+      const recipients = await binding.audience!(binding.event.payload.parse(payload), tx, {
+        appUrl: notifyConfig.appUrl,
+      });
       await dispatchForEvent({ config: notifyConfig, logger }, tx, {
         envelope,
         templateKey: binding.templateKey,
@@ -99,7 +101,7 @@ describe.runIf(infraEnabled)('trade notifications through the pipeline (T-068)',
     const buyerInApp = buyerRows.find((r) => r.channel === 'IN_APP')!;
     const sellerInApp = sellerRows.find((r) => r.channel === 'IN_APP')!;
     expect(buyerInApp.template_key).toBe('trades.funded');
-    expect(buyerInApp.rendered_body).toContain(`https://app.komtru.com/trades/${w.tradeCode}`);
+    expect(buyerInApp.rendered_body).toContain(`${notifyConfig.appUrl}/trades/${w.tradeCode}`);
     expect(buyerInApp.rendered_body).toMatch(/escrow/);
     expect(sellerInApp.rendered_body).toMatch(/ship now/);
     expect(buyerInApp.status).toBe('SENT');

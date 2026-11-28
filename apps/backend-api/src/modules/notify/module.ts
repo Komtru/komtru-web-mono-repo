@@ -102,7 +102,7 @@ export function createNotifyModule(options: NotifyModuleOptions = {}): KomtruMod
                 envelope,
                 templateKey: binding.templateKey,
                 recipients: binding.audience
-                  ? await binding.audience(envelope.payload, tx)
+                  ? await binding.audience(envelope.payload, tx, { appUrl: config.appUrl })
                   : binding.recipients(envelope.payload, { appUrl: config.appUrl }),
               },
             );

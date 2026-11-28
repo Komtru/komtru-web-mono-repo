@@ -80,7 +80,7 @@ export interface NotificationBinding<S extends z.ZodType = z.ZodType> {
    * its buyer and seller). When present it is used INSTEAD of `recipients`, inside the subscriber's
    * transaction so the read agrees with the event. `recipients` is then unused and returns nobody.
    */
-  audience?: (payload: z.output<S>, tx: Tx) => Promise<NotificationRecipient[]>;
+  audience?: (payload: z.output<S>, tx: Tx, links: NotificationLinks) => Promise<NotificationRecipient[]>;
 }
 
 /** What `recipients` is for a binding whose audience is looked up instead; see `defineAudienceBinding`. */
@@ -336,7 +336,7 @@ export const BINDINGS: NotificationBinding[] = [
       subscriber: plan.subscriber,
       event: plan.event,
       templateKey: plan.templateKey,
-      audience: (payload, tx) => resolveTradeAudience(tx, plan, payload),
+      audience: (payload, tx, links) => resolveTradeAudience(tx, plan, payload, links),
     }),
   ),
 ];

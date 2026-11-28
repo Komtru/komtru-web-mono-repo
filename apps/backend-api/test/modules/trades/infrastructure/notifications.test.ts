@@ -1,6 +1,6 @@
 // Which trade event tells whom what (T-068). Pure: the audience is resolved through a stub of the
 // party lookup, so the table of who-hears-what is checked without a database.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   buyer,
   changed,
@@ -15,6 +15,7 @@ import {
   T093_SEAMS,
   TRADE_NOTIFICATION_PLANS,
   audienceFor,
+  configureTradeAppOrigin,
   tradeDeepLink,
   type TradeNotificationPlan,
 } from '../../../../src/modules/trades/infrastructure/notifications.js';
@@ -34,8 +35,32 @@ const who = (key: string, payload: unknown, p = parties) => {
 };
 
 describe('the deep link', () => {
-  it('is app.komtru.com/trades/<code>', () => {
+  afterEach(() => {
+    configureTradeAppOrigin(undefined);
+  });
+
+  it('is app.komtru.com/trades/<code> when this backend names no app', () => {
     expect(tradeDeepLink(code)).toBe('https://app.komtru.com/trades/KMT-7398512-NG');
+  });
+
+  it("opens on the app it is given, so staging's links stay on staging", () => {
+    expect(tradeDeepLink(code, 'https://staging.komtru.com/')).toBe(
+      'https://staging.komtru.com/trades/KMT-7398512-NG',
+    );
+  });
+
+  it("defaults to the app the module was configured with (NOTIFY_APP_URL), for a trade's share link", () => {
+    configureTradeAppOrigin('https://staging.komtru.com');
+    expect(tradeDeepLink(code)).toBe('https://staging.komtru.com/trades/KMT-7398512-NG');
+  });
+
+  it("puts this backend's app in a notification's link", () => {
+    const funded = plan('trades.funded');
+    const recipients = audienceFor(funded, changed('FUND', 'PENDING_PAYMENT', 'FUNDED'), parties, {
+      appUrl: 'https://staging.komtru.com',
+    });
+    expect(recipients.length).toBeGreaterThan(0);
+    for (const r of recipients) expect(r.variables.link).toBe(`https://staging.komtru.com/trades/${code}`);
   });
 });
 
