@@ -46,7 +46,7 @@ function List(): React.JSX.Element {
       header: 'Case',
       render: (row) => (
         <>
-          <b className="font-mono">{row.code}</b>
+          <b className="font-mono whitespace-nowrap">{row.code}</b>
           {row.tradeCode && <div className="font-mono text-[11px] text-slate">{row.tradeCode}</div>}
         </>
       ),

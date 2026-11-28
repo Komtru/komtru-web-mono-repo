@@ -35,6 +35,7 @@ import {
   viewerFactsFor,
 } from './fixtures.ts';
 import { isCourier, logisticsInvitationsFor, logisticsMeFor, logisticsMembersFor } from './logistics.ts';
+import { disputeQueue, settlementSummary, settlements, staffDisputeFor, staffMe } from './disputesOps.ts';
 import { accessTokenFor, readBearer, readRefreshToken, refreshTokenFor, type Identity } from './identity.ts';
 
 export const STANDIN_DEFAULT_PORT = 7913;
@@ -71,6 +72,14 @@ type LogisticsRoute = {
   handle: (identity: Identity, params: Params, query: URLSearchParams) => Reply;
 };
 
+/** F-035: a read the operations app calls with a bearer token from a STAFF session. */
+type StaffRoute = {
+  method: 'GET';
+  path: string;
+  kind: 'staff';
+  handle: (identity: Identity, params: Params, query: URLSearchParams) => Reply;
+};
+
 /** A public read, which the apps call with no session (a trade standard is published to everyone). */
 type AnonymousRoute = {
   method: 'GET';
@@ -89,7 +98,7 @@ const problem = (status: number, title: string, detail?: string): Reply => ({
 /** A list the app pages through. The fixtures fit on one page, so the cursor is always null. */
 const page = (items: unknown[]): Reply => ({ status: 200, body: { items, nextCursor: null } });
 
-type Route = PublicRoute | ConsumerRoute | LogisticsRoute | AnonymousRoute;
+type Route = PublicRoute | ConsumerRoute | LogisticsRoute | StaffRoute | AnonymousRoute;
 
 const courierOnly = (
   identity: Identity,
@@ -100,6 +109,35 @@ const courierOnly = (
     : problem(403, "This account isn't attached to a logistics company");
 
 const ROUTES: readonly Route[] = [
+  // F-035: the TrustOps dispute screens. The settlements paths come before `/admin/disputes/:id`.
+  { method: 'GET', path: '/admin/me', kind: 'staff', handle: () => ({ status: 200, body: staffMe() }) },
+  {
+    method: 'GET',
+    path: '/admin/disputes/queue',
+    kind: 'staff',
+    handle: () => ({ status: 200, body: disputeQueue() }),
+  },
+  {
+    method: 'GET',
+    path: '/admin/disputes/settlements',
+    kind: 'staff',
+    handle: () => ({ status: 200, body: settlements() }),
+  },
+  {
+    method: 'GET',
+    path: '/admin/disputes/settlements/summary',
+    kind: 'staff',
+    handle: () => ({ status: 200, body: settlementSummary() }),
+  },
+  {
+    method: 'GET',
+    path: '/admin/disputes/:id',
+    kind: 'staff',
+    handle: (_identity, params) => {
+      const found = staffDisputeFor(params.id ?? '');
+      return found === null ? problem(404, 'No such dispute') : { status: 200, body: found };
+    },
+  },
   {
     method: 'GET',
     path: '/logistics/me',
@@ -502,7 +540,7 @@ async function handle(
     send(response, problem(401, 'Not signed in'));
     return;
   }
-  const wanted = route.kind === 'logistics' ? 'LOGISTICS' : 'CONSUMER';
+  const wanted = route.kind === 'logistics' ? 'LOGISTICS' : route.kind === 'staff' ? 'STAFF' : 'CONSUMER';
   if (identity.persona.scope !== wanted) {
     log(`${label} 403 — ${identity.persona.id} holds a ${identity.persona.scope} session`);
     send(response, problem(403, 'Wrong scope for this route'));

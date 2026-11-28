@@ -32,7 +32,11 @@ function Queue(): React.JSX.Element {
   const result = useDisputeQueue(view, true);
 
   const columns: DataColumn<StaffQueueRow>[] = [
-    { key: 'case', header: 'Case', render: (row) => <b className="font-mono">{row.code}</b> },
+    {
+      key: 'case',
+      header: 'Case',
+      render: (row) => <b className="font-mono whitespace-nowrap">{row.code}</b>,
+    },
     {
       key: 'type',
       header: 'Type',
