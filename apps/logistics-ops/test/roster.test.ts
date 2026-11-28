@@ -2,7 +2,7 @@
 // explained as "Promote someone else first".
 import { ProblemError, type LogisticsInvitation, type LogisticsMember } from '@komtru/api-client';
 import { describe, expect, it } from 'vitest';
-import { buildRoster, contactFrom, inviteNotice, problemNotice } from '../src/team/roster';
+import { buildRoster, companyNotice, contactFrom, inviteNotice, problemNotice } from '../src/team/roster';
 
 const member = (overrides: Partial<LogisticsMember> = {}): LogisticsMember => ({
   id: crypto.randomUUID(),
@@ -64,14 +64,21 @@ describe('inviteNotice', () => {
     expect(notice.body).toContain('a•••@swift.ng');
   });
 
-  it('says PENDING people get access once they sign up, and that the admin must tell them', () => {
+  it('says PENDING people get access once they sign up, and that we sent them the link (owner, 2026-11-28)', () => {
     const notice = inviteNotice({ outcome: 'PENDING', invitation: invitation() });
     expect(notice.title).toBe('Pending — they get access once they sign up with this email or phone');
-    expect(notice.body).toContain('Tell them yourself');
+    expect(notice.body).toContain('We sent');
+    expect(notice.body).toContain('a link to sign up');
+    expect(notice.body).not.toContain('cannot message');
   });
 });
 
 describe('problemNotice', () => {
+  it('explains a disabled company and the Park team, not a bare refusal', () => {
+    expect(problemNotice(problem('COMPANY_DISABLED')).title).toBe('Your company is disabled');
+    expect(problemNotice(problem('PARK_TEAM_MANAGED_BY_STAFF')).title).toBe('Komtru manages the Park team');
+  });
+
   it('explains LAST_ADMIN as "Promote someone else first"', () => {
     expect(problemNotice(problem('LAST_ADMIN')).title).toBe('Promote someone else first');
   });
@@ -90,5 +97,18 @@ describe('contactFrom', () => {
     expect(contactFrom('+234 803 123 4567')).toEqual({ phone: '+234 803 123 4567' });
     expect(contactFrom('ada')).toBeNull();
     expect(contactFrom('')).toBeNull();
+  });
+});
+
+describe('companyNotice (owner ruling, 2026-11-28)', () => {
+  it('says nothing for an enabled company', () => {
+    expect(companyNotice({ name: 'Swift Couriers', status: 'ENABLED' })).toBeNull();
+  });
+
+  it('tells a disabled company it can look but not change, calmly', () => {
+    const notice = companyNotice({ name: 'Swift Couriers', status: 'DISABLED' });
+    expect(notice?.tone).toBe('warning');
+    expect(notice?.title).toBe('Swift Couriers is disabled');
+    expect(notice?.body).toContain('Contact Komtru support');
   });
 });

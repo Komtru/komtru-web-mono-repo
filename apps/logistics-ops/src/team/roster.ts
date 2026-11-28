@@ -77,10 +77,11 @@ export function inviteNotice(result: LogisticsInviteOutcome): Notice {
       body: `${result.member.contactMasked ?? 'This person'} already has a Komtru account. We have let them know; their first sign-in here accepts the invitation.`,
     };
   }
+  const by = result.invitation.channel === 'EMAIL' ? 'an email' : 'a text message';
   return {
     tone: 'info',
     title: 'Pending — they get access once they sign up with this email or phone',
-    body: `${result.invitation.contactMasked} has no Komtru account yet, so we cannot message them. Tell them yourself to sign up on Komtru with this ${result.invitation.channel === 'EMAIL' ? 'email' : 'phone number'}.`,
+    body: `${result.invitation.contactMasked} has no Komtru account yet. We sent them ${by} with a link to sign up; they join your team once they sign up with this ${result.invitation.channel === 'EMAIL' ? 'email' : 'phone number'}.`,
   };
 }
 
@@ -108,6 +109,18 @@ export function problemNotice(error: unknown): Notice {
         title: 'Check the email or phone',
         body: 'Enter a valid email address or phone number.',
       };
+    case 'COMPANY_DISABLED':
+      return {
+        tone: 'warning',
+        title: 'Your company is disabled',
+        body: 'Komtru has disabled this company, so the team cannot be changed. Contact Komtru support to have it enabled again.',
+      };
+    case 'PARK_TEAM_MANAGED_BY_STAFF':
+      return {
+        tone: 'warning',
+        title: 'Komtru manages the Park team',
+        body: "Park's team is managed by Komtru staff, not from this portal.",
+      };
     case 'FORBIDDEN':
       return { tone: 'risk', title: 'Admins only', body: 'Only a company admin can change the team.' };
     case 'NOT_FOUND':
@@ -120,6 +133,19 @@ export function problemNotice(error: unknown): Notice {
     default:
       return { tone: 'risk', title: 'That did not go through', body: 'Try again in a moment.' };
   }
+}
+
+/**
+ * Owner ruling, 2026-11-28: a disabled company's members can still sign in and look, but change
+ * nothing. Said once, calmly, on every screen; the backend refuses the change either way.
+ */
+export function companyNotice(company: { name: string; status: 'ENABLED' | 'DISABLED' }): Notice | null {
+  if (company.status !== 'DISABLED') return null;
+  return {
+    tone: 'warning',
+    title: `${company.name} is disabled`,
+    body: 'You can still sign in and see your team, but nothing can be changed for now. Contact Komtru support to have the company enabled again.',
+  };
 }
 
 const DATE = new Intl.DateTimeFormat('en-NG', { dateStyle: 'medium', timeZone: 'Africa/Lagos' });

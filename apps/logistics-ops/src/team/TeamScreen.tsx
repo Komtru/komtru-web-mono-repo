@@ -43,8 +43,12 @@ const NoticeBanner = ({ notice }: { notice: Notice }): React.JSX.Element => (
  * invite form and the per-person controls drawn only for an admin. An operator sees who is on the
  * team and nothing they cannot use; the backend refuses them either way.
  */
-export function TeamScreen({ me, isAdmin }: TeamScreenProps): React.JSX.Element {
+export function TeamScreen({ me, isAdmin: admin }: TeamScreenProps): React.JSX.Element {
   const { members, invitations } = useTeam();
+  // A disabled company's team is read-only for everyone (owner ruling, 2026-11-28). The frame says
+  // why; here the change controls are simply not drawn, and the backend refuses them regardless.
+  const disabled = me.company.status === 'DISABLED';
+  const isAdmin = admin && !disabled;
   const [notice, setNotice] = useState<Notice | null>(null);
 
   if (members.isPending || invitations.isPending) {
@@ -82,7 +86,7 @@ export function TeamScreen({ me, isAdmin }: TeamScreenProps): React.JSX.Element 
       {notice !== null && <NoticeBanner notice={notice} />}
       {isAdmin ? (
         <InviteForm onNotice={setNotice} />
-      ) : (
+      ) : disabled ? null : (
         <Banner tone="info" title="Only an admin can change the team">
           Ask an admin at {me.company.name} to invite someone or change a role.
         </Banner>
@@ -107,8 +111,8 @@ export function TeamScreen({ me, isAdmin }: TeamScreenProps): React.JSX.Element 
 
       <SectionLabel>Waiting to sign up · {roster.awaitingSignUp.length + roster.expired.length}</SectionLabel>
       <p className="m-0 mb-[10px] text-[12px] leading-[1.5] text-slate">
-        No Komtru account yet, so we cannot message them. Tell them to sign up on Komtru with this email or
-        phone; access arrives once they do.
+        No Komtru account yet. We sent them a link to sign up; access arrives once they sign up with this
+        email or phone.
       </p>
       {[...roster.awaitingSignUp, ...roster.expired].map((invitation) => (
         <InvitationRow key={invitation.id} invitation={invitation} isAdmin={isAdmin} onNotice={setNotice} />
@@ -152,8 +156,8 @@ function InviteForm({ onNotice }: { onNotice: (notice: Notice | null) => void })
           Invite someone
         </h2>
         <p className="m-0 mb-[12px] text-[12px] leading-[1.5] text-slate">
-          Use the email or phone they use for Komtru. If they don’t have an account yet, they get access once
-          they sign up with it.
+          Use the email or phone they use for Komtru. If they don’t have an account yet, we send them a link
+          to sign up, and they get access once they do.
         </p>
         <form onSubmit={submit} noValidate className="grid gap-x-[12px] sm:grid-cols-[1fr_220px]">
           <TextField

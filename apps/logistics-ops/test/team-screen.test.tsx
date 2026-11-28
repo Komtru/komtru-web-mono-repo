@@ -78,11 +78,15 @@ const serve = (extra: Record<string, unknown> = {}) =>
     ...extra,
   });
 
-const renderScreen = (isAdmin = true) =>
+const renderScreen = (isAdmin = true, status: 'ENABLED' | 'DISABLED' = 'ENABLED') =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <TeamScreen
-        me={{ ...ME, member: { ...ME.member, role: isAdmin ? 'ADMIN' : 'OPERATOR' } }}
+        me={{
+          ...ME,
+          company: { ...ME.company, status },
+          member: { ...ME.member, role: isAdmin ? 'ADMIN' : 'OPERATOR' },
+        }}
         isAdmin={isAdmin}
       />
     </QueryClientProvider>,
@@ -173,5 +177,29 @@ describe('TeamScreen', () => {
       expect(api.call.mock.calls.every(([endpoint]) => endpoint.method === 'get')).toBe(true),
     );
     await expectNoAxeViolations(container);
+  });
+
+  it('shows a disabled company its team read-only, even to an admin', async () => {
+    serve();
+    const { container } = renderScreen(true, 'DISABLED');
+    await screen.findByText('Obi Operator');
+    expect(screen.queryByLabelText('Email or phone')).toBeNull();
+    for (const name of ['Send invite', 'Make admin', 'Make operator', 'Remove', 'Withdraw']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    // The frame says why; this screen does not also claim it is an admin-only matter.
+    expect(screen.queryByText('Only an admin can change the team')).toBeNull();
+    await waitFor(() =>
+      expect(api.call.mock.calls.every(([endpoint]) => endpoint.method === 'get')).toBe(true),
+    );
+    await expectNoAxeViolations(container);
+  });
+
+  it('tells the admin that a pending invitee has been sent a sign-up link', async () => {
+    serve();
+    renderScreen();
+    await screen.findByText('Obi Operator');
+    expect(screen.getByText(/we sent them a link to sign up/i)).toBeDefined();
+    expect(screen.queryByText(/we cannot message them/i)).toBeNull();
   });
 });
