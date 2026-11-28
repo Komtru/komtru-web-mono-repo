@@ -87,20 +87,28 @@ describe('planDisputeWithdrawal', () => {
     });
   });
 
-  it('resumes no clock for a shipment or delivery that had none running', () => {
+  // A shipped trade whose delivery deadline already elapsed before the dispute legitimately has no
+  // clock: on SHIPPED an elapsed deadline only elapses (no refund edge after dispatch).
+  it('resumes no clock for a shipment that had none running', () => {
     expect(planDisputeWithdrawal({ disputedFrom: 'SHIPPED', disputedAt, now, clockDueAt: null })).toEqual({
       to: 'SHIPPED',
       clock: null,
     });
-    expect(
-      planDisputeWithdrawal({ disputedFrom: 'UNCONFIRMED_DELIVERY', disputedAt, now, clockDueAt: null }),
-    ).toEqual({ to: 'UNCONFIRMED_DELIVERY', clock: null });
   });
 
   it('refuses to resume inspection with no deadline, rather than hold or release the money', () => {
     expect(() =>
       planDisputeWithdrawal({ disputedFrom: 'INSPECTION', disputedAt, now, clockDueAt: null }),
     ).toThrow(/no inspection deadline/);
+  });
+
+  // Every path into UNCONFIRMED_DELIVERY opens the grace deadline, and only the grace elapsing (or the
+  // buyer) moves the trade on. Returning there with no clock would hold the escrow for ever behind a
+  // closed case, so it is refused like inspection: the case stays open and the fault is loud.
+  it('refuses to return an unconfirmed delivery with no grace deadline, rather than strand the money', () => {
+    expect(() =>
+      planDisputeWithdrawal({ disputedFrom: 'UNCONFIRMED_DELIVERY', disputedAt, now, clockDueAt: null }),
+    ).toThrow(/no grace deadline/);
   });
 
   it('refuses a status a dispute cannot have been opened from', () => {

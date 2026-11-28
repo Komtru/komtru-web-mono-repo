@@ -21,7 +21,7 @@ export type ResumedClockKind = (typeof RESUMED_CLOCK)[ResumableStatus];
 
 export interface WithdrawalPlan {
   to: ResumableStatus;
-  /** Null only where the trade had no such clock running when the dispute was opened. */
+  /** Null only for SHIPPED, when its delivery deadline had already elapsed before the dispute. */
   clock: { kind: ResumedClockKind; remainingMs: number; dueAt: Date } | null;
 }
 
@@ -55,6 +55,11 @@ export function planDisputeWithdrawal(input: {
     // would release it on a date nobody agreed.
     if (to === 'INSPECTION')
       throw new Error('trades: the disputed trade has no inspection deadline to resume');
+    // The same holds for an unconfirmed delivery: every path into it opens the grace deadline, and
+    // without one nothing but the buyer would ever move the trade on. Only SHIPPED may legitimately
+    // have none, when its delivery deadline had already elapsed before the dispute.
+    if (to === 'UNCONFIRMED_DELIVERY')
+      throw new Error('trades: the disputed trade has no grace deadline to resume');
     return { to, clock: null };
   }
   const remainingMs = remainingAtDispute(input.clockDueAt, input.disputedAt);
