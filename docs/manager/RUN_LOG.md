@@ -893,3 +893,23 @@ VALUE` cannot work here at all (drizzle runs every pending migration in one tran
     - a staging check of the portal;
     - the console has no screen for onboarding a logistics company (admin API only).
   - **New owner questions:** should a pending invitation to a now-disabled company still send its message, and still become a membership?
+
+## 2026-11-29 — batch 1: F-016 and F-035 merged to staging
+
+- **F-016** merged (`87c17b2d`, migration 0060, invariants and lock recorded in `dc513545`); CI green on all three workflows. Built, awaiting staging check.
+- **F-035** merged (`741af062`, no migration); CI pending at the time of writing. Built, awaiting staging check.
+- **Not yet done:** batch 2 (F-052, F-033) and batch 3 (F-031) were not started — the session hit its usage limit. Backend deploy log not yet checked for "fetching staging" on these merges.
+- **Owner questions — F-016 (reputation):**
+  1. Decay: the feature map says "decay"; M12 defines none and none shipped. What is the rule?
+  2. Cancellations: CANCELLED_REFUNDED currently counts against **both** parties, which floors a buyer whose seller could not fulfil. Who is at fault, and do pre-funding cancels, declines and expiries count? Decide before staging data accrues.
+  3. Dispute fault is attributed only on a full outcome (full refund faults the seller, full release faults the buyer); partial and mediated outcomes fault no one. Confirm.
+  4. M12's v1 coefficients cap a perfect record at 80. Intended, or retune?
+  5. Should a block end open negotiations, and should the blocked person still see the blocker in party lookup?
+  6. Public rater names: "first name + last initial" to strangers, or handle only?
+- **Owner questions — F-035 (dispute decisions, money):**
+  1. Appeal overturn after money has moved (M3 §6 executes at decision; seller may already be paid). No reversal rule exists; OVERTURN is refused with a 409. Alternative: hold execution until the case is CLOSED.
+  2. A seller share smaller than the frozen commission is refused (moot at Q14's 0%). Full refund takes no commission — confirm.
+  3. Every partial resolves the trade as RESOLVED_REFUNDED; should the console also offer RELEASE_SELLER_PARTIAL?
+  4. Parties are not notified of a decision. Wanted for MVP?
+  5. A failed dispute refund has no retry path (same gap as T-075).
+  6. Non-money: a lead must reassign an abandoned case before another reviewer can decide it. Agree?

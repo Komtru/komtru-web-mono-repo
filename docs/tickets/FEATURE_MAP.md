@@ -271,7 +271,8 @@ list a trade.
 - **Absorbs:** T-114 (todo), T-102 (todo)
 - **Backend scope:** Reputation and ratings (M12) — score inputs, decay and the `reputation.score_changed` event F-015's ranking already reads (T-102).
 - **Frontend scope:** Seller / Business Discovery Profile (I1, I2, I4) and the buyer's trust tab (Customer-6). _4 v2 screens._
-- **Status:** Not started
+- **Status:** Built, awaiting staging check
+- **Progress note (2026-11-29):** Merged to `staging` (`87c17b2d`, migration `0060_reputation_schema`, `migration:safety` clean, CI green). New `reputation` module (M12 §4 score from counters; no decay, M12 defines none), passport/ratings/block/report routes, and I1, I2, I4, Customer-6 in the web app. Visual check 12.4–18.4% (`docs/ui-review/T-114/`). Not Done until checked on staging; reputation integration test runs on CI only. Owner questions in RUN_LOG 2026-11-29.
 - **Depends on:** F-015, F-032
 - **MVP:** yes
 
@@ -509,7 +510,8 @@ list a trade.
 - **Absorbs:** T-143 (todo)
 - **Backend scope:** Served by F-032 and the universal case of F-050.
 - **Frontend scope:** TrustOps · 07 · Disputes & appeals, OP-20–OP-22, on `DecisionPanel`. _3 v2 screens._
-- **Status:** Not started
+- **Status:** Built, awaiting staging check
+- **Progress note (2026-11-29):** Merged to `staging` (`741af062`, no migration). A decision now settles escrow in its own transaction (DISPUTE_SPLIT journal, buyer refund row, `RESOLVE_DISPUTE` on the trade); before this, nothing moved the money. OP-20–OP-22 in the operations app, visual check 3.5–4.5% (`docs/ui-review/T-143/`). Appeal overturn is refused (409) pending the owner. Integration tests of the money path run on CI only; not yet clicked against a real backend.
 - **Depends on:** F-032
 - **MVP:** yes
 - **Note:** Kept in the Issues journey, not the console journey: a dispute is one journey with two ends, and shipping the buyer's side without the staff decision screen would repeat exactly the mistake this re-plan corrects.
