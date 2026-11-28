@@ -188,6 +188,29 @@ describe.runIf(infraEnabled)('withdrawing a dispute (F-032)', () => {
       expect(await statusOf(t.owner(), f.tradeId)).toBe('INSPECTION');
     });
 
+    // The race: a sweep reads its clock once, before its batch, so it can reach this trade after the
+    // dispute committed and still stamp `resolved_at` with a moment before it. The row was live at the
+    // dispute all the same, and losing it would leave the trade with no clock and the escrow held.
+    it('revives a grace the sweep cancelled after the dispute with a clock read before it', async () => {
+      world.clock.now = new Date();
+      const f = await trade(t, 'UNCONFIRMED_DELIVERY', -1);
+      const sweepStartedAt = new Date(Date.now() - 1_000);
+      await dispute(f.tradeId, f.buyer);
+
+      world.clock.now = sweepStartedAt;
+      expect(await sweepGraceDeadlines(deps())).toEqual({ examined: 1, CANCELLED: 1 });
+      const cancelled = await deadlineRow(t, f.deadlineId);
+      expect(cancelled.status).toBe('CANCELLED');
+
+      world.clock.now = new Date(Date.now() + H);
+      const result = await withdraw(f.tradeId, f.buyer);
+      expect(result.to).toBe('UNCONFIRMED_DELIVERY');
+      expect(result.clock?.remainingMs).toBe(0);
+      const deadline = await deadlineRow(t, f.deadlineId);
+      expect(deadline.status).toBe('PENDING');
+      near(deadline.due_at, world.clock.now.getTime());
+    });
+
     it('returns a shipped trade there, resuming its delivery deadline', async () => {
       world.clock.now = new Date();
       const f = await tradeAt(t, 'SHIPPED');

@@ -38,6 +38,8 @@ export interface ReturnFromDisputeInput {
 }
 
 const RESUMED_REASON = 'Resumed after the dispute was withdrawn';
+/** What the delivery, grace and inspection sweeps write when they close a row on a DISPUTED trade. */
+const CLOSED_WHILE_DISPUTED = 'Trade is DISPUTED';
 
 export async function returnTradeFromWithdrawnDispute(
   tx: Tx,
@@ -75,6 +77,11 @@ export async function returnTradeFromWithdrawnDispute(
   // microseconds and a JS Date keeps milliseconds, so a deadline created in the same millisecond as
   // the dispute would otherwise look newer than it and be missed. A sweep stamps `resolved_at` from
   // the app's clock, in milliseconds, hence the truncation on that side.
+  //
+  // That timestamp alone is not enough: a sweep reads its clock once, before its batch, so it can
+  // reach this trade after the dispute committed and still stamp a moment before it. The reason the
+  // sweeps write when they find the trade DISPUTED (`Trade is ${status}`, in all three of them) says
+  // the row was closed by this dispute whatever the clocks read, so either is accepted.
   const disputeMoment = sql`(SELECT occurred_at FROM trade.trade_state_changes WHERE id = ${opened.id})`;
   const [live] = kind
     ? await tx
@@ -89,7 +96,10 @@ export async function returnTradeFromWithdrawnDispute(
               eq(tradeDeadlines.status, 'PENDING'),
               and(
                 eq(tradeDeadlines.status, 'CANCELLED'),
-                sql`${tradeDeadlines.resolvedAt} >= date_trunc('milliseconds', ${disputeMoment})`,
+                or(
+                  sql`${tradeDeadlines.resolvedAt} >= date_trunc('milliseconds', ${disputeMoment})`,
+                  eq(tradeDeadlines.reason, CLOSED_WHILE_DISPUTED),
+                ),
               ),
             ),
           ),
