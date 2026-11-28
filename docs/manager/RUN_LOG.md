@@ -883,3 +883,13 @@ VALUE` cannot work here at all (drizzle runs every pending migration in one tran
     - move `staging-logistics.komtru.com` off the old `web-logistics-ops` project (old repo `Komtru/web-logistics-ops`). The move was not done here;
     - add `https://staging-logistics.komtru.com` to `ALLOWED_ORIGINS` and `SOCKET_CORS_ORIGINS` in `/srv/komtru/.env.backend` on the staging host. Its CORS preflight is refused today.
 - Next: merge the reviewed F-065 follow-up, finish the hosting, then a staging check of the portal to close F-065. F-016, F-033 and F-035 are now unblocked by F-032.
+- **Later the same night:**
+  - The F-065 owner-answers branch was reviewed on opus. One must-fix: the invitation sign-up link was hard-coded to production; it now uses the new optional `NOTIFY_APP_URL`, falling back to production's app. Two should-fixes were fixed: operators now get the specific 403 codes, and 0059 gained a `NOT VALID` one-recipient CHECK.
+  - Merged in `08e751c1`. CI's first run failed only because the new Park tests assumed the 0057 seed row, which every test truncates. Re-seeded in `d438a1c7`; CI was then green and staging deployed `d438a1c7`.
+  - **Staging trade links pointed at production.** `APP_ORIGIN` was hard-coded in `trades/infrastructure/notifications.ts`, and both `shareUrl` and every trade notification used it. They now read `NOTIFY_APP_URL` (`cdb40547`); CI is green and it is deployed.
+  - On the staging host, `/srv/komtru/.env.backend` now sets `NOTIFY_APP_URL=https://staging.komtru.com` and adds `https://staging-logistics.komtru.com` to `ALLOWED_ORIGINS` and `SOCKET_CORS_ORIGINS`. Backup: `.env.backend.bak-20261128`. Production leaves `NOTIFY_APP_URL` unset.
+  - **Still open for F-065:**
+    - move the domain to `komtru-logistics-ops`; the owner is doing this;
+    - a staging check of the portal;
+    - the console has no screen for onboarding a logistics company (admin API only).
+  - **New owner questions:** should a pending invitation to a now-disabled company still send its message, and still become a membership?
