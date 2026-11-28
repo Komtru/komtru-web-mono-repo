@@ -7,7 +7,12 @@ import { notificationCategorySchema, notificationChannelSchema } from '@komtru/s
 
 const base = {
   notificationId: z.uuid(),
-  userId: z.uuid(),
+  /**
+   * Null for a send to a person with no account yet (F-065), which has an address ref instead and no
+   * user to attribute it to. Nothing consumes these events by user yet; a consumer that will must
+   * handle null.
+   */
+  userId: z.uuid().nullable(),
   channel: notificationChannelSchema,
   category: notificationCategorySchema,
   templateKey: z.string().min(1),

@@ -16,9 +16,13 @@ import { notificationIdFor } from '../domain/identity.js';
 import { TemplateRenderError, renderTemplate, type NotificationTemplate } from '../domain/template.js';
 import {
   allowsUnverifiedDestination,
+  isAddressRecipient,
   phoneTargetFor,
+  type AddressRecipient,
   type NotificationRecipient,
+  type UserRecipient,
 } from '../domain/binding.js';
+import { resolveAddressRef, type AddressDeps } from './address.service.js';
 import {
   notificationEventMappings,
   notificationPreferences,
@@ -28,7 +32,7 @@ import {
 } from '../infrastructure/postgres/schema/index.js';
 import { resolveDestination, resolveLocale, userExists } from './recipients.service.js';
 
-export interface DispatchDeps {
+export interface DispatchDeps extends AddressDeps {
   config: NotifyConfig;
   logger: Logger;
 }
@@ -124,6 +128,7 @@ async function dispatchToRecipient(
   templateKey: string,
   recipient: NotificationRecipient,
 ): Promise<QueuedSend[]> {
+  if (isAddressRecipient(recipient)) return dispatchToAddress(deps, tx, envelope, templateKey, recipient);
   const { userId } = recipient;
   if (!(await userExists(tx, userId))) {
     // Deterministic: a user that is gone will still be gone on the retry, so this is not a failure.
@@ -159,12 +164,89 @@ async function dispatchToRecipient(
   return queued;
 }
 
+/**
+ * A person with no account yet (F-065): one row per template channel the recipient names, sent to the
+ * address their ref resolves to now. The user gates do not apply — there are no preferences to read
+ * and no per-user cap to charge without a user — so a resolvable address is a send. An address that no
+ * longer resolves (the invitation was withdrawn or taken up before this ran) is nobody to tell: no
+ * row, one log line naming the ref, never the address.
+ */
+async function dispatchToAddress(
+  deps: DispatchDeps,
+  tx: Tx,
+  envelope: EventEnvelope<unknown>,
+  templateKey: string,
+  recipient: AddressRecipient,
+): Promise<QueuedSend[]> {
+  const { recipientRef } = recipient;
+  const locale = deps.config.defaultLocale;
+  const templates = (await activeTemplates(tx, templateKey, locale, locale)).filter((t) =>
+    recipient.channels.includes(t.channel),
+  );
+  if (!templates.length) {
+    throw new Error(
+      `notify: '${templateKey}' has no template for the requested channel(s) ${recipient.channels.join(', ')}`,
+    );
+  }
+
+  const queued: QueuedSend[] = [];
+  for (const template of templates) {
+    const { channel, category } = template;
+    // IN_APP and PUSH appear only to a signed-in account; a person with no account has neither.
+    if (channel !== 'EMAIL' && channel !== 'SMS') {
+      throw new Error(`notify: '${templateKey}' cannot reach a person with no account on ${channel}`);
+    }
+    const destination = await resolveAddressRef(tx, deps, recipientRef, channel);
+    if (!destination) {
+      deps.logger.info({ templateKey, channel, recipientRef }, 'notify: address recipient is gone, not sent');
+      continue;
+    }
+
+    let rendered;
+    try {
+      rendered = renderTemplate(template, recipient.variables);
+    } catch (error) {
+      if (!(error instanceof TemplateRenderError)) throw error;
+      await recordUnrenderable(deps, tx, envelope, template, { userId: null, recipientRef }, error);
+      continue;
+    }
+
+    const id = notificationIdFor({ eventId: envelope.eventId, templateKey, channel, userId: recipientRef });
+    const inserted = await tx
+      .insert(notifications)
+      .values({
+        id,
+        userId: null,
+        recipientRef,
+        eventId: envelope.eventId,
+        eventName: envelope.eventType,
+        templateKey,
+        templateVersion: template.version,
+        channel,
+        category,
+        status: 'QUEUED',
+        ...(rendered.subject === undefined ? {} : { renderedSubject: rendered.subject }),
+        renderedBody: rendered.body,
+        recipientMasked: destination.masked,
+        correlationId: envelope.eventId,
+      })
+      .onConflictDoNothing()
+      .returning({ id: notifications.id });
+    if (!inserted.length) {
+      deps.logger.debug({ notificationId: id, channel }, 'notify: already dispatched');
+      continue;
+    }
+    queued.push({ notificationId: id, channel });
+  }
+  return queued;
+}
+
 async function dispatchOne(
   deps: DispatchDeps,
   tx: Tx,
   envelope: EventEnvelope<unknown>,
   template: NotificationTemplate,
-  recipient: NotificationRecipient,
+  recipient: UserRecipient,
 ): Promise<QueuedSend | undefined> {
   const { userId } = recipient;
   const { channel, category, templateKey } = template;
@@ -193,7 +275,7 @@ async function dispatchOne(
     rendered = renderTemplate(template, recipient.variables);
   } catch (error) {
     if (!(error instanceof TemplateRenderError)) throw error;
-    return recordUnrenderable(deps, tx, envelope, template, userId, error);
+    return recordUnrenderable(deps, tx, envelope, template, { userId, recipientRef: null }, error);
   }
   const id = notificationIdFor({ eventId: envelope.eventId, templateKey, channel, userId });
   const inApp = channel === 'IN_APP' && decision.kind === 'SEND';
@@ -278,11 +360,17 @@ async function recordUnrenderable(
   tx: Tx,
   envelope: EventEnvelope<unknown>,
   template: NotificationTemplate,
-  userId: string,
+  recipient: { userId: string; recipientRef: null } | { userId: null; recipientRef: string },
   error: TemplateRenderError,
 ): Promise<undefined> {
   const { channel, category, templateKey } = template;
-  const id = notificationIdFor({ eventId: envelope.eventId, templateKey, channel, userId });
+  const { userId, recipientRef } = recipient;
+  const id = notificationIdFor({
+    eventId: envelope.eventId,
+    templateKey,
+    channel,
+    userId: userId ?? recipientRef,
+  });
   deps.logger.error(
     { notificationId: id, templateKey, channel, variable: error.variable },
     'notify: template could not be rendered',
@@ -293,6 +381,7 @@ async function recordUnrenderable(
     .values({
       id,
       userId,
+      recipientRef,
       eventId: envelope.eventId,
       eventName: envelope.eventType,
       templateKey,

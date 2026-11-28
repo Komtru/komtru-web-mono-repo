@@ -294,6 +294,11 @@
       "tag": "0058_dispute_withdrawal",
       "when": 1795254816390,
       "sha256": "959e56b0eec021478d74747ff67809a5f1d62d8f28c8419a088e9d7229203ab1"
+    },
+    {
+      "tag": "0059_notify_address_recipients",
+      "when": 1795901228957,
+      "sha256": "6aa631257eede0ed9a7aa7db92d3f6c6d7bf300b5e46a83dc89bd2f950fd2128"
     }
   ]
 }

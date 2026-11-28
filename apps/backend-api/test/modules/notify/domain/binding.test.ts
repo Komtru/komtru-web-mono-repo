@@ -7,8 +7,10 @@ import {
   allowsUnverifiedDestination,
   defineAudienceBinding,
   defineBinding,
+  isAddressRecipient,
   phoneTargetFor,
 } from '../../../../src/modules/notify/domain/binding.js';
+import { parseAddressRef } from '../../../../src/modules/notify/domain/address.js';
 
 const bindingFor = (eventType: string) => {
   const found = BINDINGS.find((binding) => binding.event.eventType === eventType);
@@ -116,6 +118,13 @@ describe("notify's identity bindings", () => {
         userId: randomUUID(),
         role: 'OPERATOR',
         via: 'INVITATION',
+      },
+      'logistics.invitation.created': {
+        invitationId: randomUUID(),
+        companyId: randomUUID(),
+        companyName: 'Swift Couriers',
+        role: 'OPERATOR',
+        channel: 'PHONE',
       },
     };
 
@@ -260,5 +269,66 @@ describe('which phone a template goes to (F-045, SP-M05)', () => {
       expiresInMinutes: 5,
     });
     expect(recipient?.channels).toEqual(['SMS']);
+  });
+});
+
+describe("notify's logistics invitation binding (F-065, owner ruling 2026-11-28)", () => {
+  const created = bindingFor('logistics.invitation.created');
+  const payload = (overrides: Record<string, unknown> = {}) => ({
+    invitationId: randomUUID(),
+    companyId: randomUUID(),
+    companyName: 'Swift Couriers',
+    role: 'ADMIN',
+    channel: 'EMAIL',
+    ...overrides,
+  });
+
+  it('addresses the invitation itself, never a user, and never carries the address', () => {
+    const body = payload();
+    const [recipient] = created.recipients(body);
+    expect(recipient && isAddressRecipient(recipient)).toBe(true);
+    expect(recipient?.userId).toBeUndefined();
+    expect(recipient?.recipientRef).toBe(`logistics.invitation:${body.invitationId}`);
+    expect(parseAddressRef(recipient!.recipientRef!)).toEqual({
+      kind: 'logistics.invitation',
+      id: body.invitationId,
+    });
+    expect(JSON.stringify(recipient)).not.toMatch(/@|\+234/);
+  });
+
+  it('writes only on the channel the person was invited by', () => {
+    expect(created.recipients(payload({ channel: 'EMAIL' }))[0]?.channels).toEqual(['EMAIL']);
+    expect(created.recipients(payload({ channel: 'PHONE' }))[0]?.channels).toEqual(['SMS']);
+  });
+
+  it('names the company, the role, which address to sign up with, and the sign-up link', () => {
+    expect(created.recipients(payload())[0]?.variables).toEqual({
+      companyName: 'Swift Couriers',
+      roleLabel: 'an admin',
+      contactLabel: 'this email address',
+      link: 'https://app.komtru.com/signup',
+    });
+    expect(created.recipients(payload({ role: 'OPERATOR', channel: 'PHONE' }))[0]?.variables).toMatchObject({
+      roleLabel: 'an operator',
+      contactLabel: 'this phone number',
+    });
+  });
+
+  it('ships an email and an SMS, account messages, never security-critical', () => {
+    const templates = CATALOGUE.templates.filter((t) => t.templateKey === 'logistics.invitation.created');
+    expect(templates.map((t) => t.channel).sort()).toEqual(['EMAIL', 'SMS']);
+    expect(templates.every((t) => t.category === 'ACCOUNT' && !t.isSecurityCritical)).toBe(true);
+    for (const template of templates) expect(template.body).toContain('{{link}}');
+  });
+});
+
+describe('address refs (F-065)', () => {
+  it('reads back only the kinds and ids this build writes', () => {
+    const id = randomUUID();
+    expect(parseAddressRef(`logistics.invitation:${id}`)).toEqual({ kind: 'logistics.invitation', id });
+    expect(parseAddressRef(id)).toBeNull();
+    expect(parseAddressRef(`identity.user:${id}`)).toBeNull();
+    expect(parseAddressRef('logistics.invitation:not-a-uuid')).toBeNull();
+    expect(parseAddressRef(':')).toBeNull();
   });
 });

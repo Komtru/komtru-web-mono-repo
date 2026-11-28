@@ -8,6 +8,7 @@ import type { Db } from '../../db/index.js';
 import type { NotifyConfig } from '../../config/env.js';
 import type { Logger } from '../../platform/logger.js';
 import type { QueueFactory } from '../../platform/queue/factory.js';
+import { createEncryption, type Encryption } from '../../platform/crypto/encryption.js';
 import { CATALOGUE, assertCatalogueIntegrity, type NotificationCatalogue } from './domain/catalogue.js';
 import { BINDINGS, type NotificationBinding } from './domain/binding.js';
 import { SEND_QUEUES, enqueueSend } from './jobs/enqueue.js';
@@ -25,6 +26,12 @@ interface NotifyRuntime {
   queues: QueueFactory;
   config: NotifyConfig;
   logger: Logger;
+  /**
+   * Opens the sealed address of a person with no account (F-065). Bound on first use, not at start:
+   * only an address send needs ENCRYPTION_KEY, and a process that never makes one should still boot
+   * without it, exactly as before.
+   */
+  encryption: () => Encryption;
 }
 
 export interface NotifyModuleOptions {
@@ -74,7 +81,9 @@ export function createNotifyModule(options: NotifyModuleOptions = {}): KomtruMod
       // First, and before anything is written or subscribed.
       assertCatalogueIntegrity(catalogue, config.defaultLocale);
       assertChannelsCanSend(catalogue, config, ctx.config.nodeEnv, ctx.logger);
-      runtime = { db: ctx.db, queues: ctx.queues, config, logger: ctx.logger };
+      let encryption: Encryption | undefined;
+      const openSealed = (): Encryption => (encryption ??= createEncryption(ctx.config));
+      runtime = { db: ctx.db, queues: ctx.queues, config, logger: ctx.logger, encryption: openSealed };
 
       const synced = await syncCatalogue(ctx.db, catalogue);
       if (synced.templates || synced.mappings) {
@@ -86,13 +95,17 @@ export function createNotifyModule(options: NotifyModuleOptions = {}): KomtruMod
           name: binding.subscriber,
           event: binding.event,
           handler: async (envelope, tx) => {
-            const queued = await dispatchForEvent({ config, logger: ctx.logger }, tx, {
-              envelope,
-              templateKey: binding.templateKey,
-              recipients: binding.audience
-                ? await binding.audience(envelope.payload, tx)
-                : binding.recipients(envelope.payload),
-            });
+            const queued = await dispatchForEvent(
+              { config, logger: ctx.logger, encryption: openSealed },
+              tx,
+              {
+                envelope,
+                templateKey: binding.templateKey,
+                recipients: binding.audience
+                  ? await binding.audience(envelope.payload, tx)
+                  : binding.recipients(envelope.payload),
+              },
+            );
             // Returned, not awaited here: the bus runs this once the rows above are committed.
             // Enqueueing inside the transaction raced it — the send job would find no row, throw
             // "is not committed yet", and burn an attempt; with a small attempt budget both tries

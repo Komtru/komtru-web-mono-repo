@@ -17,8 +17,13 @@ export interface NotificationIdentity {
   eventId: string;
   templateKey: string;
   channel: NotificationChannel;
+  /** The recipient: a user's id, or, for a person with no account, their address ref (domain/address.ts). */
   userId: string;
 }
 
+/**
+ * A ref (`logistics.invitation:<uuid>`) can never equal a bare uuid, so a user row and an address row
+ * can never share an id, and the string a user row hashes is unchanged from before refs existed.
+ */
 export const notificationIdFor = ({ eventId, templateKey, channel, userId }: NotificationIdentity): string =>
   uuidv5(`${eventId}:${templateKey}:${channel}:${userId}`, NOTIFY_ID_NAMESPACE);

@@ -22,7 +22,9 @@ import { notificationDeliveryAttempts, notifications } from '../infrastructure/p
 
 export interface ClaimedNotification {
   id: string;
-  userId: string;
+  /** Null for a person with no account, who is named by `recipientRef` instead (domain/address.ts). */
+  userId: string | null;
+  recipientRef: string | null;
   channel: NotificationChannel;
   category: NotificationCategory;
   templateKey: string;
@@ -49,6 +51,7 @@ export async function claimForSend(db: Db, notificationId: string): Promise<Clai
     .returning({
       id: notifications.id,
       userId: notifications.userId,
+      recipientRef: notifications.recipientRef,
       channel: notifications.channel,
       category: notifications.category,
       templateKey: notifications.templateKey,
@@ -77,7 +80,7 @@ async function finish(
   claimed: ClaimedNotification,
   logger: Logger,
   outcome: {
-    status: 'SENT' | 'FAILED' | 'DEAD_LETTERED';
+    status: 'SENT' | 'FAILED' | 'DEAD_LETTERED' | 'SUPPRESSED';
     succeeded: boolean;
     reason?: string;
     providerReference?: string;
@@ -177,6 +180,22 @@ export async function markDeadLettered(
       payload: { ...payloadOf(claimed), reason, attempts: claimed.attemptNumber },
       ...aggregate(claimed),
     }),
+  );
+}
+
+/**
+ * A send whose recipient stopped being one before it went out: an invitation withdrawn, accepted or
+ * expired after it was dispatched (F-065). Not a failure, so no event, and nothing to alert on; the
+ * row and its attempt record say why it was never sent.
+ */
+export async function markSuppressed(
+  db: Db,
+  claimed: ClaimedNotification,
+  reason: string,
+  logger: Logger,
+): Promise<boolean> {
+  return finish(db, claimed, logger, { status: 'SUPPRESSED', succeeded: false, reason }, () =>
+    Promise.resolve(),
   );
 }
 

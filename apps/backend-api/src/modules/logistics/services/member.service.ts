@@ -300,6 +300,7 @@ export async function inviteToCompany(
     payload: {
       invitationId: invitation.id,
       companyId: company.id,
+      companyName: company.name,
       role: input.role,
       channel: contact.channel,
     },

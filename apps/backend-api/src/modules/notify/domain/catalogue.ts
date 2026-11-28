@@ -228,6 +228,7 @@ const MERCHANT_MAPPINGS: unknown[] = [
  * ways it happens — their address already belonged to a verified account, or they just verified it
  * after being invited — because in both they now hold an INVITED membership and their first sign-in
  * to the portal is what accepts it. Sent to the invitee's own account, so never to an unproven address.
+ * The one exception is the last template: an invitee with no account at all.
  */
 const LOGISTICS_TEMPLATES: unknown[] = [
   {
@@ -252,10 +253,29 @@ const LOGISTICS_TEMPLATES: unknown[] = [
     body: 'Komtru: {{companyName}} added you to its team as {{roleLabel}}. Sign in to the Komtru logistics portal with your Komtru account to accept.',
     variables: ['companyName', 'roleLabel'],
   },
+  // F-065 (owner, 2026-11-28): the invitee has NO Komtru account, so this goes to the address they
+  // were invited by (an address recipient, domain/address.ts), on that one channel. It has to say
+  // which address to sign up with: only signing up with that same one joins them to the team.
+  {
+    templateKey: 'logistics.invitation.created',
+    channel: 'EMAIL',
+    category: 'ACCOUNT',
+    subject: '{{companyName}} invited you to its team on Komtru',
+    body: '{{companyName}} invited you to join its team on Komtru as {{roleLabel}}.\n\nTo join, create your Komtru account with {{contactLabel}}: {{link}}\n\nOnce you have signed up, sign in to the Komtru logistics portal with the same account.\n\nIf you were not expecting this, you can ignore it: nothing happens unless you sign up.',
+    variables: ['companyName', 'roleLabel', 'contactLabel', 'link'],
+  },
+  {
+    templateKey: 'logistics.invitation.created',
+    channel: 'SMS',
+    category: 'ACCOUNT',
+    body: 'Komtru: {{companyName}} invited you to its team as {{roleLabel}}. Sign up with {{contactLabel}} to join: {{link}}',
+    variables: ['companyName', 'roleLabel', 'contactLabel', 'link'],
+  },
 ];
 
 const LOGISTICS_MAPPINGS: unknown[] = [
   { eventName: 'logistics.member.invited', templateKey: 'logistics.member.invited' },
+  { eventName: 'logistics.invitation.created', templateKey: 'logistics.invitation.created' },
 ];
 
 /**

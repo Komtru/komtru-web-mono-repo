@@ -14,8 +14,19 @@ export const notifications = notify.table(
      * touched, so the user gets one SMS however many times the pipeline runs.
      */
     id: uuid('id').primaryKey(),
-    /** Soft reference to identity.users(id): cross-schema references are plain uuid (design §4.2). */
-    userId: uuid('user_id').notNull(),
+    /**
+     * Soft reference to identity.users(id): cross-schema references are plain uuid (design §4.2).
+     * Null only for a send to someone with no account yet, which names its address by `recipientRef`.
+     */
+    userId: uuid('user_id'),
+    /**
+     * F-065 (owner, 2026-11-28): who a send to a person with NO account goes to, as `<kind>:<id>` —
+     * today only `logistics.invitation:<uuid>`. Never the address: like a user's contacts, it is
+     * resolved from its owner (the invitation's sealed column) at dispatch and again at send time
+     * (services/address.service.ts). Exactly one of this and `userId` is set; dispatch writes one or
+     * the other.
+     */
+    recipientRef: text('recipient_ref'),
     /** The outbox event this send traces back to. M11 D1: there is no send without one. */
     eventId: uuid('event_id').notNull(),
     eventName: text('event_name').notNull(),

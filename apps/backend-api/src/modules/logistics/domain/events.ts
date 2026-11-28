@@ -58,12 +58,18 @@ export const logisticsMemberRemoved = defineEvent(
   z.object({ memberId: z.uuid(), companyId: z.uuid(), userId: z.uuid() }),
 );
 
+/**
+ * An invitation to an address no verified account holds yet. Notify sends the invitee a "sign up and
+ * join" message from it (owner ruling, 2026-11-28), resolving the sealed address from the invitation
+ * row itself: the payload names the company, never the address.
+ */
 export const logisticsInvitationCreated = defineEvent(
   'logistics.invitation.created',
   1,
   z.object({
     invitationId: z.uuid(),
     companyId: z.uuid(),
+    companyName: z.string().min(1),
     role,
     channel: z.enum(INVITATION_CHANNELS),
   }),

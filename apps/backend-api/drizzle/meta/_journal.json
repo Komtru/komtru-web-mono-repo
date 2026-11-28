@@ -414,6 +414,13 @@
       "when": 1795254816390,
       "tag": "0058_dispute_withdrawal",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1795901228957,
+      "tag": "0059_notify_address_recipients",
+      "breakpoints": true
     }
   ]
 }
