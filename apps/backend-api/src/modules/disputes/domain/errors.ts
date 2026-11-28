@@ -134,3 +134,47 @@ export const wrongCursor = () =>
     'Invalid cursor',
     'Use the nextCursor from the previous page of this list',
   );
+
+/**
+ * F-035: the decision could not be executed, so it was not recorded either. The decision and its money
+ * commit together or not at all; this says which check stopped the money, so the reviewer knows whether
+ * to wait (a hold) or to escalate (books that do not match).
+ */
+export const settlementRefused = (detail: { outcome: 'HELD' | 'NOT_SETTLEABLE'; reason: string }) =>
+  new ApiError(
+    409,
+    'CONFLICT',
+    detail.outcome === 'HELD'
+      ? 'The trade is on hold, so the money cannot move yet'
+      : 'The decision cannot be carried out on this trade’s money',
+    detail.outcome === 'HELD'
+      ? 'Nothing was recorded. Decide again once the hold on the trade is lifted.'
+      : 'Nothing was recorded and nothing moved. Raise it with Finance before deciding again.',
+    undefined,
+    { reason: 'SETTLEMENT_REFUSED', settlement: detail.outcome, detail: detail.reason },
+  );
+
+/**
+ * F-035: an overturn would change money that already moved when the case was decided (M3 §6), and no
+ * document says how a release is taken back or a refund reversed. Parked for the owner; UPHOLD works.
+ */
+export const overturnNotSupported = () =>
+  new ApiError(
+    409,
+    'CONFLICT',
+    'An appeal can’t overturn a decision yet',
+    'The original decision’s money has already moved, and reversing it is not supported yet. Uphold the decision, or escalate the case to the owner.',
+    undefined,
+    { reason: 'OVERTURN_NOT_SUPPORTED' },
+  );
+
+/** F-035: the case is assigned to another reviewer; deciding someone else's case is refused. */
+export const notYourCase = () =>
+  new ApiError(
+    409,
+    'CONFLICT',
+    'This case is assigned to another reviewer',
+    'Ask a dispute lead to reassign it if you should be deciding it.',
+    undefined,
+    { reason: 'ASSIGNED_TO_ANOTHER_REVIEWER' },
+  );

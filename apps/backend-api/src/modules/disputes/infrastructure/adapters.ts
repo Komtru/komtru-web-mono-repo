@@ -4,6 +4,9 @@
 // live in `trade.trade_evidence_media`.
 import { and, eq, inArray } from 'drizzle-orm';
 import { grantAccess } from '../../files/index.js';
+import { resolvedTradeStatus, settleDisputeDecision } from '../../ledger/index.js';
+import type { Logger } from '../../../platform/logger.js';
+import { settlementRefused } from '../domain/errors.js';
 import {
   applyTransition,
   returnTradeFromWithdrawnDispute,
@@ -132,3 +135,51 @@ export const grantEvidenceAccess: DisputePorts['grantEvidenceAccess'] = async (t
     });
   }
 };
+
+/**
+ * F-035: M8 settles the escrow, then M7 moves the trade — both in the decision's own transaction, so
+ * the trade leaves DISPUTED exactly when its money has been decided, never before and never without.
+ * A refusal from the ledger becomes a 409 and the caller's transaction (decision included) rolls back.
+ */
+export const settleDecision =
+  (logger: Logger): DisputePorts['settleDecision'] =>
+  async (tx, input) => {
+    const settled = await settleDisputeDecision(
+      tx,
+      { logger },
+      {
+        tradeId: input.tradeId,
+        disputeId: input.disputeId,
+        decisionId: input.decisionId,
+        outcome: input.outcome,
+        toBuyerMinor: input.toBuyerMinor,
+        toSellerMinor: input.toSellerMinor,
+        decidedBy: input.decidedByUserId,
+      },
+    );
+    if (settled.outcome === 'HELD') {
+      throw settlementRefused({ outcome: 'HELD', reason: settled.holds.join(', ') });
+    }
+    if (settled.outcome === 'NOT_SETTLEABLE') {
+      logger.error(
+        { disputeId: input.disputeId, tradeId: input.tradeId, reason: settled.reason },
+        'disputes: a decision could not be settled',
+      );
+      throw settlementRefused({ outcome: 'NOT_SETTLEABLE', reason: settled.reason });
+    }
+
+    await applyTransition(tx, {
+      tradeId: input.tradeId,
+      action: 'RESOLVE_DISPUTE',
+      to: resolvedTradeStatus(input.outcome),
+      actor: input.actor,
+      reason: 'The dispute was decided',
+      context: {
+        source: 'disputes',
+        disputeId: input.disputeId,
+        decisionId: input.decisionId,
+        journalEntryId: settled.journalEntryId,
+        refundId: settled.refundId,
+      },
+    });
+  };

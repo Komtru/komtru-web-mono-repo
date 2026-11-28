@@ -29,6 +29,7 @@ import { graceDeadlineJob } from './jobs/graceDeadline.job.js';
 import { inspectionDeadlineJob } from './jobs/inspectionDeadline.job.js';
 import { inspectionReminderJob } from './jobs/inspectionReminder.job.js';
 import {
+  DISPUTE_REFUND_REASON,
   ledgerEscrowFundedEvent,
   ledgerEscrowRefundedEvent,
   ledgerEscrowReleasedEvent,
@@ -252,6 +253,9 @@ export function createTradesModule(options: TradesModuleOptions): KomtruModule {
         name: 'trades.on-escrow-released',
         event: ledgerEscrowReleasedEvent,
         handler: async ({ payload }, tx) => {
+          // F-035: a dispute split moved the trade itself (RESOLVE_DISPUTE, in the decision's own
+          // transaction); there is nothing left to settle here.
+          if (payload.outcome === 'DISPUTE_SPLIT') return;
           const outcome = await settleTrade(tx, {
             tradeId: payload.tradeId,
             journalEntryId: payload.journalEntryId,
@@ -268,6 +272,8 @@ export function createTradesModule(options: TradesModuleOptions): KomtruModule {
         name: 'trades.on-escrow-refunded',
         event: ledgerEscrowRefundedEvent,
         handler: async ({ payload }, tx) => {
+          // F-035: a refund a dispute decided; the decision already resolved the trade.
+          if (payload.reason === DISPUTE_REFUND_REASON) return;
           const outcome = await refundTrade(tx, payload);
           if (outcome === 'IGNORED' || outcome === 'UNKNOWN_TRADE') {
             ctx.logger.warn(
