@@ -23,8 +23,8 @@ export const notifications = notify.table(
      * F-065 (owner, 2026-11-28): who a send to a person with NO account goes to, as `<kind>:<id>` —
      * today only `logistics.invitation:<uuid>`. Never the address: like a user's contacts, it is
      * resolved from its owner (the invitation's sealed column) at dispatch and again at send time
-     * (services/address.service.ts). Exactly one of this and `userId` is set; dispatch writes one or
-     * the other.
+     * (services/address.service.ts). Exactly one of this and `userId` is set
+     * (`notifications_one_recipient`).
      */
     recipientRef: text('recipient_ref'),
     /** The outbox event this send traces back to. M11 D1: there is no send without one. */
@@ -63,6 +63,9 @@ export const notifications = notify.table(
       'notifications_suppressed_has_reason',
       sql`${table.status} <> 'SUPPRESSED' OR ${table.failedReason} IS NOT NULL`,
     ),
+    // F-065: a send names its recipient by user OR by address ref, never neither and never both
+    // (migration 0059, added NOT VALID: it binds every row written from then on).
+    check('notifications_one_recipient', sql`num_nonnulls(${table.userId}, ${table.recipientRef}) = 1`),
     // nullsFirst(): `ORDER BY queued_at DESC` is DESC NULLS FIRST, and an index built NULLS LAST
     // cannot serve it.
     index('notifications_user_idx').on(table.userId, table.queuedAt.desc().nullsFirst()),

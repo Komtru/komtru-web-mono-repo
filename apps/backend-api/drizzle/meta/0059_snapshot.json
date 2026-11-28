@@ -10687,6 +10687,10 @@
         "notifications_suppressed_has_reason": {
           "name": "notifications_suppressed_has_reason",
           "value": "\"notify\".\"notifications\".\"status\" <> 'SUPPRESSED' OR \"notify\".\"notifications\".\"failed_reason\" IS NOT NULL"
+        },
+        "notifications_one_recipient": {
+          "name": "notifications_one_recipient",
+          "value": "num_nonnulls(\"notify\".\"notifications\".\"user_id\", \"notify\".\"notifications\".\"recipient_ref\") = 1"
         }
       },
       "isRLSEnabled": false

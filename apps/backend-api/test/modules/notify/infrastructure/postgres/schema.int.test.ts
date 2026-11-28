@@ -30,6 +30,20 @@ describe.runIf(infraEnabled)('notify schema', () => {
     ).resolves.toEqual(expect.any(String));
   });
 
+  // F-065: a row names its recipient by user or by address ref, exactly one (migration 0059).
+  it('rejects a notification that names no recipient, or both a user and an address ref', async () => {
+    await expect(sqlState(insertNotification(t.app(), { user_id: null }))).resolves.toBe('23514');
+    await expect(
+      sqlState(insertNotification(t.app(), { recipient_ref: `logistics.invitation:${randomUUID()}` })),
+    ).resolves.toBe('23514');
+  });
+
+  it('accepts a notification to an address ref with no user', async () => {
+    await expect(
+      insertNotification(t.app(), { user_id: null, recipient_ref: `logistics.invitation:${randomUUID()}` }),
+    ).resolves.toEqual(expect.any(String));
+  });
+
   it('rejects a second notification with the same id', async () => {
     const id = randomUUID();
     await insertNotification(t.app(), { id });

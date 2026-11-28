@@ -39,9 +39,12 @@ building a second sending path next to it.
 
 **Migration 0059** (`0059_notify_address_recipients`) is unavoidable: `notifications.user_id` is NOT NULL
 and the row is notify's idempotency boundary and its evidence of a send. The migration drops NOT NULL
-on `user_id` and adds a nullable `recipient_ref text`. Both are metadata-only. There's no CHECK
-constraint, because an invariant change needs a Postgres to regenerate `invariants.json`. "Exactly one
-of the two" is enforced in code (dispatch writes one or the other).
+on `user_id`, adds a nullable `recipient_ref text`, and adds `notifications_one_recipient`,
+`CHECK (num_nonnulls(user_id, recipient_ref) = 1) NOT VALID`, so "exactly one of the two" is the
+database's rule. NOT VALID scans nothing under the lock; every existing row has a user and no ref, so
+a later migration can VALIDATE it. `invariants.json` gained the entry by hand, in the form
+`pg_get_constraintdef` prints (the same form as `file_access_grants_one_grantee_type`, plus
+` NOT VALID`); the full `pnpm migration:safety` on CI confirms it.
 
 **Portal.** The "we cannot message them" copy becomes "we sent them a link to sign up".
 

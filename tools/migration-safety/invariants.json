@@ -685,6 +685,11 @@
     },
     {
       "table": "notify.notifications",
+      "name": "notifications_one_recipient",
+      "definition": "CHECK ((num_nonnulls(user_id, recipient_ref) = 1)) NOT VALID"
+    },
+    {
+      "table": "notify.notifications",
       "name": "notifications_suppressed_has_reason",
       "definition": "CHECK (((status <> 'SUPPRESSED'::notify.notification_status) OR (failed_reason IS NOT NULL)))"
     },
