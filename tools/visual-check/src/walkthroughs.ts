@@ -110,6 +110,40 @@ export const WALKTHROUGHS: Readonly<Record<string, Walkthrough>> = {
     scenario: 'dispute-mediation',
     path: `/trade/${TRADE_IDS.buyerDisputed}/dispute/withdraw`,
   },
+  // The merchant application's five steps (T-121). The steps are routes of their own, so none clicks. The reference
+  // draws SO1 and SO3 as empty forms, so they take the seller before any application (SO3 has no draft to fill it).
+  // SO2 is the draft with its category chosen. SO4 draws "add a bank account", which is the person with no payout
+  // account yet: the buyer, since the seller already has a verified one. SO5 is what an approved application shows.
+  SO1: {
+    screen: 'SO1',
+    persona: 'seller',
+    scenario: 'with-trades',
+    path: '/account/verification/merchant/start',
+  },
+  SO2: {
+    screen: 'SO2',
+    persona: 'seller',
+    scenario: 'application-draft',
+    path: '/account/verification/merchant/category',
+  },
+  SO3: {
+    screen: 'SO3',
+    persona: 'seller',
+    scenario: 'with-trades',
+    path: '/account/verification/merchant/verify-business',
+  },
+  SO4: {
+    screen: 'SO4',
+    persona: 'buyer',
+    scenario: 'application-draft',
+    path: '/account/verification/merchant/payout',
+  },
+  SO5: {
+    screen: 'SO5',
+    persona: 'seller',
+    scenario: 'application-approved',
+    path: '/account/verification/merchant/verified',
+  },
   // The seller's business verification: the application in review, and the one a decision rejected (T-121).
   M2: {
     screen: 'M2',

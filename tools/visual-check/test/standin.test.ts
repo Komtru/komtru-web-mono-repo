@@ -536,4 +536,31 @@ describe('the trade workspace and evidence reads', () => {
       await standin.close();
     }
   });
+
+  it('answers the lists the merchant application forms read: states, cities and banks', async () => {
+    const standin = await startStandin({ port: 0, log: () => undefined });
+    try {
+      const states = (await (await fetch(`${standin.apiUrl}/geo/states`)).json()) as {
+        items: { id: string; name: string }[];
+      };
+      const lagos = states.items.find((state) => state.name === 'Lagos');
+      expect(lagos).toBeDefined();
+      const cities = (await (
+        await fetch(`${standin.apiUrl}/geo/states/${lagos?.id ?? ''}/cities`)
+      ).json()) as {
+        items: { name: string }[];
+      };
+      expect(cities.items.map((city) => city.name)).toEqual(['Lekki', 'Ikeja']);
+
+      const auth = await signedIn(standin.apiUrl, 'buyer', 'application-draft');
+      const banks = (await (await fetch(`${standin.apiUrl}/payouts/banks`, { headers: auth })).json()) as {
+        banks: { code: string }[];
+      };
+      expect(banks.banks.map((bank) => bank.code)).toContain('058');
+      const unsigned = await fetch(`${standin.apiUrl}/payouts/banks`);
+      expect(unsigned.status).toBe(401);
+    } finally {
+      await standin.close();
+    }
+  });
 });
