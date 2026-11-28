@@ -11,6 +11,9 @@ import {
   getDeliveryDeadline,
   getInspection,
   getPayoutSummary,
+  listBanks,
+  listStateCities,
+  listStates,
   getShipOptions,
   listPayouts,
   listTradeActivity,
@@ -34,11 +37,14 @@ import {
   disputeTimelineFor,
   evidenceComparisonFor,
   fileFor,
+  geoCitiesOf,
+  geoStates,
   inspectionFor,
   meFor,
   merchantApplicationFor,
   paymentStatusFor,
   payoutAccountsFor,
+  payoutBanks,
   payoutSummaryFor,
   payoutsFor,
   shipOptionsFor,
@@ -89,6 +95,15 @@ export function checkFixtures(): void {
       checkConsumerReads(failures, persona, scenario, where);
     }
   }
+  // F-040 merchant verification lists
+  check(failures, 'geo states', listStates.schema.response, { items: geoStates(), nextCursor: null });
+  for (const state of geoStates()) {
+    check(failures, `cities of ${state.name}`, listStateCities.schema.response, {
+      items: geoCitiesOf(state.id),
+      nextCursor: null,
+    });
+  }
+  check(failures, 'payout banks', listBanks.schema.response, { banks: payoutBanks() });
   checkLogisticsFixtures(failures, check);
   if (failures.length > 0) {
     throw new Error(

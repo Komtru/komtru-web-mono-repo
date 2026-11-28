@@ -914,7 +914,7 @@ const FORM: MerchantApplication['form'] = {
   addressLine: '14 Adetokunbo Ademola Street, Victoria Island',
   stateId: STATE_ID,
   cityId: CITY_IDS.lekki,
-  categories: ['FASHION'],
+  categories: ['ELECTRONICS'],
   cacRcNumber: 'RC1234567',
   payoutAccountId: PAYOUT_ACCOUNT_ID,
 };
@@ -1234,6 +1234,36 @@ export function payoutAccountsFor(persona: PersonaId): PayoutAccount[] {
     ];
   }
   return [];
+}
+
+// --- F-040 merchant verification: the lists its forms read ------------------------------------------
+
+/** `GET /geo/states`: Lagos, the state the fixtures' addresses are in, and Abuja. */
+export function geoStates(): { id: string; code: string; name: string }[] {
+  return [
+    { id: STATE_ID, code: 'LA', name: 'Lagos' },
+    { id: '0190b0a0-0000-7000-8000-000000000724', code: 'FC', name: 'Federal Capital Territory' },
+  ];
+}
+
+/** `GET /geo/states/:stateId/cities`: the active cities of a state. Only Lagos has any. */
+export function geoCitiesOf(
+  stateId: string,
+): { id: string; stateId: string; name: string; active: boolean }[] {
+  if (stateId !== STATE_ID) return [];
+  return [
+    { id: CITY_IDS.lekki, stateId: STATE_ID, name: 'Lekki', active: true },
+    { id: CITY_IDS.ikeja, stateId: STATE_ID, name: 'Ikeja', active: true },
+  ];
+}
+
+/** `GET /payouts/banks`: the banks a payout account can be added at. */
+export function payoutBanks(): { name: string; code: string }[] {
+  return [
+    { name: 'Access Bank', code: '044' },
+    { name: 'GTBank', code: '058' },
+    { name: 'Zenith Bank', code: '057' },
+  ];
 }
 
 /** `GET /me/addresses`: the saved address each consumer ships to or from. */

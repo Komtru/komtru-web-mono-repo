@@ -208,7 +208,7 @@ function PayoutForm({
         inputMode="numeric"
         autoComplete="off"
         maxLength={10}
-        mono
+        className="font-mono"
         value={number}
         placeholder="10-digit account number"
         onChange={(event) => setNumber(event.target.value.replace(/[^\d]/g, ''))}

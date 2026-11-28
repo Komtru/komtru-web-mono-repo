@@ -168,7 +168,9 @@ walk may set `content` (the shell-cropping selector, as `--content`).
 Registered today: `AC1` (My Trades, empty), `CWT-01` and `CWT-S03` (a trade awaiting funding, and its funding step),
 `CWT-05` (a disputed trade's workspace), the F-032 dispute screens (`Customer-7`, `Customer-8`, `Seller-7`, `Seller-8`,
 `H1`, `H2`, `AC6`, `Y1`, `DI-01`, `CWT-S14`, `CWT-S15`, `SP-M23`), and `M2` and `BVR1` (the seller's business
-verification, in review and rejected). Add a row when a ticket needs a state the URL
+verification, in review and rejected), and the merchant application's steps `SO1` to `SO5`. `SO1` and `SO3` take the seller
+with no application (the empty forms the reference draws), `SO2` a draft, `SO4` the buyer with a draft (no payout
+account yet, so the add-a-bank form) and `SO5` an approved application. Add a row when a ticket needs a state the URL
 does not reach. `tools/visual-check/test/walkthroughs.test.ts` checks every entry names a row of the v2 screen index.
 
 A walk for a trade names a fixture trade by its id. The ids are constants in `fixtures.ts` (`TRADE_IDS`), so a
@@ -179,26 +181,28 @@ walk imports the id rather than copying it.
 The stand-in serves the routes below. Everything else answers 404 and is logged as `UNMATCHED` on the stand-in's
 console. Read that log first when a screen looks wrong: it names the route the screen wanted.
 
-| Method | Path                                      | Answers                                                                        |
-| ------ | ----------------------------------------- | ------------------------------------------------------------------------------ |
-| POST   | `/v1/auth/refresh`                        | Mints an access token for a `vc.` refresh token, and rotates it                |
-| GET    | `/v1/me/viewer`                           | The persona's facts (`hasSold`, `certifiedMerchant`)                           |
-| GET    | `/v1/me`                                  | The account: contacts, status, and `openTrades` and `canClose` from the trades |
-| GET    | `/v1/me/addresses`                        | The saved address                                                              |
-| GET    | `/v1/me/payout-accounts`                  | The verified payout account of a seller or merchant; none for a buyer          |
-| GET    | `/v1/verification/status`                 | The verification level and its requirements                                    |
-| GET    | `/v1/trades`                              | The persona's trade list in the scenario, on one page                          |
-| GET    | `/v1/trades/:id`                          | One trade the list shows, with its terms, fees and accepted time               |
-| GET    | `/v1/trades/:id/payment/status`           | The funding attempt: none before funding, confirmed after                      |
-| GET    | `/v1/trades/:id/inspection`               | The inspection window, open only while the trade is in inspection              |
-| GET    | `/v1/trades/:id/dispute`                  | The case on the trade, or `null`                                               |
-| GET    | `/v1/disputes`                            | The cases on the persona's trades                                              |
-| GET    | `/v1/disputes/:id`                        | One case, with the reader's role                                               |
-| GET    | `/v1/disputes/:id/timeline`               | The case's steps, newest first                                                 |
-| GET    | `/v1/disputes/:id/evidence`               | What both parties submitted                                                    |
-| GET    | `/v1/disputes/:id/evidence-comparison`    | The Y1 comparison: both panels, custody and the timeline                       |
-| GET    | `/v1/merchant/applications/me`            | The merchant application in the scenario's state, or `null`                    |
-| GET    | `/v1/config/trade-standards/versions/:id` | A trade's pinned Trade Standard version (public, no session)                   |
+| Method | Path                                          | Answers                                                                        |
+| ------ | --------------------------------------------- | ------------------------------------------------------------------------------ |
+| POST   | `/v1/auth/refresh`                            | Mints an access token for a `vc.` refresh token, and rotates it                |
+| GET    | `/v1/me/viewer`                               | The persona's facts (`hasSold`, `certifiedMerchant`)                           |
+| GET    | `/v1/me`                                      | The account: contacts, status, and `openTrades` and `canClose` from the trades |
+| GET    | `/v1/me/addresses`                            | The saved address                                                              |
+| GET    | `/v1/me/payout-accounts`                      | The verified payout account of a seller or merchant; none for a buyer          |
+| GET    | `/v1/verification/status`                     | The verification level and its requirements                                    |
+| GET    | `/v1/trades`                                  | The persona's trade list in the scenario, on one page                          |
+| GET    | `/v1/trades/:id`                              | One trade the list shows, with its terms, fees and accepted time               |
+| GET    | `/v1/trades/:id/payment/status`               | The funding attempt: none before funding, confirmed after                      |
+| GET    | `/v1/trades/:id/inspection`                   | The inspection window, open only while the trade is in inspection              |
+| GET    | `/v1/trades/:id/dispute`                      | The case on the trade, or `null`                                               |
+| GET    | `/v1/disputes`                                | The cases on the persona's trades                                              |
+| GET    | `/v1/disputes/:id`                            | One case, with the reader's role                                               |
+| GET    | `/v1/disputes/:id/timeline`                   | The case's steps, newest first                                                 |
+| GET    | `/v1/disputes/:id/evidence`                   | What both parties submitted                                                    |
+| GET    | `/v1/disputes/:id/evidence-comparison`        | The Y1 comparison: both panels, custody and the timeline                       |
+| GET    | `/v1/merchant/applications/me`                | The merchant application in the scenario's state, or `null`                    |
+| GET    | `/v1/geo/states`, `/v1/geo/states/:id/cities` | Lagos and the FCT, and Lagos's two cities (public, no session)                 |
+| GET    | `/v1/payouts/banks`                           | The banks a payout account can be added at                                     |
+| GET    | `/v1/config/trade-standards/versions/:id`     | A trade's pinned Trade Standard version (public, no session)                   |
 
 Socket.io is deliberately not served. The log marks it `NOT SERVED` rather than `UNMATCHED`.
 

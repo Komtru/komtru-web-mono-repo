@@ -115,6 +115,19 @@ describe('Business verification (SO3)', () => {
     expect(continueButton.disabled).toBe(false);
   });
 
+  it('draws one upload box per document, and says which are attached', async () => {
+    answerWith(api.call, {
+      'GET /merchant/applications/me': application({ documents: allDocuments.slice(0, 1) }),
+    });
+    renderWithApi(api.call, <SellVerifyBusiness />);
+    await screen.findByLabelText('CAC registration number');
+    const cac = screen.getByRole('region', { name: 'CAC certificate' });
+    const director = screen.getByRole('region', { name: 'Proprietor or director ID' });
+    expect(cac.querySelectorAll('input[type="file"]')).toHaveLength(1);
+    expect(cac.textContent).toContain('Attached. Tap to replace it');
+    expect(director.textContent).toContain('PDF, JPG, PNG or WebP');
+  });
+
   it('says a file that would not upload did not upload, and saves nothing', async () => {
     const { UploadError } = await vi.importActual<typeof ApiClient>('@komtru/api-client');
     api.upload.mockRejectedValue(new UploadError('x', 'UNREACHABLE'));

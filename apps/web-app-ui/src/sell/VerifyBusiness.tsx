@@ -7,15 +7,7 @@ import {
   type MerchantDocumentType,
 } from '@komtru/api-client';
 import { useApiClient, useMyMerchantApplication, useSaveMerchantDraft } from '@komtru/api-client/react';
-import {
-  Banner,
-  Button,
-  FileDropzone,
-  RiskBanner,
-  SectionLabel,
-  TextField,
-  type MediaItem,
-} from '@komtru/ui-kit';
+import { Banner, Button, RiskBanner, SectionLabel, TextField, cx } from '@komtru/ui-kit';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { LoadProblem, Loading } from '../account/states';
@@ -142,33 +134,77 @@ function VerifyForm({ application }: { application: MerchantApplication | null }
         label="CAC registration number"
         placeholder="RC 1487XXX"
         autoComplete="off"
-        mono
         value={values.cacRcNumber}
         onChange={(event) => setValues((current) => ({ ...current, cacRcNumber: event.target.value }))}
       />
       <SectionLabel>Proof of registration</SectionLabel>
-      {SLOTS.map((slot) => {
-        const attached = attachedIds(slot.docType);
-        const media: MediaItem[] =
-          attached === null ? [] : [{ id: slot.docType, kind: 'photo', alt: slot.region }];
-        return (
-          <section key={slot.docType} aria-label={slot.region}>
-            <FileDropzone
-              label={slot.upload}
-              hint={uploading === slot.docType ? 'Uploading…' : 'PDF, JPG, PNG or WebP'}
-              media={media}
-              requiredCount={0}
-              slots={2}
-              accept={ACCEPT}
-              onAdd={(files) => void add(slot.docType, files)}
-            />
-          </section>
-        );
-      })}
+      {SLOTS.map((slot) => (
+        <section key={slot.docType} aria-label={slot.region}>
+          <DocumentSlot
+            label={slot.upload}
+            attached={attachedIds(slot.docType) !== null}
+            uploading={uploading === slot.docType}
+            onAdd={(file) => void add(slot.docType, [file])}
+          />
+        </section>
+      ))}
       <Banner tone="info" icon={INFO_MARK}>
         All three are required before you can send your application. A person checks them before any Verified
         Merchant badge is given.
       </Banner>
     </SellFrame>
+  );
+}
+
+/**
+ * One document's upload box: the reference's `.m-upload` (a plus, what to upload, the formats), one per document. A
+ * document is a single file, so the shared photo grid (two squares per box) would only stack six squares down the
+ * screen. An attached document says so and can be replaced.
+ */
+function DocumentSlot({
+  label,
+  attached,
+  uploading,
+  onAdd,
+}: {
+  label: string;
+  attached: boolean;
+  uploading: boolean;
+  onAdd: (file: File) => void;
+}): React.JSX.Element {
+  const hint = uploading ? 'Uploading…' : attached ? 'Attached. Tap to replace it' : 'PDF, JPG, PNG or WebP';
+  return (
+    <label
+      className={cx(
+        'mb-[10px] block cursor-pointer rounded-md border-[1.5px] border-dashed p-[16px] text-center',
+        attached ? 'border-success bg-success-soft' : 'border-border-hairline bg-surface-primary',
+        'focus-within:outline-[2.5px] focus-within:outline-trust-indigo focus-within:outline-offset-[2px]',
+      )}
+    >
+      <svg
+        aria-hidden
+        viewBox="0 0 24 24"
+        fill="none"
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        className={cx(
+          'mx-auto mb-[6px] h-[20px] w-[20px]',
+          attached ? 'stroke-success' : 'stroke-trust-gray',
+        )}
+      >
+        <path d={attached ? 'M5 12.5l4.5 4.5L19 7.5' : 'M12 5v14M5 12h14'} />
+      </svg>
+      <b className="block text-[12px]">{label}</b>
+      <span className="text-[10.5px] text-slate">{hint}</span>
+      <input
+        type="file"
+        accept={ACCEPT}
+        className="sr-only"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file !== undefined) onAdd(file);
+        }}
+      />
+    </label>
   );
 }

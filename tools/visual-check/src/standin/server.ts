@@ -13,11 +13,14 @@ import {
   disputeTimelineFor,
   evidenceComparisonFor,
   fileFor,
+  geoCitiesOf,
+  geoStates,
   inspectionFor,
   meFor,
   merchantApplicationFor,
   paymentStatusFor,
   payoutAccountsFor,
+  payoutBanks,
   tradeActivityFor,
   payoutSummaryFor,
   payoutsFor,
@@ -213,6 +216,26 @@ const ROUTES: readonly Route[] = [
     path: '/me/payout-accounts',
     kind: 'consumer',
     handle: ({ persona }) => ({ status: 200, body: { accounts: payoutAccountsFor(persona.id) } }),
+  },
+  {
+    // F-040: the state and city dropdowns of the merchant application's business step.
+    method: 'GET',
+    path: '/geo/states',
+    kind: 'anonymous',
+    handle: () => page(geoStates()),
+  },
+  {
+    method: 'GET',
+    path: '/geo/states/:stateId/cities',
+    kind: 'anonymous',
+    handle: ({ stateId }) => page(geoCitiesOf(stateId ?? '')),
+  },
+  {
+    // F-040: the banks of the application's payout step.
+    method: 'GET',
+    path: '/payouts/banks',
+    kind: 'consumer',
+    handle: () => ({ status: 200, body: { banks: payoutBanks() } }),
   },
   {
     method: 'GET',
