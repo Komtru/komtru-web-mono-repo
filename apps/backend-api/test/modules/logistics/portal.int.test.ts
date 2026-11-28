@@ -433,6 +433,15 @@ describe.runIf(infraEnabled)('logistics portal (T-086)', () => {
   });
 
   describe('Park members on the team routes (owner ruling, 2026-11-28)', () => {
+    // Migration 0057 seeds Park, but every test truncates every table, so put the row back.
+    beforeEach(async () => {
+      await t.owner().query(
+        `INSERT INTO logistics.logistics_companies (id, name, status, is_default)
+           VALUES ($1, 'Komtru Park', 'ENABLED', true) ON CONFLICT (id) DO NOTHING`,
+        [PARK_COMPANY_ID],
+      );
+    });
+
     it('keeps /logistics/me for routing, and refuses every team call with 403 PARK_TEAM_MANAGED_BY_STAFF', async () => {
       const agent = await seedMember(t, app);
       const memberId = await insertMember(t, {
