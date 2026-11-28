@@ -421,6 +421,13 @@
       "when": 1795901228957,
       "tag": "0059_notify_address_recipients",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1795907495063,
+      "tag": "0060_reputation_schema",
+      "breakpoints": true
     }
   ]
 }

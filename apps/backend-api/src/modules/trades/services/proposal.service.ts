@@ -498,6 +498,11 @@ export async function sendProposal(deps: TradeDeps, input: SendInput): Promise<T
   const target = await findCounterparty(deps, input);
   if (target.kind === 'USER') {
     if (target.userId === input.userId) throw selfTradeError();
+    // I4: someone who blocked the sender is not reachable by them. Answered as a miss rather than a
+    // refusal, so a block is not something the blocked person can read off the screen.
+    if (await deps.isBlockedBy?.(target.userId, input.userId)) {
+      throw new ApiError(404, 'NOT_FOUND', 'That person cannot be reached');
+    }
     // Rejected before send: a certified merchant cannot be named as the buyer.
     if (counterpartyRole === 'BUYER') {
       await refuseMerchantBuyer(deps, {
