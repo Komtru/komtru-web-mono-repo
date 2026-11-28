@@ -127,6 +127,11 @@ export {
   type DisputeSettlementResult,
 } from './services/disputeSettlement.service.js';
 export {
+  countDisputeRefundsNeedingReview,
+  disputeMoneyForTrades,
+  type DisputeMoney,
+} from './services/disputeSettlementQuery.service.js';
+export {
   decideRefund,
   REFUNDABLE_STATUSES,
   type RefundDeps,

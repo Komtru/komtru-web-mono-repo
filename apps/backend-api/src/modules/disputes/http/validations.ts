@@ -229,3 +229,52 @@ export const mediationResponse = z.object({
   proposal: proposalView,
   dispute: disputeView.nullable(),
 });
+
+// ---------------------------------------------------------------- F-035, the console's reads
+
+const moneyView = z.object({
+  settledJournalId: z.uuid().nullable(),
+  settledAt: z.date().nullable(),
+  refund: z
+    .object({
+      id: z.uuid(),
+      status: z.string(),
+      scope: z.enum(['FULL', 'PARTIAL']),
+      amountMinor: koboJsonSchema,
+      requestedAt: z.date(),
+      completedAt: z.date().nullable(),
+    })
+    .nullable(),
+});
+
+const staffParty = z.object({ userId: z.uuid(), displayName: z.string().nullable() });
+
+export const staffDisputeDetail = disputeView.extend({
+  tradeCode: z.string().nullable(),
+  tradeStatus: z.string().nullable(),
+  buyer: staffParty,
+  seller: staffParty,
+  assignedReviewerId: z.uuid().nullable(),
+  assignedAppealLeadId: z.uuid().nullable(),
+  decisions: z.array(decisionView),
+  proposals: z.array(proposalView),
+  evidence: z.array(evidenceView),
+  evidenceTruncated: z.boolean(),
+  timeline: z.array(timelineView),
+  appeal: z
+    .object({ filedByRole: z.enum(['BUYER', 'SELLER']), reason: z.string().nullable(), filedAt: z.date() })
+    .nullable(),
+  money: moneyView,
+});
+
+export const settlementRowView = disputeView.extend({
+  tradeCode: z.string().nullable(),
+  decision: decisionView.nullable(),
+  money: moneyView,
+});
+export const settlementListResponse = paginatedSchema(settlementRowView);
+export const settlementSummaryResponse = z.object({
+  inProgress: z.number().int().min(0),
+  needsYou: z.number().int().min(0),
+  agreedThisMonth: z.number().int().min(0),
+});

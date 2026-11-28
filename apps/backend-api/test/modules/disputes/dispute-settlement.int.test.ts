@@ -19,6 +19,11 @@ import {
 import type { DisputePorts } from '../../../src/modules/disputes/services/ports.js';
 import { decideDispute } from '../../../src/modules/disputes/services/review.service.js';
 import {
+  getDisputeForStaff,
+  listSettlements,
+  settlementSummary,
+} from '../../../src/modules/disputes/services/staff.service.js';
+import {
   sweepEvidenceDeadlines,
   sweepMediationDeadlines,
 } from '../../../src/modules/disputes/services/sweeps.js';
@@ -245,5 +250,32 @@ describe.runIf(infraEnabled)('executing a dispute decision (F-035)', () => {
     });
     expect(await balance(payable(trade))).toBe(ITEM);
     expect(await refundsOf(trade.tradeId)).toHaveLength(0);
+  });
+
+  it('shows staff what the money did: the settlement, the refund and the case in the settlements list', async () => {
+    const { trade, dispute } = await underReview();
+    const reviewer = (await seedUser(t.app())).userId;
+    await decide(dispute.id, reviewer, 'REFUND_BUYER_PARTIAL', 15_000_000n);
+
+    const detail = await getDisputeForStaff(db(), { disputeId: dispute.id });
+    expect(detail.status).toBe('DECIDED');
+    expect(detail.assignedReviewerId).toBe(reviewer);
+    expect(detail.tradeStatus).toBe('RESOLVED_REFUNDED');
+    expect(detail.money.settledJournalId).not.toBeNull();
+    expect(detail.money.refund).toMatchObject({
+      scope: 'PARTIAL',
+      amountMinor: '15000000',
+      status: 'REQUESTED',
+    });
+
+    const page = await listSettlements(db(), { limit: 20 });
+    expect(page.items.map((row) => row.id)).toContain(dispute.id);
+    const row = page.items.find((item) => item.id === dispute.id);
+    expect(row?.decision?.outcome).toBe('REFUND_BUYER_PARTIAL');
+    expect(row?.tradeCode).toBe(detail.tradeCode);
+
+    const summary = await settlementSummary(db());
+    expect(summary.inProgress).toBeGreaterThanOrEqual(1);
+    expect(trade.tradeId).toBe(detail.tradeId);
   });
 });

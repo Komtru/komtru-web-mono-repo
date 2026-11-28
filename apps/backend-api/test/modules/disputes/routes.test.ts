@@ -44,6 +44,9 @@ describe('the route table', () => {
         'POST /disputes/:id/appeal',
         'POST /internal/disputes',
         'GET /admin/disputes/queue',
+        'GET /admin/disputes/settlements',
+        'GET /admin/disputes/settlements/summary',
+        'GET /admin/disputes/:id',
         'POST /admin/disputes/:id/assign',
         'POST /admin/disputes/:id/decide',
         'POST /admin/disputes/:id/appeal-decide',
@@ -58,6 +61,7 @@ describe('the route table', () => {
       '/disputes/:id/timeline',
       '/disputes/:id/evidence',
       '/admin/disputes/queue',
+      '/admin/disputes/settlements',
     ]) {
       expect(route('get', path)?.paginated).toBe('cursor');
     }
@@ -116,5 +120,12 @@ describe('the route table', () => {
     const action = route('post', '/disputes/:id/appeal')?.rateLimit?.points ?? 0;
     const list = route('get', '/disputes')?.rateLimit?.points ?? 0;
     expect(action).toBeLessThan(list);
+  });
+
+  it('F-035: declares the settlements list before the case, so "settlements" is never read as an id', () => {
+    const index = (path: string) => routes.findIndex((r) => r.method === 'get' && r.path === path);
+    expect(index('/admin/disputes/settlements')).toBeLessThan(index('/admin/disputes/:id'));
+    expect(index('/admin/disputes/settlements/summary')).toBeLessThan(index('/admin/disputes/:id'));
+    expect(route('get', '/admin/disputes/:id')?.permission).toBe('dispute.view');
   });
 });
