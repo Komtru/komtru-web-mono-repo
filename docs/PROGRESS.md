@@ -7,19 +7,17 @@ behind it is [`BUILD_PLAN.md`](BUILD_PLAN.md). The unit of work is the feature, 
 thing in an app.
 
 ```
-MVP   ████████████████··················  32/66   (48%)
-Total █████████████·····················  32/84   (38%)
+MVP   █████████████████·················  33/66   (50%)
+Total █████████████·····················  33/84   (39%)
 ```
 
-34 MVP features left, 18 deferred past it.
+33 MVP features left, 18 deferred past it.
 
 ## Backend done, UI outstanding
 
 The engine exists and only the UI is missing, so these are the highest-value work available.
 
-| Feature | Title                                                 | Journey        | MVP |
-| ------- | ----------------------------------------------------- | -------------- | --- |
-| F-040   | Apply for merchant certification and have it reviewed | Sell on Komtru | yes |
+None.
 
 ## By journey
 
@@ -33,7 +31,7 @@ The engine exists and only the UI is missing, so these are the highest-value wor
 | Fund & protect                          | 1    | 2     | 1        | 1         |
 | Fulfil & dispatch                       | 1    | 1     | 1        | 1         |
 | Deliver & inspect                       | 3    | 3     | 3        | 3         |
-| Issues & resolution                     | 1    | 7     | 1        | 7         |
+| Issues & resolution                     | 2    | 7     | 2        | 7         |
 | Complete & grow                         | 1    | 3     | 1        | 1         |
 | Sell on Komtru                          | 0    | 4     | 0        | 1         |
 | Account, trust & support                | 2    | 5     | 2        | 3         |
@@ -48,8 +46,11 @@ The engine exists and only the UI is missing, so these are the highest-value wor
 | Feature | Title                                                           | Journey                                 | MVP |
 | ------- | --------------------------------------------------------------- | --------------------------------------- | --- |
 | F-005   | Deterministic integration test suite                            | Platform (not a user journey)           | yes |
+| F-016   | View a seller's profile and Trust Passport                      | Home & discover                         | yes |
 | F-031   | Lifecycle exceptions: expiry, withdrawal and inspection updates | Issues & resolution                     | yes |
-| F-032   | Report an issue and open a dispute                              | Issues & resolution                     | yes |
+| F-033   | Resolution execution: the return track                          | Issues & resolution                     | yes |
+| F-035   | Decide a dispute in TrustOps                                    | Issues & resolution                     | yes |
+| F-040   | Apply for merchant certification and have it reviewed           | Sell on Komtru                          | yes |
 | F-052   | Fraud signals and restrictions                                  | TrustOps console                        | yes |
 | F-053   | Settlement operations, chargebacks and reconciliation           | TrustOps console                        | yes |
 | F-054   | Directory, roles, approvals and impersonation                   | TrustOps console                        | yes |
@@ -73,11 +74,11 @@ The engine exists and only the UI is missing, so these are the highest-value wor
 | F-016   | View a seller's profile and Trust Passport                      | Home & discover                         | yes |
 | F-021   | Hold a risky proposal for TrustOps review                       | Propose & agree                         | yes |
 | F-031   | Lifecycle exceptions: expiry, withdrawal and inspection updates | Issues & resolution                     | yes |
-| F-032   | Report an issue and open a dispute                              | Issues & resolution                     | yes |
 | F-033   | Resolution execution: the return track                          | Issues & resolution                     | yes |
 | F-034   | Resolution execution: replacement and mutual settlement         | Issues & resolution                     | yes |
 | F-035   | Decide a dispute in TrustOps                                    | Issues & resolution                     | yes |
 | F-036   | Return custody at a Park hub                                    | Issues & resolution                     | yes |
+| F-040   | Apply for merchant certification and have it reviewed           | Sell on Komtru                          | yes |
 | F-046   | Trust history, account and notification settings                | Account, trust & support                | yes |
 | F-052   | Fraud signals and restrictions                                  | TrustOps console                        | yes |
 | F-053   | Settlement operations, chargebacks and reconciliation           | TrustOps console                        | yes |

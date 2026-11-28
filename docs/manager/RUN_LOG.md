@@ -856,3 +856,30 @@ VALUE` cannot work here at all (drizzle runs every pending migration in one tran
   - Outstanding regardless: the logistics-ops Vercel project and DNS.
 - Feature costs: F-032 close-out (visual check, review, two fix rounds, merge) and the F-065 build together 5h-cost=71 week-cost=9. F-065 alone was most of it (an opus build of ~500k subagent tokens).
 - Next: review F-065 on opus, fix, merge, then the F-032 withdrawal (opus, migration 0058), which makes F-032 Done.
+
+## 2026-11-28 23:30 WAT — run summary (interactive, at the owner's request)
+
+- Started by hand ("all three in parallel": F-032, F-040, F-065). At most two agents ran at once, per `parallel-work.md`.
+- **F-032, Done.** The withdrawal branch `f-032-withdrawal` (built 2026-11-21 and never merged) was reviewed on opus. No must-fix. Two should-fixes were fixed: an `UNCONFIRMED_DELIVERY` return with no grace clock is now refused instead of stranding escrow, and a clock a sweep cancelled mid-dispute is now found. Merged in `9f44db69` with migration `0058_dispute_withdrawal`, and `migration:safety` was clean. CI was green on `aa2b66cc` (repo, web-app-ui, backend-api, including the formerly skipped int test), and the staging backend deployed `aa2b66cc` from `staging`.
+  - **Owner, to confirm:** the branch also resumes the `SHIPPED` delivery deadline and the `UNCONFIRMED_DELIVERY` grace clock on the same time-left rule. The ruling named only the status.
+  - **Owner, to decide:** do trades stranded in `DISPUTED` by withdrawals on staging before this fix need a one-off repair?
+- **F-040, built and visually checked, not Done.** All seven screens were scored through the stand-in (5.6–15.0%). The real deviations fixed were SO2's two columns, SO3's compact upload boxes, and plain CAC and account-number inputs. Merged in `aa2b66cc`. It is still blocked on the T-055 bank name-match sign-off and the open F-040 questions above.
+  - **New owner questions:**
+    - SO2's lead sentence hard-codes 48h/24h while the tiles show the published standards.
+    - The shared `ScreenHeader` has no top bar or circled back control, which causes most of the SO1–SO4 diff.
+    - M2, SO5 and BVR1 show buyer tabs where the reference draws seller tabs.
+- **F-065, owner answers (2026-11-28):**
+  - invitees with no account are sent an SMS or email sign-up link;
+  - members of a disabled company may sign in **read-only**;
+  - Park members are refused on the portal team endpoints, enforced on the backend;
+  - the other five questions stay as built.
+  - Built on `f-065-owner-answers` (migration `0059_notify_address_recipients`, which lets notify address a non-user through `logistics.invitation:<id>`). A review is in progress; it is not merged.
+  - **New owner questions:**
+    - a per-address or per-company cap on invitation messages (re-inviting repeatedly sends a message each time);
+    - staging sends real SMS and email, so a staging invite messages a real person;
+    - staff can still onboard or invite into a disabled company.
+- **F-065 hosting.** The owner chose a new project and moving the domain. Vercel project `komtru-logistics-ops` was created from the monorepo: root `apps/logistics-ops`, production branch `staging`, Node 22.x. It has the staging API, socket and app URLs and a fresh session secret. Its first build is Ready.
+  - **Still to do:**
+    - move `staging-logistics.komtru.com` off the old `web-logistics-ops` project (old repo `Komtru/web-logistics-ops`). The move was not done here;
+    - add `https://staging-logistics.komtru.com` to `ALLOWED_ORIGINS` and `SOCKET_CORS_ORIGINS` in `/srv/komtru/.env.backend` on the staging host. Its CORS preflight is refused today.
+- Next: merge the reviewed F-065 follow-up, finish the hosting, then a staging check of the portal to close F-065. F-016, F-033 and F-035 are now unblocked by F-032.
