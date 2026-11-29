@@ -461,7 +461,8 @@ list a trade.
 - **Absorbs:** T-198 (todo)
 - **Backend scope:** Served by F-017, F-027 and F-030.
 - **Frontend scope:** Lifecycle exceptions (WD-01 withdrawal, IE-03 inspection extension) and trade extras SP-M20–SP-M22, SP-M24. _6 v2 screens._
-- **Status:** Not started
+- **Status:** Built, awaiting staging check
+- **Progress note (2026-11-29):** Merged to `staging` (`a3bbb00e`, no backend change). WD-01, IE-03, SP-M20 (scan, camera path untested on a device), SP-M21 and SP-M24 are wired to existing routes; SP-M22 (change delivery address) is a placeholder because no route or rule allows a change after funding. Visual check 5.2–37.2% (SP-M20 is the typed-code fallback; `docs/ui-review/T-198/`). Owner questions in RUN_LOG 2026-11-29.
 - **Depends on:** F-022, F-030
 - **MVP:** yes
 
@@ -489,6 +490,7 @@ list a trade.
 - **Backend scope:** Served by F-030 (refund rails) and F-032.
 - **Frontend scope:** Resolution Execution — Mobile Web, Track A return (RX-01–RX-09) and the shared return-custody entry points RX-18, RX-19. _11 v2 screens._
 - **Status:** Not started
+- **Progress note (2026-11-29):** Partly built and merged (`6dce66e3`, no backend change): RX-01, RX-02, RX-05 and RX-07 show the return the platform supports today (refund at agreement per Q10 and F-035; return shipping self-arranged and untracked); RX-03, 04, 06, 08, 09, 18 and 19 are honest placeholders. A tracked return (escrow held until the seller confirms receipt, return window, Park/courier return) has no written rule and needs owner answers and its own schema (a `dispute_returns` table and an awaiting-return state). Status left at Not started because the feature cannot be done as drawn until then. Visual check 9.6–15.4% (`docs/ui-review/T-199/`).
 - **Depends on:** F-030, F-032
 - **MVP:** yes
 
@@ -733,7 +735,8 @@ list a trade.
 - **Absorbs:** T-101 (todo), T-145 (todo)
 - **Backend scope:** Risk and fraud (M13): signals, scores and restrictions (T-101).
 - **Frontend scope:** TrustOps · 06 · Risk (OP-17, OP-18) and · 14 · Risk & compliance (OP-44, OP-45). _4 v2 screens._
-- **Status:** Not started
+- **Status:** Built, awaiting staging check
+- **Progress note (2026-11-29):** Merged to `staging` (`ca80f53b`, migration `0061_risk_schema`, `migration:safety` clean). New `risk` module (signals from existing events, rules as data, restrictions enforced on trades and payouts through ports, FRAUD review cases, watchlists) and OP-17, OP-18, OP-44, OP-45 in the operations app; visual check 2.8–4.1% (`docs/ui-review/T-145/`). Only the one documented rule (payment-decline velocity) is seeded; other thresholds await the owner. Risk integration tests run on CI only. Owner questions in RUN_LOG 2026-11-29.
 - **Depends on:** none
 - **MVP:** yes
 - **Note:** **Brought into the MVP 2026-11-19 by the owner**, with Park, logistics and the core TrustOps console.

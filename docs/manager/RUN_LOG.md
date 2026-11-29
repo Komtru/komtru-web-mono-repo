@@ -913,3 +913,28 @@ VALUE` cannot work here at all (drizzle runs every pending migration in one tran
   4. Parties are not notified of a decision. Wanted for MVP?
   5. A failed dispute refund has no retry path (same gap as T-075).
   6. Non-money: a lead must reassign an abandoned case before another reviewer can decide it. Agree?
+
+## 2026-11-29 — batch 1 follow-up, batch 2 and batch 3
+
+- **CI fix after F-035:** the escrow-released consumer contract test still expected two fields after F-035 added `outcome`; fixed in `5d78a50e`. CI green; the backend deploy log reads "fetching staging" and deployed `5d78a50e` (F-016 and F-035 live on the staging backend).
+- **F-033** merged (`6dce66e3`), CI green. Partly built; stays Not started (see FEATURE_MAP).
+- **F-052** merged (`ca80f53b`, migration 0061, `migration:safety` clean).
+- **F-031** merged (`a3bbb00e`).
+- **Owner questions — F-033 (return track, money):**
+  1. On a refund with return, does the refund move at agreement or after the seller confirms the item is back? [Default, built: at agreement, per Q10 and F-035.]
+  2. Who pays return shipping, and is any fee kept? [Self-arranged; Q4 refunds the protection fee on a full refund.]
+  3. Is there a return window, and what happens when it lapses (RX-09)? [None.]
+  4. Can the seller report a problem with the returned item and pause anything (RX-06/RX-08)? [No; the money has moved; one appeal only.]
+  5. Should a TrustOps reviewer be able to decide "return and full refund"? [No; reviewers decide money outcomes only.]
+- **Owner questions — F-052 (risk):**
+  1. "Above a limit, a second person": the limit is undocumented. Shipped 24 hours (`risk.single_reviewer_max_hold_hours`); a freeze or indefinite restriction always needs a second approver (D1).
+  2. Only VELOCITY_PAYMENT_DECLINE (3 declines in 60 min → 24h payout hold) is seeded, the one rule M13 documents. Thresholds for cancellation velocity, proposal velocity, shared device and session reuse are needed before those signals restrict anyone; until then they are recorded and staff open reviews by hand.
+  3. Risk score weights are all 1 (internal only). Confirm or supply weights.
+  4. A BLOCK watchlist hit freezes until the entry's end date; maximum entry life 365 days. Confirm.
+  5. Should data and legal requests live on OP-44 once M15 exists?
+- **Owner questions — F-031:**
+  1. IE-03: may the seller add a note when accepting or declining an inspection extension? (Needs a backend field.)
+  2. SP-M22: can a delivery address change after funding? If so, who confirms, who pays any courier difference, and until when? [Not changeable from the app.]
+  3. SP-M24: a "needs a response" flag, a link to the trade, and a mark-all-read route?
+  4. SP-M21: platform search and outcome filters for trade history? [Client-side over loaded pages.]
+  5. WD-01: a distinct "withdrawn" status, or the existing CANCELLED with no agreement? [Existing CANCELLED.]
