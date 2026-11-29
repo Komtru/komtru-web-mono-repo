@@ -29,6 +29,7 @@ export * from './parties.js';
 export * from './payments.js';
 export * from './payouts.js';
 export * from './problems.js';
+export * from './notifications.js';
 export * from './refunds.js';
 export * from './queue/memory-store.js';
 export * from './queue/retry-queue.js';

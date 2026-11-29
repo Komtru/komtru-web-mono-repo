@@ -14,6 +14,7 @@ export * from './payments.js';
 export * from './payouts.js';
 export * from './query.js';
 export * from './realtime.js';
+export * from './notifications.js';
 export * from './refunds.js';
 export * from './reputation.js';
 export * from './tradeLive.js';
