@@ -17,6 +17,8 @@ describe('seed settings', () => {
     expect(seedValue('disputes', 'appeal_window_days')).toBe(7);
     expect(seedValue('tickets', 'reopen_window_days')).toBe(14);
     expect(seedValue('reputation', 'rating_submission_window_days')).toBe(14);
+    // M13 documents no limit; 24 hours is the one length OP-18 draws a single reviewer applying alone.
+    expect(seedValue('risk', 'single_reviewer_max_hold_hours')).toBe(24);
     expect(seedValue('notifications', 'max_retry_attempts')).toBe(5);
     expect(seedValue('administration', 'impersonation_timeout_minutes')).toBe(30);
     expect(seedValue('trades', 'unconfirmed_delivery_grace_hours')).toBe(48);

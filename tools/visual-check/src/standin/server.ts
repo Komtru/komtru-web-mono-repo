@@ -41,6 +41,7 @@ import {
 } from './fixtures.ts';
 import { isCourier, logisticsInvitationsFor, logisticsMeFor, logisticsMembersFor } from './logistics.ts';
 import { disputeQueue, settlementSummary, settlements, staffDisputeFor, staffMe } from './disputesOps.ts';
+import { complianceHits, riskQueue, riskReviewFor, watchlist } from './riskOps.ts';
 import { accessTokenFor, readBearer, readRefreshToken, refreshTokenFor, type Identity } from './identity.ts';
 
 export const STANDIN_DEFAULT_PORT = 7913;
@@ -142,6 +143,34 @@ const ROUTES: readonly Route[] = [
       const found = staffDisputeFor(params.id ?? '');
       return found === null ? problem(404, 'No such dispute') : { status: 200, body: found };
     },
+  },
+  // F-052: the TrustOps risk screens. The static paths come before `/admin/risk/cases/:id`.
+  {
+    method: 'GET',
+    path: '/admin/risk/cases',
+    kind: 'staff',
+    handle: () => ({ status: 200, body: riskQueue() }),
+  },
+  {
+    method: 'GET',
+    path: '/admin/risk/cases/:id',
+    kind: 'staff',
+    handle: (_identity, params) => {
+      const found = riskReviewFor(params.id ?? '');
+      return found === null ? problem(404, 'No such review') : { status: 200, body: found };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/admin/risk/watchlist',
+    kind: 'staff',
+    handle: () => ({ status: 200, body: watchlist() }),
+  },
+  {
+    method: 'GET',
+    path: '/admin/risk/compliance',
+    kind: 'staff',
+    handle: () => ({ status: 200, body: complianceHits() }),
   },
   {
     method: 'GET',

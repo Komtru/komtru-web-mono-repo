@@ -338,6 +338,41 @@ describe.runIf(infraEnabled)('proposal flow (T-061)', () => {
       expect((await getTrade(deps(), { userId: seller.id, tradeId: draft.id })).status).toBe('DRAFT');
     });
 
+    // M13 (F-052): a trade hold or a freeze stops the step, with words that name no rule and no score (D4).
+    it('refuses a send and an accept from someone the risk gate restricts, and leaves the draft a draft', async () => {
+      const seller = await person('seller');
+      const buyer = await person('buyer');
+      const draft = await sellerDraft(seller);
+      const restricted = deps({ isTradeRestricted: (userId) => Promise.resolve(userId === seller.id) });
+      const send = {
+        userId: seller.id,
+        tradeId: draft.id,
+        counterparty: { channel: 'USERNAME' as const, value: 'buyer' },
+      };
+      const refused = await failure(sendProposal(restricted, send));
+      expect(refused.status).toBe(403);
+      expect(refused.title).toBe('We cannot take this step on your account right now');
+      expect(`${refused.title} ${refused.detail ?? ''}`).not.toMatch(/risk|score|rule|fraud/i);
+      expect((await getTrade(deps(), { userId: seller.id, tradeId: draft.id })).status).toBe('DRAFT');
+
+      // Lifted: the same send goes through, and now the buyer is the restricted one.
+      await sendProposal(deps(), send);
+      const view = await getTrade(deps(), { userId: buyer.id, tradeId: draft.id });
+      const blocked = deps({ isTradeRestricted: (userId) => Promise.resolve(userId === buyer.id) });
+      const accept = await failure(
+        acceptProposal(blocked, {
+          userId: buyer.id,
+          tradeId: draft.id,
+          termsVersionId: view.terms!.versionId,
+          addressId: await address(buyer.id),
+        }),
+      );
+      expect(accept.status).toBe(403);
+      expect((await getTrade(deps(), { userId: buyer.id, tradeId: draft.id })).status).toBe(
+        'AWAITING_ACCEPTANCE',
+      );
+    });
+
     it('heals a failed post-commit proof grant when the send is retried', async () => {
       const seller = await person('seller');
       const buyer = await person('buyer');

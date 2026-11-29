@@ -304,6 +304,11 @@
       "tag": "0060_reputation_schema",
       "when": 1795908849150,
       "sha256": "4dd453fd0daad727f05f75333e71460fec870f7653be56ce08062e1dfa451b94"
+    },
+    {
+      "tag": "0061_risk_schema",
+      "when": 1795942188936,
+      "sha256": "c23701c19f5a267e0186f29aab6b4cd258002c6a9b04799e442aabfb50fbc22a"
     }
   ]
 }

@@ -68,6 +68,7 @@ import {
 } from './fixtures.ts';
 import { checkLogisticsFixtures } from './logistics.ts';
 import { checkDisputeOpsFixtures } from './disputesOps.ts';
+import { checkRiskOpsFixtures } from './riskOps.ts';
 import {
   PERSONA_IDS,
   SCENARIO_IDS,
@@ -129,6 +130,7 @@ export function checkFixtures(): void {
   }
   checkLogisticsFixtures(failures, check);
   checkDisputeOpsFixtures(failures, check);
+  checkRiskOpsFixtures(failures, check);
   if (failures.length > 0) {
     throw new Error(
       `Stand-in fixtures no longer match @komtru/shared-types or @komtru/api-client:\n${failures.join('\n')}`,

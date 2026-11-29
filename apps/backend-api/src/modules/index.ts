@@ -30,11 +30,13 @@ import {
   resolvePrincipal,
   type AvatarPorts,
 } from './identity/index.js';
-import { ledgerModule } from './ledger/index.js';
+import { ledgerModule, placePayoutHold, releasePayoutHold } from './ledger/index.js';
 import { acceptOnLogin, activeMembership, hasLogisticsAccess, logisticsModule } from './logistics/index.js';
 import { merchantModule } from './merchant/index.js';
 import { notifyModule } from './notify/index.js';
 import { isBlockedBy, reputationModule } from './reputation/index.js';
+import { createRiskModule, isTradeRestricted } from './risk/index.js';
+import { createHmacHasher } from '../platform/crypto/hmac.js';
 import { createSocketModule } from './socket/index.js';
 import { TERMINAL_STATUSES, createTradesModule, trades } from './trades/index.js';
 import { createTrustModule } from './trust/index.js';
@@ -146,6 +148,37 @@ export const createModules: ModuleBuilder = (deps) => {
       ),
   });
 
+  // M13 §1: "M13 only requests a hold; M8 enforces it before disbursing". The ledger already owns the hold, so the
+  // risk module is handed two functions rather than the ledger.
+  const hasher = deps.config.identity.hmacPepper
+    ? createHmacHasher(deps.config.identity.hmacPepper)
+    : undefined;
+  const riskModule = createRiskModule({
+    ports: {
+      payoutHolds: {
+        place: async (tx, input) => {
+          const hold = await placePayoutHold(tx, {
+            userId: input.userId,
+            holdType: input.holdType,
+            source: input.source,
+            reason: input.reason,
+            ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
+          });
+          return { id: hold.id };
+        },
+        release: async (tx, input) => {
+          await releasePayoutHold(tx, { holdId: input.holdId, releasedBy: input.releasedBy });
+        },
+      },
+      ...(hasher
+        ? {
+            hashPhone: (normalised: string) =>
+              hasher.hmac('risk.watchlist.phone', normalised).toString('hex'),
+          }
+        : {}),
+    },
+  });
+
   return [
     configModule,
     identityModule(auth),
@@ -177,6 +210,9 @@ export const createModules: ModuleBuilder = (deps) => {
       // I4: a block stops a proposal reaching the person who made it. Passed as a function, so trades
       // depends on nothing of reputation but one read.
       isBlockedBy: (blocker, blocked) => isBlockedBy(deps.db, blocker, blocked),
+      // M13: a person under a trade hold or a freeze cannot send or accept a proposal. Passed as a function, so
+      // trades depends on nothing of risk but one read.
+      isTradeRestricted: (userId) => isTradeRestricted(deps.db, userId),
     }),
     // After identity, whose audit log and role grants every staff change to a case reads and writes.
     casesModule,
@@ -187,6 +223,9 @@ export const createModules: ModuleBuilder = (deps) => {
     // After trades and disputes, whose events it counts, and identity and merchant, which its passport
     // reads through their barrels. Before notify, which subscribes to what it publishes.
     reputationModule,
+    // After trades, disputes, identity, trust and ledger, whose events it turns into signals, and cases, where it
+    // registers each review. Before notify. The ledger's own payout hold is how a payout restriction is enforced.
+    riskModule,
     // T-085/T-086: after identity, whose verified contacts and contact events it reads through the
     // barrel. Before notify, which tells an invitee they were added.
     logisticsModule,
@@ -211,5 +250,7 @@ export const moduleSeeds: SeedableModule[] = [
   filesSeed,
   geoModule,
   ledgerModule,
+  // Its one documented rule. `createRiskModule()` needs no connections to hand over a seed.
+  createRiskModule(),
   notifyModule,
 ];

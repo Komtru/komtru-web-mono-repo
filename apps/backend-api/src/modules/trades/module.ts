@@ -89,6 +89,8 @@ export interface TradesModuleOptions {
   hasOpenDispute?: InspectionDeps['disputes']['hasOpenDispute'];
   /** I4: a person's block on another stops that one's proposals reaching them. Wired from reputation. */
   isBlockedBy?: TradeDeps['isBlockedBy'];
+  /** M13: a trade hold or a freeze stops a person sending or accepting a proposal. Wired from risk. */
+  isTradeRestricted?: TradeDeps['isTradeRestricted'];
 }
 
 export function buildTradeDeps({
@@ -98,6 +100,7 @@ export function buildTradeDeps({
   logger,
   avatarUrls,
   isBlockedBy,
+  isTradeRestricted,
 }: Omit<TradesModuleOptions, 'gateway'>): TradeDeps {
   if (!config.identity.hmacPepper)
     throw new Error('IDENTITY_HMAC_PEPPER is required to build the trades module');
@@ -121,6 +124,7 @@ export function buildTradeDeps({
     graceHours: () => accessor.getInteger('trades', 'unconfirmed_delivery_grace_hours'),
     displays: postgresCounterpartyDisplays(avatarUrls ?? (() => Promise.resolve(new Map()))),
     ...(isBlockedBy ? { isBlockedBy } : {}),
+    ...(isTradeRestricted ? { isTradeRestricted } : {}),
   };
 }
 

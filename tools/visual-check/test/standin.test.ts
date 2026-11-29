@@ -2,6 +2,7 @@
 // No browser and no backend: the stand-in is started on an ephemeral port and the apps' contracts are
 // checked by the same schemas the apps parse with.
 import { DISPUTE_CASE_IDS } from '../src/standin/disputesOps.ts';
+import { RISK_CASE_IDS } from '../src/standin/riskOps.ts';
 import { createSessionSealer, subjectDigest } from '@komtru/app-kit';
 import { tradeListResponseSchema, viewerFactsSchema } from '@komtru/shared-types';
 import { describe, expect, it } from 'vitest';
@@ -183,6 +184,52 @@ describe('the TrustOps dispute screens (F-035)', () => {
 
       const buyer = { authorization: `Bearer ${await tokenFor(standin.apiUrl, 'buyer')}` };
       expect((await fetch(`${standin.apiUrl}/admin/disputes/queue`, { headers: buyer })).status).toBe(403);
+    } finally {
+      await standin.close();
+    }
+  });
+});
+
+describe('the TrustOps risk screens (F-052)', () => {
+  const tokenFor = async (apiUrl: string, persona: string): Promise<string> => {
+    const refresh = await fetch(`${apiUrl}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refreshToken: `vc.${persona}.with-trades` }),
+    });
+    return ((await refresh.json()) as { accessToken: string }).accessToken;
+  };
+
+  it('answers the staff persona on the risk reads, carries no score, and refuses a consumer', async () => {
+    const standin = await startStandin({ port: 0, log: () => undefined });
+    try {
+      const staff = { authorization: `Bearer ${await tokenFor(standin.apiUrl, 'staff')}` };
+      const me = (await (await fetch(`${standin.apiUrl}/admin/me`, { headers: staff })).json()) as {
+        permissions: string[];
+      };
+      expect(me.permissions).toEqual(
+        expect.arrayContaining(['risk.view', 'risk.resolve', 'compliance.view']),
+      );
+      const queue = await fetch(`${standin.apiUrl}/admin/risk/cases`, { headers: staff });
+      expect(((await queue.json()) as { counts: { open: number } }).counts.open).toBe(7);
+      const one = await fetch(`${standin.apiUrl}/admin/risk/cases/${RISK_CASE_IDS.cancellations}`, {
+        headers: staff,
+      });
+      const body = JSON.stringify(await one.json());
+      expect(body).toContain('RSK-002210');
+      expect(body).not.toMatch(/score/i);
+      expect((await fetch(`${standin.apiUrl}/admin/risk/watchlist`, { headers: staff })).status).toBe(200);
+      expect((await fetch(`${standin.apiUrl}/admin/risk/compliance`, { headers: staff })).status).toBe(200);
+      expect(
+        (
+          await fetch(`${standin.apiUrl}/admin/risk/cases/0190b0a0-0000-7000-8000-000000000001`, {
+            headers: staff,
+          })
+        ).status,
+      ).toBe(404);
+
+      const buyer = { authorization: `Bearer ${await tokenFor(standin.apiUrl, 'buyer')}` };
+      expect((await fetch(`${standin.apiUrl}/admin/risk/cases`, { headers: buyer })).status).toBe(403);
     } finally {
       await standin.close();
     }

@@ -182,6 +182,16 @@
       "definition": "CREATE UNIQUE INDEX merchant_badges_one_live ON merchant.merchant_badges USING btree (user_id, badge) WHERE (revoked_at IS NULL)"
     },
     {
+      "table": "risk.review_cases",
+      "name": "review_cases_one_live_per_user",
+      "definition": "CREATE UNIQUE INDEX review_cases_one_live_per_user ON risk.review_cases USING btree (user_id) WHERE (status = ANY (ARRAY['OPEN'::text, 'IN_REVIEW'::text]))"
+    },
+    {
+      "table": "risk.watchlist_entries",
+      "name": "watchlist_one_live_entry",
+      "definition": "CREATE UNIQUE INDEX watchlist_one_live_entry ON risk.watchlist_entries USING btree (kind, value) WHERE (status = ANY (ARRAY['PENDING_APPROVAL'::text, 'ACTIVE'::text]))"
+    },
+    {
       "table": "trade.cancellation_requests",
       "name": "cancellation_request_one_approved",
       "definition": "CREATE UNIQUE INDEX cancellation_request_one_approved ON trade.cancellation_requests USING btree (trade_id) WHERE (status = 'APPROVED'::trade.cancellation_request_status)"
@@ -744,6 +754,126 @@
       "definition": "CHECK ((reason = ANY (ARRAY['IMPERSONATION'::text, 'SUSPICIOUS_PRICING'::text, 'OTHER'::text])))"
     },
     {
+      "table": "risk.profiles",
+      "name": "profiles_count_nonnegative",
+      "definition": "CHECK ((signal_count_30d >= 0))"
+    },
+    {
+      "table": "risk.profiles",
+      "name": "profiles_score_range",
+      "definition": "CHECK (((score >= (0)::numeric) AND (score <= (100)::numeric)))"
+    },
+    {
+      "table": "risk.restrictions",
+      "name": "restrictions_active_has_applied_at",
+      "definition": "CHECK (((status <> 'ACTIVE'::text) OR (applied_at IS NOT NULL)))"
+    },
+    {
+      "table": "risk.restrictions",
+      "name": "restrictions_distinct_approver",
+      "definition": "CHECK (((approved_by IS NULL) OR (requested_by IS NULL) OR (approved_by <> requested_by)))"
+    },
+    {
+      "table": "risk.restrictions",
+      "name": "restrictions_hours_positive",
+      "definition": "CHECK (((requested_hours IS NULL) OR (requested_hours > 0)))"
+    },
+    {
+      "table": "risk.restrictions",
+      "name": "restrictions_lift_pair",
+      "definition": "CHECK (((lifted_at IS NULL) = (lifted_by IS NULL)))"
+    },
+    {
+      "table": "risk.restrictions",
+      "name": "restrictions_reason_present",
+      "definition": "CHECK ((length(btrim(reason)) > 0))"
+    },
+    {
+      "table": "risk.restrictions",
+      "name": "restrictions_reviewer_is_named",
+      "definition": "CHECK (((source_type <> 'REVIEWER'::text) OR (requested_by IS NOT NULL)))"
+    },
+    {
+      "table": "risk.restrictions",
+      "name": "restrictions_rule_must_expire",
+      "definition": "CHECK (((source_type <> 'RULE'::text) OR (expires_at IS NOT NULL)))"
+    },
+    {
+      "table": "risk.restrictions",
+      "name": "restrictions_source_type",
+      "definition": "CHECK ((source_type = ANY (ARRAY['RULE'::text, 'REVIEWER'::text])))"
+    },
+    {
+      "table": "risk.restrictions",
+      "name": "restrictions_status",
+      "definition": "CHECK ((status = ANY (ARRAY['PENDING_APPROVAL'::text, 'ACTIVE'::text, 'REJECTED'::text])))"
+    },
+    {
+      "table": "risk.restrictions",
+      "name": "restrictions_type",
+      "definition": "CHECK ((type = ANY (ARRAY['TRADE_HOLD'::text, 'PAYOUT_HOLD'::text, 'FULL_FREEZE'::text])))"
+    },
+    {
+      "table": "risk.review_cases",
+      "name": "review_cases_category",
+      "definition": "CHECK ((category = ANY (ARRAY['IDENTITY'::text, 'PAYMENTS'::text, 'BEHAVIOUR'::text])))"
+    },
+    {
+      "table": "risk.review_cases",
+      "name": "review_cases_resolved_pair",
+      "definition": "CHECK (((resolved_at IS NULL) = (status <> ALL (ARRAY['CLEARED'::text, 'CONFIRMED_FRAUD'::text, 'ESCALATED'::text]))))"
+    },
+    {
+      "table": "risk.review_cases",
+      "name": "review_cases_status",
+      "definition": "CHECK ((status = ANY (ARRAY['OPEN'::text, 'IN_REVIEW'::text, 'CLEARED'::text, 'CONFIRMED_FRAUD'::text, 'ESCALATED'::text])))"
+    },
+    {
+      "table": "risk.rules",
+      "name": "rules_action_type",
+      "definition": "CHECK ((action_type = ANY (ARRAY['TRADE_HOLD'::text, 'PAYOUT_HOLD'::text, 'FULL_FREEZE'::text])))"
+    },
+    {
+      "table": "risk.rules",
+      "name": "rules_hours_positive",
+      "definition": "CHECK ((action_hours > 0))"
+    },
+    {
+      "table": "risk.rules",
+      "name": "rules_threshold_positive",
+      "definition": "CHECK ((threshold_count > 0))"
+    },
+    {
+      "table": "risk.rules",
+      "name": "rules_window_positive",
+      "definition": "CHECK ((window_minutes > 0))"
+    },
+    {
+      "table": "risk.watchlist_entries",
+      "name": "watchlist_block_has_second_approver",
+      "definition": "CHECK (((status <> 'ACTIVE'::text) OR (effect <> 'BLOCK'::text) OR ((approved_by IS NOT NULL) AND (approved_by <> created_by))))"
+    },
+    {
+      "table": "risk.watchlist_entries",
+      "name": "watchlist_effect",
+      "definition": "CHECK ((effect = ANY (ARRAY['REVIEW'::text, 'BLOCK'::text])))"
+    },
+    {
+      "table": "risk.watchlist_entries",
+      "name": "watchlist_kind",
+      "definition": "CHECK ((kind = ANY (ARRAY['DEVICE'::text, 'PHONE'::text, 'ACCOUNT'::text, 'HUB'::text])))"
+    },
+    {
+      "table": "risk.watchlist_entries",
+      "name": "watchlist_reason_present",
+      "definition": "CHECK ((length(btrim(reason)) > 0))"
+    },
+    {
+      "table": "risk.watchlist_entries",
+      "name": "watchlist_status",
+      "definition": "CHECK ((status = ANY (ARRAY['PENDING_APPROVAL'::text, 'ACTIVE'::text, 'REJECTED'::text, 'REMOVED'::text])))"
+    },
+    {
       "table": "trade.cancellation_requests",
       "name": "cancellation_request_answered",
       "definition": "CHECK (((status = ANY (ARRAY['APPROVED'::trade.cancellation_request_status, 'DECLINED'::trade.cancellation_request_status])) = ((responded_at IS NOT NULL) AND (responded_by_user_id IS NOT NULL))))"
@@ -1109,6 +1239,21 @@
       "table": "reputation.reputation_score_events",
       "name": "komtru_append_only",
       "definition": "[O] CREATE TRIGGER komtru_append_only BEFORE DELETE OR UPDATE ON reputation.reputation_score_events FOR EACH ROW EXECUTE FUNCTION platform.reject_mutation()"
+    },
+    {
+      "table": "risk.rule_triggers",
+      "name": "komtru_append_only",
+      "definition": "[O] CREATE TRIGGER komtru_append_only BEFORE DELETE OR UPDATE ON risk.rule_triggers FOR EACH ROW EXECUTE FUNCTION platform.reject_mutation()"
+    },
+    {
+      "table": "risk.signals",
+      "name": "komtru_append_only",
+      "definition": "[O] CREATE TRIGGER komtru_append_only BEFORE DELETE OR UPDATE ON risk.signals FOR EACH ROW EXECUTE FUNCTION platform.reject_mutation()"
+    },
+    {
+      "table": "risk.watchlist_hits",
+      "name": "komtru_append_only",
+      "definition": "[O] CREATE TRIGGER komtru_append_only BEFORE DELETE OR UPDATE ON risk.watchlist_hits FOR EACH ROW EXECUTE FUNCTION platform.reject_mutation()"
     },
     {
       "table": "trade.cancellation_requests",
