@@ -13,7 +13,6 @@ import { useTradeRefunds } from '@komtru/api-client/react';
 import {
   ActionStack,
   Button,
-  Chip,
   NoteBanner,
   SectionLabel,
   TradeRow,
@@ -41,7 +40,8 @@ export function ReturnApproved({
 }): React.JSX.Element {
   const refunds = useTradeRefunds(id);
   const { stage, refund } = disputeRefund(refunds.data?.refunds ?? []);
-  const amount = naira(refund?.amountMinor ?? decision.amountToBuyerMinor);
+  // The refund row's figure or none: the decision's share leaves out the fee the row returns with it (Q4).
+  const yourRefund = refund === undefined ? 'Your refund' : `Your ${naira(refund.amountMinor)} refund`;
   const step = refundStep(stage);
   const appeal = canAppeal(dispute);
 
@@ -57,17 +57,15 @@ export function ReturnApproved({
       id: 'send-back',
       title: 'Send the item back',
       detail: `Arranged between you and ${other}. ${NOT_TRACKED}`,
-      state: stage === 'issued' ? 'active' : 'pending',
+      // Independent of the refund: the two were agreed together and neither waits on the other.
+      state: 'active',
     },
   ];
 
   return (
     <Frame title={`Dispute · ${trade.tradeCode}`} id={id}>
-      <Chip tone="awaiting" className="mb-[14px]">
-        Action required
-      </Chip>
       <NoteBanner title={returnAgreedTitle(stage)}>
-        {`You and ${other} agreed a full refund with the item going back. Your ${amount} refund was issued when you agreed — it doesn’t wait for the return.`}
+        {`You and ${other} agreed a full refund with the item going back. ${yourRefund} began when you agreed — it doesn’t wait for the return.`}
       </NoteBanner>
 
       <TradeRow

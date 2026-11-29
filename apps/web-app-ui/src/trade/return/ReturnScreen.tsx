@@ -147,8 +147,8 @@ function SendItBack({ id, trade }: { id: string; trade: TradeView }): React.JSX.
       </fieldset>
 
       <p className="mb-[14px] text-[11.5px] leading-[1.6] text-trust-gray">
-        Your refund was issued when you agreed, so nothing here waits on the parcel. Keep a record of how and
-        when you sent it.
+        Your refund began when you agreed, so nothing here waits on the parcel. Keep a record of how and when
+        you sent it.
       </p>
 
       <ActionStack>
@@ -179,7 +179,7 @@ function ReturnIncoming({
   return (
     <Frame title={`Return · ${trade.tradeCode}`} id={id}>
       <NoteBanner title="The item is coming back">
-        {`You and ${buyer} agreed a full refund with the item returned to you. The refund was issued when you agreed.`}
+        {`You and ${buyer} agreed a full refund with the item returned to you. The refund began when you agreed.`}
       </NoteBanner>
 
       <TradeRow

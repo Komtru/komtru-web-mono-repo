@@ -199,9 +199,13 @@ export const canAppeal = (dispute: Pick<Dispute, 'status' | 'appealFiledAt'>): b
  */
 export const RETURN_AGREED_NOTE = 'Full refund; the item goes back, return shipping self-arranged.';
 
-/** Whether a decision is a return: a full refund carrying the note Y1 sends. */
+/**
+ * Whether a decision is a return: a full refund whose agreed note opens with the words Y1 sends. "Opens with", not
+ * "is": Y1 appends whatever the party typed in "Anything to add?" after them.
+ */
 export const isReturnAgreement = (decision: Pick<DisputeDecision, 'outcome' | 'agreedNote'>): boolean =>
-  decision.outcome === 'REFUND_BUYER_FULL' && decision.agreedNote?.trim() === RETURN_AGREED_NOTE;
+  decision.outcome === 'REFUND_BUYER_FULL' &&
+  (decision.agreedNote?.trim().startsWith(RETURN_AGREED_NOTE) ?? false);
 
 /**
  * The decision in force on a case, when it is a return. An appeal row is skipped: an upheld appeal leaves the

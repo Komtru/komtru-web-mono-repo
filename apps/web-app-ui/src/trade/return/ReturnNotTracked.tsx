@@ -59,7 +59,7 @@ export function ReturnNotTracked({ id, step }: { id: string; step: string }): Re
         </p>
       ) : (
         <NoteBanner title="Not available yet">
-          {`${known.would} ${NOT_TRACKED} Return shipping is arranged between the buyer and the seller, and the refund was issued when you agreed.`}
+          {`${known.would} ${NOT_TRACKED} Return shipping is arranged between the buyer and the seller, and the refund began when you agreed.`}
         </NoteBanner>
       )}
       <ActionStack>

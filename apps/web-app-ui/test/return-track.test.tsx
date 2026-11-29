@@ -102,6 +102,8 @@ describe('which decision is a return', () => {
   it('is the in-force decision carrying the note Y1 sends, never a plain refund', () => {
     expect(isReturnAgreement(parsed())).toBe(true);
     expect(isReturnAgreement(parsed({ agreedNote: null }))).toBe(false);
+    expect(isReturnAgreement(parsed({ agreedNote: `${RETURN_AGREED_NOTE} Collected Monday.` }))).toBe(true);
+    expect(isReturnAgreement(parsed({ agreedNote: 'We settled it ourselves.' }))).toBe(false);
     // A return is a full refund with the item going back; the note on any other outcome is not one.
     expect(isReturnAgreement(parsed({ outcome: 'REFUND_BUYER_PARTIAL' }))).toBe(false);
   });
@@ -119,7 +121,7 @@ describe('RX-01 return agreed (buyer, on the case)', () => {
     const { container } = renderWithApi(api.call, <CaseStatus id={TRADE} disputeId={CASE} />);
 
     expect(await screen.findByText('Return agreed — refund issued')).toBeTruthy();
-    expect(screen.getByText(/₦458,780\.00 refund was issued when you agreed/)).toBeTruthy();
+    expect(screen.getByText(/Your ₦458,780\.00 refund began when you agreed/)).toBeTruthy();
     // The reference's "stays protected until the seller confirms" is not what the platform does.
     expect(screen.queryByText(/stays protected/)).toBeNull();
     expect(screen.queryByText(/once .* confirms/)).toBeNull();
@@ -144,8 +146,38 @@ describe('RX-01 return agreed (buyer, on the case)', () => {
       renderWithApi(api.call, <CaseStatus id={TRADE} disputeId={CASE} />);
       expect(await screen.findByText('Return agreed — refund on its way')).toBeTruthy();
       expect(screen.queryByText('Refund released')).toBeNull();
+      // Nothing says issued until the ledger row does.
+      expect(screen.queryByText(/issued/)).toBeNull();
     },
   );
+
+  it.each(['FAILED', 'NEEDS_REVIEW'] as const)('says a %s refund is held, never issued', async (status) => {
+    serve('BUYER', { 'GET /trades/:id/refunds': refundsRead(disputeRefund(status)) });
+    renderWithApi(api.call, <CaseStatus id={TRADE} disputeId={CASE} />);
+    expect(await screen.findByText('Return agreed — refund held')).toBeTruthy();
+    expect(screen.queryByText(/issued|released/)).toBeNull();
+  });
+
+  it('shows no amount until the refund row gives one', async () => {
+    serve('BUYER', { 'GET /trades/:id/refunds': refundsRead() });
+    renderWithApi(api.call, <CaseStatus id={TRADE} disputeId={CASE} />);
+    expect(await screen.findByText(/Your refund began when you agreed/)).toBeTruthy();
+    // The decision's share (₦452,000) leaves out the fee the refund returns, so it is never given as the refund. The
+    // trade row still shows it, as the escrowed item the case was about.
+    expect(screen.queryByText(/Your ₦452,000/)).toBeNull();
+  });
+
+  it('recognises the return when the party added words of their own to the note', async () => {
+    serve('BUYER', {
+      'GET /disputes/:id': detail('BUYER', {
+        decisions: [
+          decision({ agreedNote: `${RETURN_AGREED_NOTE} I will drop it at the seller’s shop on Monday.` }),
+        ],
+      }),
+    });
+    renderWithApi(api.call, <CaseStatus id={TRADE} disputeId={CASE} />);
+    expect(await screen.findByText('Return agreed — refund issued')).toBeTruthy();
+  });
 
   it('keeps the plain H1 for a full refund that is not a return', async () => {
     serve('BUYER', { 'GET /disputes/:id': detail('BUYER', { decisions: [decision({ agreedNote: null })] }) });
@@ -196,7 +228,7 @@ describe('RX-05 return incoming (seller)', () => {
     const { container } = renderWithApi(api.call, <ReturnScreen id={TRADE} />);
 
     expect(await screen.findByText('The item is coming back')).toBeTruthy();
-    expect(screen.getByText(/The refund was issued when you agreed/)).toBeTruthy();
+    expect(screen.getByText(/The refund began when you agreed/)).toBeTruthy();
     expect(screen.getByText('Not as described')).toBeTruthy();
     expect(screen.queryByText(/payout stays held/i)).toBeNull();
     expect(screen.queryByRole('link', { name: 'Check the return' })).toBeNull();
