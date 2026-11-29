@@ -44,7 +44,11 @@ describe('ledger.payment.escrow_released (consumer contract)', () => {
       buyerProtectionFeeTreatment: 'RECOGNISE',
       releasedAt: new Date().toISOString(),
     });
-    expect(ledgerEscrowReleasedEvent.payload.parse(produced)).toEqual({ tradeId, journalEntryId });
+    expect(ledgerEscrowReleasedEvent.payload.parse(produced)).toEqual({
+      tradeId,
+      journalEntryId,
+      outcome: 'RELEASED',
+    });
   });
 });
 
