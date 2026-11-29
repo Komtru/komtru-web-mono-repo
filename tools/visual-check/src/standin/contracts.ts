@@ -18,6 +18,7 @@ import {
   listStates,
   getShipOptions,
   listPayouts,
+  listTradeRefunds,
   listTradeActivity,
   merchantApplicationSchema,
   meSchema,
@@ -37,6 +38,7 @@ import {
   disputeEvidenceFor,
   disputesFor,
   disputeTimelineFor,
+  tradeRefundsFor,
   evidenceComparisonFor,
   fileFor,
   geoCitiesOf,
@@ -183,6 +185,9 @@ function checkConsumerReads(
       getDeliveryDeadline.schema.response,
       deliveryDeadlineFor(persona, scenario, trade.id),
     );
+    check(failures, `refunds for ${trade.tradeCode} in ${where}`, listTradeRefunds.schema.response, {
+      refunds: tradeRefundsFor(persona, scenario, trade.id) ?? [],
+    });
     for (const item of tradeEvidenceFor(persona, scenario, trade.id, null) ?? []) {
       check(failures, `trade evidence for ${trade.tradeCode} in ${where}`, evidenceItemSchema, item);
     }

@@ -105,6 +105,31 @@ export const WALKTHROUGHS: Readonly<Record<string, Walkthrough>> = {
     scenario: 'dispute-decided',
     path: `/trade/${TRADE_IDS.buyerDisputed}/appeal`,
   },
+  // F-033: the return track, on the case settled as a refund with return (Q10's agreed note).
+  'RX-01': {
+    screen: 'RX-01',
+    persona: 'buyer',
+    scenario: 'dispute-returned',
+    path: `/trade/${TRADE_IDS.buyerDisputed}/dispute/status`,
+  },
+  'RX-02': {
+    screen: 'RX-02',
+    persona: 'buyer',
+    scenario: 'dispute-returned',
+    path: `/trade/${TRADE_IDS.buyerDisputed}/return`,
+  },
+  'RX-05': {
+    screen: 'RX-05',
+    persona: 'seller',
+    scenario: 'dispute-returned',
+    path: `/trade/${TRADE_IDS.buyerDisputed}/return`,
+  },
+  'RX-07': {
+    screen: 'RX-07',
+    persona: 'buyer',
+    scenario: 'dispute-returned',
+    path: `/trade/${TRADE_IDS.buyerDisputed}/return/refund`,
+  },
   'SP-M23': {
     screen: 'SP-M23',
     persona: 'buyer',
