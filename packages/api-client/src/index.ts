@@ -36,6 +36,7 @@ export * from './queue/types.js';
 export * from './realtime/connection.js';
 export * from './reputation.js';
 export * from './retry.js';
+export * from './risk.js';
 export * from './staff.js';
 export * from './standards.js';
 export * from './trades.js';
