@@ -127,7 +127,6 @@ export async function listReviews(
     status: row.review.status as ReviewStatus,
     category: row.review.category as SignalCategory,
     title: row.review.openedReason,
-    triggeredBy: row.review.triggeredBy,
     subject: { userId: row.review.userId, publicId: row.publicId ?? '', username: row.username ?? null },
     signals30d: row.signals30d ?? 0,
     restrictionsInForce: inForce(row.review.userId),
@@ -416,7 +415,6 @@ async function listReviewsById(db: Reader, ids: string[], now: Date): Promise<Re
     status: row.review.status as ReviewStatus,
     category: row.review.category as SignalCategory,
     title: row.review.openedReason,
-    triggeredBy: row.review.triggeredBy,
     subject: { userId: row.review.userId, publicId: row.publicId ?? '', username: row.username ?? null },
     signals30d: row.signals30d ?? 0,
     restrictionsInForce: standing.filter(
@@ -568,6 +566,7 @@ export async function resolveReview(
     if (!canTransition(review.status as ReviewStatus, input.outcome) || !review.caseIndexId) {
       throw invalidTransition('That outcome is not available');
     }
+    // Same order as a signal (person, then case) so the two cannot deadlock.
     await lockUser(tx, review.userId);
     await decideCase(tx, {
       actor: input.actor,
@@ -589,6 +588,7 @@ export async function resolveReview(
             eq(accountRestrictions.sourceType, 'RULE'),
             eq(accountRestrictions.status, 'ACTIVE'),
             isNull(accountRestrictions.liftedAt),
+            sql`${accountRestrictions.expiresAt} > ${now.toISOString()}::timestamptz`,
           ),
         );
       for (const row of ruleApplied) {
@@ -600,6 +600,23 @@ export async function resolveReview(
         });
       }
     }
+    if (input.outcome !== 'CONFIRMED_FRAUD') {
+      // A request filed from a review that ended without fraud must not be approvable later.
+      await tx
+        .update(accountRestrictions)
+        .set({
+          status: 'REJECTED',
+          liftedAt: now,
+          liftedBy: input.actor.userId,
+          liftReason: `Review ${reviewCode(review.caseNumber)} ended: ${input.outcome.toLowerCase()}`,
+        })
+        .where(
+          and(
+            eq(accountRestrictions.reviewCaseId, review.id),
+            eq(accountRestrictions.status, 'PENDING_APPROVAL'),
+          ),
+        );
+    }
     if (input.outcome === 'CONFIRMED_FRAUD') {
       // D1: a confirmed fraud is an indefinite freeze, by a human, and a second human approves it.
       const [standing] = await tx
@@ -609,6 +626,9 @@ export async function resolveReview(
           and(
             eq(accountRestrictions.userId, review.userId),
             eq(accountRestrictions.type, 'FULL_FREEZE'),
+            // Only an indefinite reviewer freeze stands in for D1's: a time-boxed rule freeze ends on its own.
+            eq(accountRestrictions.sourceType, 'REVIEWER'),
+            isNull(accountRestrictions.expiresAt),
             isNull(accountRestrictions.liftedAt),
             inArray(accountRestrictions.status, ['ACTIVE', 'PENDING_APPROVAL']),
           ),

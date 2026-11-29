@@ -251,7 +251,7 @@ export async function decideEntryHandler(
 ) {
   const input = { actor: staffActor(ctx), id, reason: requireReason(ctx.req, body.reason) };
   const run = { approve: approveEntry, reject: rejectEntry, remove: removeEntry }[action];
-  return entryAnswer(await run({ db: deps.db() }, input));
+  return entryAnswer(await run({ db: deps.db(), ports: deps.ports() }, input));
 }
 
 export async function complianceHandler(deps: RiskHttpDeps, query: { page: number; limit: number }) {

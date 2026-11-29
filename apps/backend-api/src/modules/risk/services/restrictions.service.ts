@@ -255,6 +255,8 @@ export async function approveRestriction(
     if (row.status !== 'PENDING_APPROVAL' || row.liftedAt !== null) {
       throw conflict('This restriction is not waiting for approval');
     }
+    if (row.userId === input.actor.userId)
+      throw forbidden('You cannot decide a restriction on your own account');
     if (!row.requestedBy || !canApprove(row.requestedBy, input.actor.userId)) {
       throw forbidden(
         'A second person has to approve this',
@@ -285,6 +287,8 @@ export async function rejectRestriction(
   return deps.db.transaction(async (tx) => {
     const row = await lockRestriction(tx, input.id);
     if (row.status !== 'PENDING_APPROVAL') throw conflict('This restriction is not waiting for approval');
+    if (row.userId === input.actor.userId)
+      throw forbidden('You cannot decide a restriction on your own account');
     if (!row.requestedBy || !canApprove(row.requestedBy, input.actor.userId)) {
       throw forbidden(
         'A second person has to decide this',
@@ -346,6 +350,8 @@ export async function liftRestriction(
   const now = deps.now?.() ?? new Date();
   return deps.db.transaction(async (tx) => {
     const row = await lockRestriction(tx, input.id);
+    if (row.userId === input.actor.userId)
+      throw forbidden('You cannot decide a restriction on your own account');
     if (row.status !== 'ACTIVE' || row.liftedAt !== null) {
       throw conflict('This restriction is not in force', 'It was lifted, refused or never took effect.');
     }

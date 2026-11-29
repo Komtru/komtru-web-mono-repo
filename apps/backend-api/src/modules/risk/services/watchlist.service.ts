@@ -3,11 +3,11 @@
 // Every entry has a reason and an end date, so nothing stays on a list by accident, and a BLOCK needs a second
 // person. A hit is a fact (a signal and a counted match); what a BLOCK hit does is D1's one exception to "never
 // automated": the account is frozen pending review, for as long as the entry itself stands, and never deleted.
-import { and, count, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/index.js';
 import type { Tx } from '../../../platform/events/publish.js';
 import { users } from '../../identity/index.js';
-import { WATCHLIST_BLOCK } from '../domain/cases.js';
+import { WATCHLIST_BLOCK, WATCHLIST_REVIEW } from '../domain/cases.js';
 import {
   entryExpiry,
   entryNeedsApproval,
@@ -24,10 +24,11 @@ import {
   watchlistHits,
   type WatchlistEntryRow,
 } from '../infrastructure/postgres/schema/watchlist.js';
+import { accountRestrictions } from '../infrastructure/postgres/schema/restrictions.js';
 import { RISK_AUDIT, auditRisk } from './audit.js';
 import { conflict, forbidden, invalid, notFound } from './errors.js';
 import type { RiskPorts, StaffActor } from './ports.js';
-import { applyRuleRestriction, lockUser } from './restrictions.service.js';
+import { applyRuleRestriction, liftInTransaction, lockUser } from './restrictions.service.js';
 import { openOrJoinReview, publishRuleTriggered } from './reviewCases.js';
 import { recordSignal } from './signals.service.js';
 
@@ -151,6 +152,19 @@ export async function addEntry(
   }
   const pending = entryNeedsApproval(input.effect);
   return deps.db.transaction(async (tx) => {
+    // An entry past its end is already gone from the list; move it out of the unique index so the value can be
+    // listed again.
+    await tx
+      .update(watchlistEntries)
+      .set({ status: 'REMOVED', removedAt: now, removalReason: 'Ended' })
+      .where(
+        and(
+          eq(watchlistEntries.kind, input.kind),
+          eq(watchlistEntries.value, stored),
+          eq(watchlistEntries.status, 'ACTIVE'),
+          lte(watchlistEntries.expiresAt, now),
+        ),
+      );
     const [inserted] = await tx
       .insert(watchlistEntries)
       .values({
@@ -226,6 +240,9 @@ export async function rejectEntry(
     if (row.createdBy === input.actor.userId) {
       throw forbidden('A second person has to decide this', 'The person who added it cannot decide it.');
     }
+    if (row.kind === 'ACCOUNT' && row.value === input.actor.userId) {
+      throw forbidden('You cannot change an entry that names your own account');
+    }
     const [updated] = await tx
       .update(watchlistEntries)
       .set({ status: 'REJECTED', removedBy: input.actor.userId, removedAt: now, removalReason: input.reason })
@@ -239,8 +256,37 @@ export async function rejectEntry(
   });
 }
 
+/** Lifts the freezes a block entry caused, so taking it off the list takes the account off the freeze. */
+async function liftEntryFreezes(
+  tx: Tx,
+  ports: RiskPorts,
+  entry: WatchlistEntryRow,
+  input: { liftedBy: string; reason: string; now: Date },
+): Promise<void> {
+  const rows = await tx
+    .select({ id: accountRestrictions.id, userId: accountRestrictions.userId })
+    .from(accountRestrictions)
+    .where(
+      and(
+        eq(accountRestrictions.sourceType, 'RULE'),
+        eq(accountRestrictions.sourceId, `${WATCHLIST_BLOCK}:${entry.id}`),
+        eq(accountRestrictions.status, 'ACTIVE'),
+        isNull(accountRestrictions.liftedAt),
+      ),
+    );
+  for (const row of rows) {
+    await lockUser(tx, row.userId);
+    await liftInTransaction(tx, ports, {
+      id: row.id,
+      liftedBy: input.liftedBy,
+      reason: `Entry ${entry.display} removed: ${input.reason}`,
+      now: input.now,
+    });
+  }
+}
+
 export async function removeEntry(
-  deps: { db: Db; now?: () => Date },
+  deps: { db: Db; ports: RiskPorts; now?: () => Date },
   input: { actor: StaffActor; id: string; reason: string },
 ): Promise<WatchlistEntryRow> {
   const now = deps.now?.() ?? new Date();
@@ -249,11 +295,15 @@ export async function removeEntry(
     if (row.status !== 'ACTIVE' && row.status !== 'PENDING_APPROVAL') {
       throw conflict('This entry is already off the list');
     }
+    if (row.kind === 'ACCOUNT' && row.value === input.actor.userId) {
+      throw forbidden('You cannot change an entry that names your own account');
+    }
     const [updated] = await tx
       .update(watchlistEntries)
       .set({ status: 'REMOVED', removedBy: input.actor.userId, removedAt: now, removalReason: input.reason })
       .where(eq(watchlistEntries.id, row.id))
       .returning();
+    await liftEntryFreezes(tx, deps.ports, row, { liftedBy: input.actor.userId, reason: input.reason, now });
     await auditRisk(tx, input.actor, RISK_AUDIT.WATCHLIST_REMOVED, {
       reason: input.reason,
       metadata: { entryId: row.id, kind: row.kind },
@@ -299,12 +349,28 @@ export async function matchAndRecord(
       detail: { entryId: entry.id, kind: entry.kind, effect: entry.effect },
       now,
     });
-    if (entry.effect !== 'BLOCK') continue;
+    if (entry.effect !== 'BLOCK') {
+      // REVIEW: "a match goes to the fraud queue". No restriction, just a human on it.
+      const { review, created } = await openOrJoinReview(tx, {
+        userId: input.userId,
+        category: 'IDENTITY',
+        reason: `Matched a watchlist entry (${entry.display})`,
+        triggeredBy: WATCHLIST_REVIEW,
+      });
+      if (created) {
+        await publishRuleTriggered(tx, {
+          userId: input.userId,
+          ruleCode: WATCHLIST_REVIEW,
+          reviewCaseId: review.id,
+        });
+      }
+      continue;
+    }
     await lockUser(tx, input.userId);
     const { created } = await applyRuleRestriction(tx, ports, {
       userId: input.userId,
       type: 'FULL_FREEZE',
-      sourceId: WATCHLIST_BLOCK,
+      sourceId: `${WATCHLIST_BLOCK}:${entry.id}`,
       reason: `Matched a blocklist entry (${entry.display}): ${entry.reason}`,
       expiresAt: entry.expiresAt,
       reviewCaseId: null,

@@ -25,6 +25,7 @@ export const reviewCode = (caseNumber: number): string => `RSK-${String(caseNumb
 /** What opened it besides a rule's code. */
 export const MANUAL = 'MANUAL';
 export const WATCHLIST_BLOCK = 'WATCHLIST_BLOCK';
+export const WATCHLIST_REVIEW = 'WATCHLIST_REVIEW';
 
 /** OP-17's tabs: everything live, each category of what is live, and what is finished. */
 export const REVIEW_VIEWS = ['open', 'identity', 'payments', 'behaviour', 'resolved'] as const;

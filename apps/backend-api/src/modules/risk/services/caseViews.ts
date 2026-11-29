@@ -20,7 +20,6 @@ export interface ReviewListItem {
   category: SignalCategory;
   /** What the pattern is, in the words a person would use. */
   title: string;
-  triggeredBy: string;
   subject: Pick<SubjectView, 'userId' | 'publicId' | 'username'>;
   signals30d: number;
   restrictionsInForce: number;

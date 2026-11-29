@@ -90,7 +90,7 @@ export const onUserReported = (
 export async function onDeviceRegistered(
   tx: Tx,
   ports: RiskPorts,
-  input: { userId: string; fingerprintHash: string; at: Date },
+  input: { userId: string; deviceId: string; fingerprintHash: string; at: Date },
 ): Promise<void> {
   await matchAndRecord(tx, ports, {
     kind: 'DEVICE',
@@ -99,10 +99,17 @@ export async function onDeviceRegistered(
     sourceEvent: 'identity.device.registered',
     now: input.at,
   });
+  // The event carries the fingerprint's hash; the table keeps the raw value. Read it by the device's own id and
+  // compare raw to raw (devices_fingerprint_idx).
+  const [device] = await tx
+    .select({ fingerprint: devices.deviceFingerprint })
+    .from(devices)
+    .where(eq(devices.id, input.deviceId));
+  if (!device) return;
   const others = await tx
     .select({ userId: devices.userId })
     .from(devices)
-    .where(and(eq(devices.deviceFingerprint, input.fingerprintHash), ne(devices.userId, input.userId)));
+    .where(and(eq(devices.deviceFingerprint, device.fingerprint), ne(devices.userId, input.userId)));
   const accounts = new Set(others.map((row) => row.userId)).size;
   if (accounts === 0) return;
   await recordSignal(tx, ports, {

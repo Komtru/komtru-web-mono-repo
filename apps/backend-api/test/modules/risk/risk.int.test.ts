@@ -28,6 +28,7 @@ import { onDeviceRegistered, onSignedIn } from '../../../src/modules/risk/servic
 import {
   addEntry,
   approveEntry,
+  removeEntry,
   listScreeningHits,
   listWatchlist,
 } from '../../../src/modules/risk/services/watchlist.service.js';
@@ -403,14 +404,19 @@ describe.runIf(infraEnabled)('risk (T-101)', () => {
       });
       await approveEntry({ db: db() }, { actor: bob, id: entry.id, reason: 'ok' });
       await db().transaction((tx) =>
-        onDeviceRegistered(tx, ports, { userId: subject, fingerprintHash: device.toUpperCase(), at: now }),
+        onDeviceRegistered(tx, ports, {
+          userId: subject,
+          deviceId: crypto.randomUUID(),
+          fingerprintHash: device.toUpperCase(),
+          at: now,
+        }),
       );
 
       const [freeze] = await restrictionRows();
       expect(freeze).toMatchObject({
         type: 'FULL_FREEZE',
         source_type: 'RULE',
-        source_id: 'WATCHLIST_BLOCK',
+        source_id: `WATCHLIST_BLOCK:${entry.id}`,
       });
       expect(new Date(freeze!.expires_at!).getTime()).toBe(entry.expiresAt.getTime());
       const page = await listWatchlist(db(), {
@@ -443,23 +449,157 @@ describe.runIf(infraEnabled)('risk (T-101)', () => {
       expect((await listScreeningHits(db(), { page: 1, limit: 10 })).total).toBe(1);
     });
 
-    it('records a shared device when another account already uses it', async () => {
+    it('records a shared device when another account already uses it, matching the raw fingerprint by device id', async () => {
       const other = (await seedUser(t.app())).userId;
+      const raw = 'raw-fingerprint-from-the-handset';
+      const ids: string[] = [];
       for (const userId of [other, subject]) {
-        await t
+        const { rows } = await t
           .owner()
-          .query(
-            `INSERT INTO identity.devices (user_id, device_fingerprint, platform) VALUES ($1, $2, 'ios')`,
-            [userId, device],
+          .query<{ id: string }>(
+            `INSERT INTO identity.devices (user_id, device_fingerprint, platform) VALUES ($1, $2, 'ios') RETURNING id`,
+            [userId, raw],
           );
+        ids.push(rows[0]!.id);
       }
       await db().transaction((tx) =>
-        onDeviceRegistered(tx, ports, { userId: subject, fingerprintHash: device, at: now }),
+        onDeviceRegistered(tx, ports, {
+          userId: subject,
+          deviceId: ids[1]!,
+          // What the event carries: a hash, not the raw value.
+          fingerprintHash: 'a'.repeat(64),
+          at: now,
+        }),
       );
       const { rows } = await t
         .owner()
         .query<{ signal_type: string }>(`SELECT signal_type FROM risk.signals WHERE user_id = $1`, [subject]);
       expect(rows.map((r) => r.signal_type)).toContain('DEVICE_SHARED');
+    });
+
+    it('takes the account off the freeze when the block entry is removed', async () => {
+      const entry = await addEntry(deps(), {
+        actor: alice,
+        kind: 'DEVICE',
+        value: device,
+        effect: 'BLOCK',
+        reason: 'Chargebacks',
+        expiresInDays: 90,
+      });
+      await approveEntry({ db: db() }, { actor: bob, id: entry.id, reason: 'ok' });
+      await db().transaction((tx) =>
+        onDeviceRegistered(tx, ports, {
+          userId: subject,
+          deviceId: crypto.randomUUID(),
+          fingerprintHash: device,
+          at: now,
+        }),
+      );
+      expect(await isTradeRestricted(db(), subject, now)).toBe(true);
+      await removeEntry(deps(), { actor: bob, id: entry.id, reason: 'Cleared by the owner' });
+      expect(await isTradeRestricted(db(), subject, now)).toBe(false);
+      expect(released).toHaveLength(1);
+    });
+
+    it('puts a review-entry match in the fraud queue without restricting anyone', async () => {
+      await addEntry(deps(), {
+        actor: alice,
+        kind: 'DEVICE',
+        value: device,
+        effect: 'REVIEW',
+        reason: 'Watching',
+        expiresInDays: 14,
+      });
+      await db().transaction((tx) =>
+        onDeviceRegistered(tx, ports, {
+          userId: subject,
+          deviceId: crypto.randomUUID(),
+          fingerprintHash: device,
+          at: now,
+        }),
+      );
+      expect((await reviewCounts(db())).identity).toBe(1);
+      expect(await restrictionRows()).toHaveLength(0);
+    });
+
+    it('lets a value be listed again once its earlier entry has ended', async () => {
+      const first = await addEntry(deps(), {
+        actor: alice,
+        kind: 'DEVICE',
+        value: device,
+        effect: 'REVIEW',
+        reason: 'r',
+        expiresInDays: 1,
+      });
+      now = new Date(first.expiresAt.getTime() + 1000);
+      await expect(
+        addEntry(deps(), {
+          actor: alice,
+          kind: 'DEVICE',
+          value: device,
+          effect: 'REVIEW',
+          reason: 'again',
+          expiresInDays: 7,
+        }),
+      ).resolves.toMatchObject({ status: 'ACTIVE' });
+    });
+  });
+
+  describe('decisions about oneself and about the wrong thing', () => {
+    it('will not let a person lift or refuse a restriction on their own account', async () => {
+      const review = await openManualReview(
+        { db: db() },
+        { actor: alice, subject, category: 'BEHAVIOUR', reason: 'x' },
+      );
+      await takeReview({ db: db() }, { actor: alice, id: review.id });
+      const pay = await restrictFromReview(deps(), {
+        actor: alice,
+        id: review.id,
+        type: 'PAYOUT_HOLD',
+        hours: 12,
+        reason: 'Hold',
+      });
+      const subjectActor: StaffActor = { userId: subject, roles: ['FRAUD_ANALYST'] };
+      await expect(
+        liftRestriction(deps(), { actor: subjectActor, id: pay.restriction.id, reason: 'mine' }),
+      ).rejects.toMatchObject({ status: 403 });
+    });
+
+    it('still files an indefinite freeze when confirming fraud, even with a rule freeze standing', async () => {
+      for (let n = 0; n < 3; n += 1) await signal('PAYMENT_DECLINED');
+      const [review] = (await listReviews(db(), { view: 'open', page: 1, limit: 5 })).items;
+      await takeReview({ db: db() }, { actor: alice, id: review!.id });
+      await resolveReview(deps(), {
+        actor: alice,
+        id: review!.id,
+        outcome: 'CONFIRMED_FRAUD',
+        reason: 'Seen it',
+      });
+      const rows = await restrictionRows();
+      expect(
+        rows.some(
+          (r) => r.type === 'FULL_FREEZE' && r.source_type === 'REVIEWER' && r.status === 'PENDING_APPROVAL',
+        ),
+      ).toBe(true);
+    });
+
+    it('refuses a pending request once its review is cleared', async () => {
+      const review = await openManualReview(
+        { db: db() },
+        { actor: alice, subject, category: 'BEHAVIOUR', reason: 'x' },
+      );
+      await takeReview({ db: db() }, { actor: alice, id: review.id });
+      const freeze = await restrictFromReview(deps(), {
+        actor: alice,
+        id: review.id,
+        type: 'FULL_FREEZE',
+        hours: null,
+        reason: 'Freeze',
+      });
+      await resolveReview(deps(), { actor: alice, id: review.id, outcome: 'CLEARED', reason: 'Fine' });
+      await expect(
+        approveRestriction(deps(), { actor: bob, id: freeze.restriction.id, reason: 'late' }),
+      ).rejects.toMatchObject({ status: 409 });
     });
   });
 });

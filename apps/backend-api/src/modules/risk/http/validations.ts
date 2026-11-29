@@ -24,7 +24,6 @@ export const reviewItem = z.object({
   status: z.enum(REVIEW_STATUSES),
   category: z.enum(SIGNAL_CATEGORIES),
   title: z.string(),
-  triggeredBy: z.string(),
   subject,
   signals30d: z.number().int(),
   restrictionsInForce: z.number().int(),

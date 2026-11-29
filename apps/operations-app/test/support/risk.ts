@@ -17,7 +17,6 @@ export const reviewItem = (over: Partial<ReviewItem> = {}): ReviewItem => ({
   status: 'OPEN',
   category: 'BEHAVIOUR',
   title: 'Many cancellations',
-  triggeredBy: 'MANUAL',
   subject: { userId: SUBJECT, publicId: 'KMT-U-7F3K9Q', username: 'techedge' },
   signals30d: 9,
   restrictionsInForce: 0,

@@ -29,7 +29,6 @@ const item = {
   status: 'OPEN',
   category: 'BEHAVIOUR',
   title: 'Many cancellations',
-  triggeredBy: 'MANUAL',
   subject: { userId: id(2), publicId: 'KMT-U-7F3K9Q', username: 'techedge' },
   signals30d: 9,
   restrictionsInForce: 0,

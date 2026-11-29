@@ -73,9 +73,11 @@ export async function openOrJoinReview(
   if (!inserted) throw new Error('risk: the review case insert returned no row');
   const registered = await registerCase(tx, {
     ...caseSubjectFor(inserted.id),
-    title: `${reviewCode(inserted.caseNumber)} · ${input.reason}`.slice(0, 200),
+    // Neutral on purpose (D4): the universal case index is readable beyond risk staff, and a rule's name or
+    // wording teaches a person what to change to evade it.
+    title: `Fraud review ${reviewCode(inserted.caseNumber)}`,
     priority: input.priority ?? 'NORMAL',
-    facts: { ...facts, category: input.category, triggeredBy: input.triggeredBy },
+    facts: { ...facts, category: input.category },
   });
   const [linked] = await tx
     .update(fraudReviewCases)

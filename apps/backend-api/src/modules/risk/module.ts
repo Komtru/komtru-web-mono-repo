@@ -124,6 +124,7 @@ export function createRiskModule(options: RiskModuleOptions = {}): KomtruModule 
         handler: (e, tx) =>
           onDeviceRegistered(tx, ports, {
             userId: e.payload.userId,
+            deviceId: e.payload.deviceId,
             fingerprintHash: e.payload.fingerprintHash,
             at: at(e.occurredAt),
           }),

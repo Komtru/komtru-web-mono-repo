@@ -52,7 +52,6 @@ export const reviewItemSchema = z.looseObject({
   status: z.enum(REVIEW_STATUSES),
   category: z.enum(RISK_CATEGORIES),
   title: z.string(),
-  triggeredBy: z.string(),
   subject: z.looseObject({ userId: z.uuid(), publicId: z.string(), username: z.string().nullable() }),
   signals30d: z.number().int(),
   restrictionsInForce: z.number().int(),
