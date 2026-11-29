@@ -26,6 +26,7 @@ import type {
   VerificationStatus,
 } from '@komtru/api-client';
 import type { Address, TradeActivityResponse, TradeListItem, ViewerFacts } from '@komtru/shared-types';
+import type { FeedItem } from '@komtru/api-client';
 import { FUNDED_TRADE_STATUSES } from '@komtru/shared-types';
 
 import {
@@ -52,6 +53,8 @@ export const TRADE_IDS = {
   sellerFundedTwo: '0190b0a0-0000-7000-8000-000000000514',
   sellerInspection: '0190b0a0-0000-7000-8000-000000000515',
   sellerSettled: '0190b0a0-0000-7000-8000-000000000516',
+  // F-031 lifecycle exceptions
+  buyerWithdrawn: '0190b0a0-0000-7000-8000-000000000507',
 } as const;
 
 /** The one dispute in the fixtures: the buyer's, on `buyerDisputed`. */
@@ -352,6 +355,26 @@ const SELLER_DISPUTED_TRADE: TradeListItem = {
   updatedAt: '2026-11-17T09:00:00.000Z',
 };
 
+/** F-031 (WD-01): a proposal the buyer withdrew before the seller answered. Only the `lifecycle` scenario carries it. */
+const BUYER_WITHDRAWN_TRADE: TradeListItem = {
+  id: TRADE_IDS.buyerWithdrawn,
+  tradeCode: 'KMT-88431-NG',
+  status: 'CANCELLED',
+  statusRevision: 3,
+  yourRole: 'BUYER',
+  initiatorRole: 'BUYER',
+  awaiting: null,
+  attention: null,
+  counterparty: SELLER_CARD,
+  item: { title: 'Mesh office chair', categoryCode: 'FURNITURE', categoryName: 'Furniture' },
+  currency: 'NGN',
+  itemAmountMinor: '8950000',
+  buyerTotalMinor: null,
+  sentAt: '2026-11-17T10:00:00.000Z',
+  createdAt: '2026-11-17T09:40:00.000Z',
+  updatedAt: '2026-11-18T15:10:00.000Z',
+};
+
 /** The scenarios that draw the disputed trade's case in a state other than evidence collection. */
 const isDisputeScenario = (scenario: ScenarioId): boolean =>
   scenario === 'dispute-mediation' || scenario === 'dispute-decided' || scenario === 'dispute-returned';
@@ -359,7 +382,8 @@ const isDisputeScenario = (scenario: ScenarioId): boolean =>
 /** The trade list a persona sees in each scenario. Staff have no consumer trades, so they get none. */
 export function tradesFor(persona: PersonaId, scenario: ScenarioId): TradeListItem[] {
   if (scenario === 'no-trades') return [];
-  if (persona === 'buyer') return BUYER_TRADES;
+  if (persona === 'buyer')
+    return scenario === 'lifecycle' ? [...BUYER_TRADES, BUYER_WITHDRAWN_TRADE] : BUYER_TRADES;
   if (persona === 'seller' || persona === 'merchant') {
     return isDisputeScenario(scenario) ? [...SELLER_TRADES, SELLER_DISPUTED_TRADE] : SELLER_TRADES;
   }
@@ -381,6 +405,11 @@ interface TradeFacts {
 }
 
 const TRADE_FACTS: Readonly<Record<string, TradeFacts>> = {
+  [TRADE_IDS.buyerWithdrawn]: {
+    acceptedAt: null,
+    proofMediaCount: 0,
+    itemSpec: { model: 'Mesh office chair', colour: 'Graphite' },
+  },
   [TRADE_IDS.buyerFunded]: {
     acceptedAt: '2026-11-14T09:40:00.000Z',
     proofMediaCount: 2,
@@ -1108,6 +1137,8 @@ export function inspectionFor(
   const item = tradesFor(persona, scenario).find((candidate) => candidate.id === tradeId);
   if (item === undefined) return null;
   const inInspection = item.status === 'INSPECTION';
+  // F-031 (IE-03): the buyer's request for more time, waiting on the seller.
+  const asked = scenario === 'lifecycle' && inInspection && item.id === TRADE_IDS.sellerInspection;
   return {
     status: item.status,
     yourRole: item.yourRole,
@@ -1118,9 +1149,16 @@ export function inspectionFor(
       extended: false,
       autoReleasePaused: false,
     },
-    extensionRequest: null,
+    extensionRequest: asked
+      ? {
+          id: '0190b0a0-0000-7000-8000-000000000831',
+          status: 'PENDING',
+          extraHours: 24,
+          note: 'Need time to complete device checks',
+        }
+      : null,
     canRequestMoreTime: inInspection && item.yourRole === 'BUYER',
-    canRespondToRequest: false,
+    canRespondToRequest: asked,
     sellerProof: {
       media: [
         { fileId: '0190b0a0-0000-7000-8000-000000000821', attachedAt: '2026-11-14T07:50:00.000Z' },
@@ -1149,7 +1187,12 @@ export interface TradeInspection {
     extended: boolean;
     autoReleasePaused: boolean;
   };
-  extensionRequest: null;
+  extensionRequest: {
+    id: string;
+    status: 'PENDING';
+    extraHours: number;
+    note: string;
+  } | null;
   canRequestMoreTime: boolean;
   canRespondToRequest: boolean;
   sellerProof: { media: { fileId: string; attachedAt: string }[] };
@@ -1547,6 +1590,21 @@ export function tradeActivityFor(
 ): TradeActivityResponse | null {
   const item = tradesFor(persona, scenario).find((candidate) => candidate.id === tradeId);
   if (item === undefined) return null;
+  if (item.status === 'CANCELLED') {
+    return {
+      items: [
+        {
+          id: 'S:3',
+          occurredAt: '2026-11-18T15:10:00.000Z',
+          kind: 'TRADE_CANCELLED',
+          actor: 'YOU',
+          toStatus: 'CANCELLED',
+          reason: 'Terms no longer work for me',
+        },
+      ],
+      nextCursor: null,
+    };
+  }
   if (item.status !== 'SETTLED') return { items: [], nextCursor: null };
   const row = (
     n: number,
@@ -1667,4 +1725,37 @@ export function myRatingsFor(persona: PersonaId): PassportRating[] {
       createdAt: '2026-10-30T10:00:00.000Z',
     }),
   ].slice(0, persona === 'buyer' || persona === 'seller' || persona === 'merchant' ? 2 : 0);
+}
+
+/** F-031 (SP-M24): the in-app feed, the same for every persona with trades. */
+interface FeedPage {
+  items: FeedItem[];
+  nextCursor: string | null;
+}
+export function notificationsFor(persona: PersonaId, scenario: ScenarioId): FeedPage {
+  if (scenario === 'no-trades' || persona === 'staff') return { items: [], nextCursor: null };
+  const row = (
+    n: number,
+    category: FeedItem['category'],
+    subject: string,
+    body: string,
+    unread: boolean,
+  ) => ({
+    id: `0190b0a0-0000-7000-8000-00000000091${String(n)}`,
+    templateKey: `visual.check.${String(n)}`,
+    category,
+    subject,
+    body,
+    queuedAt: `2026-11-19T0${String(8 - n)}:00:00.000Z`,
+    readAt: unread ? null : '2026-11-19T08:30:00.000Z',
+  });
+  return {
+    items: [
+      row(1, 'TRADE', 'Inspection ends in 41 hours', 'KMT-90431 · confirm or report a problem', true),
+      row(2, 'PAYMENT', 'Payment protected', '₦461,280 secured · KMT-90431', true),
+      row(3, 'TRADE', 'Your item arrived at the hub', 'Wuse II · ready for pickup', false),
+      row(4, 'SECURITY', 'New sign-in on your account', 'Lagos · Chrome on Mac', false),
+    ],
+    nextCursor: null,
+  };
 }

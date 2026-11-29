@@ -137,6 +137,14 @@ export function MyTrades({ side = 'BUYER' }: { side?: 'BUYER' | 'SELLER' } = {})
       <Button asChild variant="secondary" className="mt-[8px]">
         <a href="/trade/new">Start a trade</a>
       </Button>
+      <div className="mt-[8px] flex justify-center gap-[16px]">
+        <Button asChild variant="ghost">
+          <a href="/trades/history">Trade history</a>
+        </Button>
+        <Button asChild variant="ghost">
+          <a href="/scan">Scan a Trade Code</a>
+        </Button>
+      </div>
     </ScreenColumn>
   );
 }

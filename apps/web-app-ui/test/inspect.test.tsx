@@ -263,36 +263,64 @@ describe('BEI2: the seller answers', () => {
     extensionRequest: { id: id(95), status: 'PENDING', extraHours: 24, note: 'Travelling' },
   });
 
-  it('shows the request beside the standard it changes, with no buyer controls and no release', async () => {
+  it('IE-03: shows the request beside the standard it changes, with no buyer controls and no release', async () => {
     serve(workspaceTrade('INSPECTION', 'SELLER'), asked);
     const { container } = show();
     expect(await screen.findByText('The buyer wants more time')).toBeTruthy();
     const rows = screen.getByLabelText('Request for more inspection time');
-    expect(within(rows).getByText('48 hours standard')).toBeTruthy();
-    expect(within(rows).getByText('24 hours more')).toBeTruthy();
+    expect(within(rows).getByText('48 hours')).toBeTruthy();
+    expect(within(rows).getByText('72 hours')).toBeTruthy();
     expect(within(rows).getByText('Travelling')).toBeTruthy();
     expect(screen.getByText(/funds stay just as protected either way/)).toBeTruthy();
+    expect(
+      screen.getByText(/current inspection deadline stays unchanged while the request is pending/),
+    ).toBeTruthy();
+    // The routes take no response note, so the screen does not offer one.
+    expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button', { name: /release|ask for more time/i })).toBeNull();
     await expectNoAxeViolations(container, SHELL_RULES);
   });
 
   it.each([
-    ['Accept 24 hours more', 'accept'],
-    ['Decline', 'decline'],
-  ] as const)('%s calls the platform’s %s route for that request', async (name, route) => {
+    ['Approve extension', 'accept'],
+    ['Decline extension', 'decline'],
+  ] as const)(
+    'choosing "%s" and recording it calls the platform’s %s route for that request',
+    async (name, route) => {
+      serve(workspaceTrade('INSPECTION', 'SELLER'), asked, {
+        [`POST /trades/:id/inspection-extension/:requestId/${route}`]: { id: id(95), status: 'ACCEPTED' },
+      });
+      show();
+      fireEvent.click(await screen.findByRole('radio', { name }));
+      fireEvent.click(screen.getByRole('button', { name: 'Record decision' }));
+      await waitFor(() => {
+        expect(
+          callsTo(api.call, 'POST', `/trades/:id/inspection-extension/:requestId/${route}`),
+        ).toHaveLength(1);
+      });
+      expect(
+        callsTo(api.call, 'POST', `/trades/:id/inspection-extension/:requestId/${route}`)[0],
+      ).toMatchObject({ params: { id: id(1), requestId: id(95) } });
+    },
+  );
+
+  it('IE-03: records nothing until the seller has chosen', async () => {
+    serve(workspaceTrade('INSPECTION', 'SELLER'), asked);
+    show();
+    const record = await screen.findByRole<HTMLButtonElement>('button', { name: 'Record decision' });
+    expect(record.disabled).toBe(true);
+    expect(screen.getByRole('group', { name: 'Decision' })).toBeTruthy();
+  });
+
+  it('IE-03: says why a decision was not recorded, and keeps the form', async () => {
     serve(workspaceTrade('INSPECTION', 'SELLER'), asked, {
-      [`POST /trades/:id/inspection-extension/:requestId/${route}`]: { id: id(95), status: 'ACCEPTED' },
+      'POST /trades/:id/inspection-extension/:requestId/accept': problem('CONFLICT', 409),
     });
     show();
-    fireEvent.click(await screen.findByRole('button', { name }));
-    await waitFor(() => {
-      expect(callsTo(api.call, 'POST', `/trades/:id/inspection-extension/:requestId/${route}`)).toHaveLength(
-        1,
-      );
-    });
-    expect(
-      callsTo(api.call, 'POST', `/trades/:id/inspection-extension/:requestId/${route}`)[0],
-    ).toMatchObject({ params: { id: id(1), requestId: id(95) } });
+    fireEvent.click(await screen.findByRole('radio', { name: 'Approve extension' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Record decision' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Record decision' })).toBeTruthy();
   });
 
   it('says plainly that there is nothing to answer when the buyer has not asked', async () => {

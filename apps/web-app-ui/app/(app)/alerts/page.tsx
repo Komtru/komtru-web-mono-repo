@@ -1,21 +1,18 @@
 import type { Metadata } from 'next';
 import { AppShell } from '../../../src/shell/AppShell';
-import { Placeholder } from '../../../src/shell/Placeholder';
 import { resolveMode, resolveViewer } from '../../../src/shell/viewer';
+import { Notifications } from '../../../src/notifications/Notifications';
 
-export const metadata: Metadata = { title: 'Alerts' };
+export const metadata: Metadata = { title: 'Notifications' };
 
-/** AC6 and the notification feed, reached from the bell in the top bar (v2: it is no longer a tab). T-120 and T-126 build what goes inside the shell. */
+/** SP-M24 (F-031): the durable notification list, reached from the bell in the top bar. */
 export default async function AlertsPage(): Promise<React.JSX.Element> {
   const viewer = await resolveViewer();
   const mode = await resolveMode(viewer);
 
   return (
     <AppShell mode={mode} viewer={viewer}>
-      <Placeholder
-        title="Nothing needs you right now"
-        body="Funding, shipping, inspection windows and dispute updates land here as they happen."
-      />
+      <Notifications />
     </AppShell>
   );
 }

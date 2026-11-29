@@ -8,6 +8,7 @@ import {
   LoadFailed,
   LoadingScreen,
   NoteBanner,
+  OptionCard,
   RiskBanner,
   ScreenHeader,
   SectionLabel,
@@ -332,6 +333,7 @@ function BuyerInspect({ trade, read, query }: Parts): React.JSX.Element {
 function SellerInspect({ trade, read, query }: Parts): React.JSX.Element {
   const respond = useRespondToInspectionExtension();
   const [problem, setProblem] = useState<string | undefined>(undefined);
+  const [decision, setDecision] = useState<'ACCEPT' | 'DECLINE' | undefined>(undefined);
   const request = read.extensionRequest;
   const answer = (decision: 'ACCEPT' | 'DECLINE') => {
     if (request === null) return;
@@ -352,43 +354,59 @@ function SellerInspect({ trade, read, query }: Parts): React.JSX.Element {
       {read.canRespondToRequest && request !== null ? (
         <>
           <SectionLabel>The buyer wants more time</SectionLabel>
+          <NoteBanner>
+            Review the request and record a decision. The category minimum remains protected by policy.
+          </NoteBanner>
           <TermList aria-label="Request for more inspection time">
-            <TermRow label="Inspection window">{hoursLabel(read.window.hours)} standard</TermRow>
+            {trade.categoryName !== null && <TermRow label="Category">{trade.categoryName}</TermRow>}
+            <TermRow label="Original window">{hoursLabel(read.window.hours)}</TermRow>
             {request.extraHours !== undefined && (
-              <TermRow label="Requested">{hoursLabel(request.extraHours)} more</TermRow>
+              <TermRow label="Requested window">{hoursLabel(read.window.hours + request.extraHours)}</TermRow>
             )}
             {typeof request.note === 'string' && request.note !== '' && (
-              <TermRow label="Their note">{request.note}</TermRow>
+              <TermRow label="Reason">{request.note}</TermRow>
             )}
           </TermList>
+          <fieldset className="mb-[14px] border-0 p-0">
+            <legend className="mb-[8px] text-[11px] font-semibold uppercase tracking-[0.08em] text-trust-gray">
+              Decision
+            </legend>
+            <OptionCard
+              name="inspection-decision"
+              value="ACCEPT"
+              checked={decision === 'ACCEPT'}
+              onChange={() => {
+                setDecision('ACCEPT');
+              }}
+            >
+              Approve extension
+            </OptionCard>
+            <OptionCard
+              name="inspection-decision"
+              value="DECLINE"
+              checked={decision === 'DECLINE'}
+              onChange={() => {
+                setDecision('DECLINE');
+              }}
+            >
+              Decline extension
+            </OptionCard>
+          </fieldset>
           <p className="mb-[14px] text-[12.5px] leading-[1.5] text-slate">
             Your funds stay just as protected either way. This only changes how long they’re held before
-            release.
+            release. The current inspection deadline stays unchanged while the request is pending, and the
+            original deadline is kept in the timeline.
           </p>
           {problem !== undefined && <RiskBanner>{problem}</RiskBanner>}
           <ActionStack>
             <Button
               type="button"
-              disabled={respond.isPending}
+              disabled={respond.isPending || decision === undefined}
               onClick={() => {
-                answer('ACCEPT');
+                if (decision !== undefined) answer(decision);
               }}
             >
-              {respond.isPending
-                ? 'Sending…'
-                : request.extraHours === undefined
-                  ? 'Accept'
-                  : `Accept ${hoursLabel(request.extraHours)} more`}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={respond.isPending}
-              onClick={() => {
-                answer('DECLINE');
-              }}
-            >
-              Decline
+              {respond.isPending ? 'Sending…' : 'Record decision'}
             </Button>
           </ActionStack>
         </>

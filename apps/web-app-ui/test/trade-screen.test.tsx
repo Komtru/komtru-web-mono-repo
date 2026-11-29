@@ -422,6 +422,7 @@ describe('waiting on the other party, and the invite', () => {
   it('shows a sent request with its Trade Code and lets the sender withdraw it after one confirmation', async () => {
     withTrade(tradeView({ yourRole: 'BUYER', awaiting: 'COUNTERPARTY' }), {
       'POST /trades/:id/cancel': tradeView({ yourRole: 'BUYER', status: 'CANCELLED', awaiting: null }),
+      'GET /trades/:id/activity': page([]),
     });
     const { container } = renderWithApi(api.call, <TradeScreen id={id(1)} />);
     expect(await screen.findByRole('heading', { name: 'Request sent' })).toBeTruthy();
@@ -431,7 +432,8 @@ describe('waiting on the other party, and the invite', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel this request' }));
     const sheet = await screen.findByRole('dialog', { name: 'Cancel this request' });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Cancel request' }));
-    expect(await screen.findByRole('heading', { name: 'Request cancelled' })).toBeTruthy();
+    // WD-01 (F-031): a withdrawal before any agreement is recorded as one.
+    expect(await screen.findByRole('heading', { name: 'This request was withdrawn' })).toBeTruthy();
     expect(callsTo(api.call, 'POST', '/trades/:id/cancel')).toHaveLength(1);
   });
 
@@ -681,7 +683,6 @@ describe('terms agreed (TC-06)', () => {
 describe('ended and moved-on trades', () => {
   it.each([
     ['DECLINED', 'Request declined'],
-    ['CANCELLED', 'Request cancelled'],
     ['EXPIRED', 'Request expired'],
   ])('says %s plainly and offers a new trade', async (status, heading) => {
     withTrade(tradeView({ status, awaiting: null }));

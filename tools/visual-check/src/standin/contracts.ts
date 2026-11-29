@@ -28,6 +28,7 @@ import {
   tradeStandardSchema,
   tradeViewSchema,
   verificationStatusSchema,
+  listNotifications,
 } from '@komtru/api-client';
 import { addressSchema, tradeListItemSchema, viewerFactsSchema } from '@komtru/shared-types';
 
@@ -44,6 +45,7 @@ import {
   geoCitiesOf,
   geoStates,
   inspectionFor,
+  notificationsFor,
   meFor,
   merchantApplicationFor,
   myPassportFor,
@@ -164,6 +166,12 @@ function checkConsumerReads(
     `verification status for ${where}`,
     verificationStatusSchema,
     verificationStatusFor(persona),
+  );
+  check(
+    failures,
+    `notifications for ${where}`,
+    listNotifications.schema.response,
+    notificationsFor(persona, scenario),
   );
   payoutAccountsFor(persona).forEach((account, index) => {
     check(failures, `payout account ${index} for ${where}`, payoutAccountSchema, account);

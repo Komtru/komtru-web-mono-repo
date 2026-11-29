@@ -106,6 +106,38 @@ export const WALKTHROUGHS: Readonly<Record<string, Walkthrough>> = {
     scenario: 'dispute-decided',
     path: `/trade/${TRADE_IDS.buyerDisputed}/appeal`,
   },
+  // F-031 lifecycle exceptions (T-198): a withdrawn proposal, the seller's decision on a request for more inspection
+  // time, history, scan, the delivery address stop and the notification list.
+  'WD-01': {
+    screen: 'WD-01',
+    persona: 'buyer',
+    scenario: 'lifecycle',
+    path: `/trade/${TRADE_IDS.buyerWithdrawn}`,
+    content: 'main',
+  },
+  'IE-03': {
+    screen: 'IE-03',
+    persona: 'seller',
+    scenario: 'lifecycle',
+    path: `/trade/${TRADE_IDS.sellerInspection}/inspect`,
+    content: 'main',
+  },
+  'SP-M20': { screen: 'SP-M20', persona: 'buyer', scenario: 'with-trades', path: '/scan', content: 'main' },
+  'SP-M21': {
+    screen: 'SP-M21',
+    persona: 'buyer',
+    scenario: 'lifecycle',
+    path: '/trades/history',
+    content: 'main',
+  },
+  'SP-M22': {
+    screen: 'SP-M22',
+    persona: 'buyer',
+    scenario: 'with-trades',
+    path: `/trade/${TRADE_IDS.buyerFunded}/address`,
+    content: 'main',
+  },
+  'SP-M24': { screen: 'SP-M24', persona: 'buyer', scenario: 'with-trades', path: '/alerts', content: 'main' },
   // F-033: the return track, on the case settled as a refund with return (Q10's agreed note).
   'RX-01': {
     screen: 'RX-01',

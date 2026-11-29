@@ -41,6 +41,7 @@ import { SellerRequest } from './create/SellerRequest';
 import { ProofUpload } from './ProofUpload';
 import { TradeExpired } from './terms/TradeExpired';
 import { TradeCancelled } from './cancel/TradeCancelled';
+import { WithdrawalRecorded } from './lifecycle/WithdrawalRecorded';
 import { Workspace } from './workspace/Workspace';
 import { isWorkspaceStatus, type WorkspaceTab } from './workspace-state';
 
@@ -117,7 +118,7 @@ function TradeState({ trade, tab }: { trade: TradeView; tab: WorkspaceTab }): Re
     case 'CANCELLED':
       // CT2: an agreement that was withdrawn before it was funded. A proposal withdrawn earlier is the plain closed screen.
       return trade.acceptedAt === null ? (
-        <Closed trade={trade} />
+        <WithdrawalRecorded trade={trade} />
       ) : (
         <ScreenColumn>
           <ScreenHeader title={trade.tradeCode} backHref="/trades" backLabel="Back to your trades" />
@@ -300,14 +301,19 @@ function WaitingOnThem({ trade }: { trade: TradeView }): React.JSX.Element {
   const invited = trade.status === 'PENDING_COUNTERPARTY';
   const cancel = useCancelTrade();
   const [confirming, setConfirming] = useState(false);
+  const [why, setWhy] = useState('');
   const [problem, setProblem] = useState<string | undefined>(undefined);
 
   const onCancel = () => {
     setProblem(undefined);
+    const reason = why.trim();
     cancel.mutate(
-      { id: trade.id },
+      { id: trade.id, ...(reason === '' ? {} : { reason }) },
       {
-        onSuccess: () => setConfirming(false),
+        onSuccess: () => {
+          setConfirming(false);
+          setWhy('');
+        },
         onError: (error) => {
           setConfirming(false);
           setProblem(problemMessage(error, "We couldn't cancel that. Try again."));
@@ -353,6 +359,14 @@ function WaitingOnThem({ trade }: { trade: TradeView }): React.JSX.Element {
         <p className="text-[12.5px] leading-[1.5] text-slate">
           The other party won&apos;t be able to accept it. Nothing has been paid.
         </p>
+        <TextField
+          label="Reason (optional)"
+          value={why}
+          maxLength={500}
+          onChange={(event) => {
+            setWhy(event.target.value);
+          }}
+        />
       </ConfirmSheet>
     </ScreenColumn>
   );
