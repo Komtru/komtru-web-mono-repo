@@ -190,3 +190,31 @@ export const canWithdraw = (dispute: Pick<Dispute, 'status' | 'openedByUserId'>,
 /** Whether the appeal button belongs on the screen at all. */
 export const canAppeal = (dispute: Pick<Dispute, 'status' | 'appealFiledAt'>): boolean =>
   dispute.status === 'DECIDED' && dispute.appealFiledAt === null;
+
+/**
+ * Q10 (design C13): a "refund with return" is not an outcome the platform has. Y1 sends it as a full refund with
+ * this note, and the return screens (F-033) recognise a return by it. Frozen on purpose: a decision recorded with
+ * these words stays a return, so changing them would turn every earlier return back into a plain refund. A
+ * structured marker on the decision needs a migration; see the F-033 review record.
+ */
+export const RETURN_AGREED_NOTE = 'Full refund; the item goes back, return shipping self-arranged.';
+
+/**
+ * Whether a decision is a return: a full refund whose agreed note opens with the words Y1 sends. "Opens with", not
+ * "is": Y1 appends whatever the party typed in "Anything to add?" after them.
+ */
+export const isReturnAgreement = (decision: Pick<DisputeDecision, 'outcome' | 'agreedNote'>): boolean =>
+  decision.outcome === 'REFUND_BUYER_FULL' &&
+  (decision.agreedNote?.trim().startsWith(RETURN_AGREED_NOTE) ?? false);
+
+/**
+ * The decision in force on a case, when it is a return. An appeal row is skipped: an upheld appeal leaves the
+ * original standing (and an overturn is refused by the platform, F-035), so the original or mediated row is the one
+ * the money followed.
+ */
+export function returnDecision<
+  D extends Pick<DisputeDecision, 'outcome' | 'agreedNote' | 'decisionType'>,
+>(dispute: { decisions: readonly D[] }): D | undefined {
+  const inForce = dispute.decisions.filter((decision) => decision.decisionType !== 'APPEAL').at(-1);
+  return inForce !== undefined && isReturnAgreement(inForce) ? inForce : undefined;
+}

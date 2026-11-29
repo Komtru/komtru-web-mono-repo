@@ -30,3 +30,9 @@ export const withdrawHref = (id: string): string => `/trade/${id}/dispute/withdr
 
 /** Seller-8: the seller's written response, reached from Seller-7's "Respond with evidence". */
 export const respondHref = (id: string): string => `/trade/${id}/dispute/respond`;
+
+/** RX-02 (buyer) and RX-05 (seller): the return on a case decided as a refund with return. */
+export const returnHref = (id: string): string => `/trade/${id}/return`;
+
+/** RX-07: the buyer's dispute refund. */
+export const returnRefundHref = (id: string): string => `/trade/${id}/return/refund`;

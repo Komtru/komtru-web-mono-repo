@@ -6,6 +6,7 @@
 import type {
   Dispute,
   DisputeDecision,
+  Refund,
   DisputeDetail,
   DisputeEvidence,
   DisputeTimelineEntry,
@@ -353,7 +354,7 @@ const SELLER_DISPUTED_TRADE: TradeListItem = {
 
 /** The scenarios that draw the disputed trade's case in a state other than evidence collection. */
 const isDisputeScenario = (scenario: ScenarioId): boolean =>
-  scenario === 'dispute-mediation' || scenario === 'dispute-decided';
+  scenario === 'dispute-mediation' || scenario === 'dispute-decided' || scenario === 'dispute-returned';
 
 /** The trade list a persona sees in each scenario. Staff have no consumer trades, so they get none. */
 export function tradesFor(persona: PersonaId, scenario: ScenarioId): TradeListItem[] {
@@ -584,6 +585,37 @@ const DECISION_FIXTURE: DisputeDecision = {
   decidedAt: '2026-11-19T07:00:00.000Z',
 };
 
+/**
+ * `dispute-returned` (F-033): the parties agreed Y1's "Full refund with return". The note must match
+ * `RETURN_AGREED_NOTE` in web-app-ui (`src/trade/dispute/words.ts`) word for word: it is how the app knows a return.
+ */
+const RETURN_DECISION_FIXTURE: DisputeDecision = {
+  ...DECISION_FIXTURE,
+  decisionType: 'MEDIATED',
+  decidedByUserId: null,
+  rationale: 'Agreed in mediation between the parties (proposal 0190b0a0-0000-7000-8000-000000000651).',
+  agreedNote: 'Full refund; the item goes back, return shipping self-arranged.',
+};
+
+/** The buyer's dispute refund on the returned case: the item and, on a full refund, the fee (Q4), processed. */
+const RETURN_REFUND_FIXTURE: Refund = {
+  id: '0190b0a0-0000-7000-8000-000000000661',
+  tradeId: TRADE_IDS.buyerDisputed,
+  reference: 'refund-0190b0a0',
+  status: 'PROCESSED',
+  scope: 'FULL',
+  reason: 'DISPUTE_DECISION',
+  currency: 'NGN',
+  itemAmountMinor: '10290000',
+  feeAmountMinor: '154350',
+  amountMinor: '10444350',
+  buyerProtectionFeeTreatment: 'REFUND',
+  failureReason: null,
+  requestedAt: '2026-11-19T07:00:00.000Z',
+  completedAt: '2026-11-19T07:20:00.000Z',
+  failedAt: null,
+};
+
 /** `dispute-decided`: the case after TrustOps ruled, inside the appeal window (H1, H2, AC6). */
 const DISPUTE_DECIDED: Dispute = {
   ...DISPUTE,
@@ -600,7 +632,7 @@ const DISPUTE_DECIDED: Dispute = {
 const disputeIn = (scenario: ScenarioId): Dispute =>
   scenario === 'dispute-mediation'
     ? DISPUTE_IN_MEDIATION
-    : scenario === 'dispute-decided'
+    : scenario === 'dispute-decided' || scenario === 'dispute-returned'
       ? DISPUTE_DECIDED
       : DISPUTE;
 
@@ -738,7 +770,12 @@ function disputeDetailOf(persona: PersonaId, scenario: ScenarioId): DisputeDetai
   return {
     ...dispute,
     yourRole: PERSONAS[persona].userId === dispute.buyerUserId ? 'BUYER' : 'SELLER',
-    decisions: scenario === 'dispute-decided' ? [DECISION_FIXTURE] : [],
+    decisions:
+      scenario === 'dispute-decided'
+        ? [DECISION_FIXTURE]
+        : scenario === 'dispute-returned'
+          ? [RETURN_DECISION_FIXTURE]
+          : [],
     proposals: [],
   };
 }
@@ -769,8 +806,21 @@ export function disputeTimelineFor(
 ): DisputeTimelineEntry[] | null {
   if (id !== DISPUTE_ID || !disputeVisible(persona, scenario, disputeIn(scenario))) return null;
   if (scenario === 'dispute-mediation') return DISPUTE_TIMELINE_MEDIATION;
-  if (scenario === 'dispute-decided') return [DISPUTE_TIMELINE_DECIDED_STEP, ...DISPUTE_TIMELINE];
+  if (scenario === 'dispute-decided' || scenario === 'dispute-returned') {
+    return [DISPUTE_TIMELINE_DECIDED_STEP, ...DISPUTE_TIMELINE];
+  }
   return DISPUTE_TIMELINE;
+}
+
+/**
+ * `GET /trades/:id/refunds`, newest first, or `null` when the trade is not theirs. Only the returned case has a
+ * refund; every other trade answers an empty list, as a trade with no refund does.
+ */
+export function tradeRefundsFor(persona: PersonaId, scenario: ScenarioId, tradeId: string): Refund[] | null {
+  if (!tradesFor(persona, scenario).some((item) => item.id === tradeId)) return null;
+  return scenario === 'dispute-returned' && tradeId === TRADE_IDS.buyerDisputed
+    ? [RETURN_REFUND_FIXTURE]
+    : [];
 }
 
 /** `GET /disputes/:id/evidence`: what both parties submitted. */

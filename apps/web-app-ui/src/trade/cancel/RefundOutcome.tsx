@@ -75,7 +75,7 @@ export function RefundOutcome({ trade, role }: { trade: TradeView; role: TradeRo
 }
 
 /** The money lines, exactly as the platform sent them. Nothing is added up or taken away here. */
-function RefundLines({ refund, stage }: { refund: Refund; stage: RefundStage }): React.JSX.Element {
+export function RefundLines({ refund, stage }: { refund: Refund; stage: RefundStage }): React.JSX.Element {
   return (
     <>
       <SectionLabel>The refund</SectionLabel>

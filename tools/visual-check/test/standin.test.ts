@@ -10,6 +10,7 @@ import { checkFixtures } from '../src/standin/contracts.ts';
 import {
   comparisonSchema,
   disputeDetailSchema,
+  listTradeRefunds,
   disputeSchema,
   merchantApplicationSchema,
   meSchema,
@@ -336,6 +337,47 @@ describe('the trade, account and dispute routes over HTTP', () => {
       }
       // The seller sees the disputed trade only in a dispute scenario.
       expect(tradesFor('seller', 'with-trades').some((trade) => trade.status === 'DISPUTED')).toBe(false);
+    } finally {
+      await standin.close();
+    }
+  });
+
+  it('settles the returned case by agreement, with the buyer’s dispute refund on the trade (F-033)', async () => {
+    const standin = await startStandin({ port: 0, log: () => undefined });
+    try {
+      for (const persona of ['buyer', 'seller'] as const) {
+        const auth = await signedIn(standin.apiUrl, persona, 'dispute-returned');
+        const disputed = tradesFor(persona, 'dispute-returned').find((trade) => trade.status === 'DISPUTED');
+        const tradeId = disputed?.id ?? '';
+        const onTrade = disputeSchema.parse(
+          await (await fetch(`${standin.apiUrl}/trades/${tradeId}/dispute`, { headers: auth })).json(),
+        );
+        const detail = disputeDetailSchema.parse(
+          await (await fetch(`${standin.apiUrl}/disputes/${onTrade.id}`, { headers: auth })).json(),
+        );
+        expect(detail.decisions[0]).toMatchObject({
+          decisionType: 'MEDIATED',
+          outcome: 'REFUND_BUYER_FULL',
+          agreedNote: 'Full refund; the item goes back, return shipping self-arranged.',
+        });
+        const refunds = listTradeRefunds.schema.response.parse(
+          await (await fetch(`${standin.apiUrl}/trades/${tradeId}/refunds`, { headers: auth })).json(),
+        );
+        expect(refunds.refunds.map((refund) => [refund.reason, refund.status])).toEqual([
+          ['DISPUTE_DECISION', 'PROCESSED'],
+        ]);
+      }
+      // Any other scenario has no refund on the trade, and a trade that is not theirs is not found.
+      const buyer = await signedIn(standin.apiUrl, 'buyer', 'dispute-decided');
+      const disputedId = tradesFor('buyer', 'dispute-decided').find((t) => t.status === 'DISPUTED')?.id ?? '';
+      const none = (await (
+        await fetch(`${standin.apiUrl}/trades/${disputedId}/refunds`, { headers: buyer })
+      ).json()) as { refunds: unknown[] };
+      expect(none.refunds).toEqual([]);
+      const stranger = await signedIn(standin.apiUrl, 'seller', 'with-trades');
+      expect(
+        (await fetch(`${standin.apiUrl}/trades/${disputedId}/refunds`, { headers: stranger })).status,
+      ).toBe(404);
     } finally {
       await standin.close();
     }

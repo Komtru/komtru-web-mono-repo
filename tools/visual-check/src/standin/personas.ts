@@ -39,6 +39,8 @@ export interface Persona {
  *
  * `dispute-mediation` and `dispute-decided` (F-032) put the case on the disputed trade in mediation and after a
  * decision, and give the seller's persona the seller side of that trade. They keep the rest of the person's trades.
+ * `dispute-returned` (F-033) is the same case settled by agreement as a refund with return (Q10's agreed note), with
+ * the buyer's dispute refund processed.
  */
 export const SCENARIO_IDS = [
   'with-trades',
@@ -50,6 +52,7 @@ export const SCENARIO_IDS = [
   'application-approved',
   'dispute-mediation',
   'dispute-decided',
+  'dispute-returned',
 ] as const;
 export type ScenarioId = (typeof SCENARIO_IDS)[number];
 

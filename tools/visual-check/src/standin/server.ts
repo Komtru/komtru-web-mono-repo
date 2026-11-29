@@ -11,6 +11,7 @@ import {
   disputesFor,
   deliveryDeadlineFor,
   disputeTimelineFor,
+  tradeRefundsFor,
   evidenceComparisonFor,
   fileFor,
   geoCitiesOf,
@@ -227,6 +228,15 @@ const ROUTES: readonly Route[] = [
       // The case is read from a trade the person can see; a trade that is not theirs is not found, not empty.
       if (tradeFor(persona.id, scenario, tradeId) === null) return problem(404, 'Trade not found', tradeId);
       return { status: 200, body: tradeDisputeFor(persona.id, scenario, tradeId) };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/trades/:id/refunds',
+    kind: 'consumer',
+    handle: ({ persona, scenario }, { id }) => {
+      const refunds = tradeRefundsFor(persona.id, scenario, id ?? '');
+      return refunds === null ? problem(404, 'Trade not found', id) : { status: 200, body: { refunds } };
     },
   },
   {

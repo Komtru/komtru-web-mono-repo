@@ -28,6 +28,7 @@ import {
 import { Frame, ReadFailed, TradeGate } from '../delivery/parts';
 import { problemMessage } from '../format';
 import { DisputeCountdown, DisputeGate, ReasonChoice } from './parts';
+import { RETURN_AGREED_NOTE } from './words';
 import { disputeStatusHref, tradeHref } from './routes';
 
 const TITLE = 'Evidence';
@@ -41,7 +42,7 @@ const DESIRED = [
     id: 'REFUND_WITH_RETURN',
     label: 'Full refund with return',
     outcome: 'REFUND_BUYER_FULL' as const,
-    note: 'Full refund; the item goes back, return shipping self-arranged.',
+    note: RETURN_AGREED_NOTE,
   },
   {
     id: 'PARTIAL',
