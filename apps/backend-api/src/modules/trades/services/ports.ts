@@ -68,6 +68,11 @@ export interface TradeDeps {
    * module, which owns blocks; absent in a process with no such wiring, where nobody is blocked.
    */
   isBlockedBy?: (blockerUserId: string, blockedUserId: string) => Promise<boolean>;
+  /**
+   * M13 (F-052): is this person under a trade hold or a freeze? Wired by `createModules` from the risk module,
+   * which owns restrictions; absent in a process with no such wiring, where nobody is restricted.
+   */
+  isTradeRestricted?: (userId: string) => Promise<boolean>;
 }
 
 export const postgresStandards = (db: Db): TradeDeps['standards'] => {

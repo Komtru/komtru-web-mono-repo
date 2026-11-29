@@ -64,6 +64,15 @@ export const SEED_SETTINGS: readonly SettingDefinition[] = [
     ...days(),
   },
   {
+    namespace: 'risk',
+    key: 'single_reviewer_max_hold_hours',
+    valueType: 'INTEGER',
+    value: 24,
+    description:
+      'Longest trade or payout hold one reviewer may apply alone (M13 D1, OP-18); a longer or indefinite one, or any freeze, needs a second approver.',
+    ...hours(24 * 90),
+  },
+  {
     namespace: 'notifications',
     key: 'max_retry_attempts',
     valueType: 'INTEGER',

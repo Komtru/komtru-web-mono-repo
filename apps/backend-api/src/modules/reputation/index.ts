@@ -6,6 +6,7 @@ import { createReputationModule } from './module.js';
 export * from './infrastructure/postgres/schema/index.js';
 export * from './domain/events.js';
 export { computeScore, completionRate, ratingAverage, NEUTRAL_SCORE, type Counters } from './domain/score.js';
+export { faultFor, type FaultInput, type FaultOutcome } from './domain/fault.js';
 export { isBlockedBy } from './services/safety.service.js';
 export { createReputationModule };
 

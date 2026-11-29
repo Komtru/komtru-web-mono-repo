@@ -431,6 +431,22 @@ async function findCounterparty(deps: TradeDeps, input: SendInput): Promise<Foun
 /** I4. The same words wherever a block is met, so one path cannot tell the sender more than another. */
 const blockedError = (): ApiError => new ApiError(404, 'NOT_FOUND', 'That person cannot be reached');
 
+/**
+ * M13: a restriction the person may not read the reason for (D4), so the words say what is true and who to ask,
+ * and name no rule, signal or number.
+ */
+const restrictedError = (): ApiError =>
+  new ApiError(
+    403,
+    'FORBIDDEN',
+    'We cannot take this step on your account right now',
+    'Please contact support and we will help.',
+  );
+
+async function assertNotRestricted(deps: TradeDeps, userId: string): Promise<void> {
+  if (await deps.isTradeRestricted?.(userId)) throw restrictedError();
+}
+
 /** Writes the invitation. Called last, once everything that can refuse the send has been checked. */
 async function inviteCounterparty(
   deps: TradeDeps,
@@ -502,6 +518,9 @@ export async function sendProposal(deps: TradeDeps, input: SendInput): Promise<T
     throw new ApiError(409, 'INVALID_TRANSITION', 'That step is not available on this trade');
   }
 
+  // M13: after the ownership check and the replay answer, so a stranger learns nothing and a send that already
+  // happened is answered as it stands.
+  await assertNotRestricted(deps, input.userId);
   const counterpartyRole = otherRole(draft.initiatorRole);
   const target = await findCounterparty(deps, input);
   if (target.kind === 'USER') {
@@ -863,6 +882,7 @@ export async function acceptProposal(deps: TradeDeps, input: AcceptInput): Promi
     await grantProofToBuyer(deps, input.tradeId);
     return view;
   }
+  await assertNotRestricted(deps, input.userId);
   // The buyer gate, re-checked now: certification can be granted between send and acceptance.
   if (side === 'BUYER') {
     await refuseMerchantBuyer(deps, {
