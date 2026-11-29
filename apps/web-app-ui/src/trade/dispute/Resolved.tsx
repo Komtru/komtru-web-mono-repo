@@ -25,8 +25,8 @@ import {
 import { Frame } from '../delivery/parts';
 import { naira } from '../format';
 import { caseSteps } from './parts';
-import { appealHref, tradeHref } from './routes';
-import { TRUST_EVENT, TRUST_EVENT_LABEL, canAppeal, outcomeCopy } from './words';
+import { appealHref, returnHref, tradeHref } from './routes';
+import { TRUST_EVENT, TRUST_EVENT_LABEL, canAppeal, outcomeCopy, returnDecision } from './words';
 
 export function Resolved({
   id,
@@ -43,6 +43,7 @@ export function Resolved({
 }): React.JSX.Element {
   const copy = outcomeCopy(dispute.yourRole, decision, other);
   const buyer = dispute.yourRole === 'BUYER';
+  const sellerReturn = !buyer && returnDecision(dispute) !== undefined;
 
   return (
     <Frame title={`Dispute · ${dispute.code}`} id={id}>
@@ -112,12 +113,18 @@ export function Resolved({
       )}
 
       <ActionStack>
+        {/* RX-05's way in: the seller of a refund with return is told the item is coming back. */}
+        {sellerReturn && (
+          <Button asChild>
+            <a href={returnHref(id)}>See the return</a>
+          </Button>
+        )}
         {canAppeal(dispute) && (
           <Button asChild variant="secondary">
             <a href={appealHref(id)}>File an appeal</a>
           </Button>
         )}
-        <Button asChild variant={canAppeal(dispute) ? 'primary' : 'secondary'}>
+        <Button asChild variant={canAppeal(dispute) && !sellerReturn ? 'primary' : 'secondary'}>
           <a href={buyer ? '/trades' : tradeHref(id)}>{buyer ? 'Back to Trades' : 'Back to the trade'}</a>
         </Button>
       </ActionStack>

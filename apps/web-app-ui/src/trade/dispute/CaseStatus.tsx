@@ -27,7 +27,16 @@ import { naira, partyName } from '../format';
 import { DisputeCountdown, DisputeGate, caseSteps } from './parts';
 import { appealHref, comparisonHref, tradeHref, withdrawHref } from './routes';
 import { Resolved } from './Resolved';
-import { canAppeal, canWithdraw, fundsLine, reasonLabel, stageLabel, statusChip } from './words';
+import { ReturnApproved } from '../return/ReturnApproved';
+import {
+  canAppeal,
+  canWithdraw,
+  fundsLine,
+  reasonLabel,
+  returnDecision,
+  stageLabel,
+  statusChip,
+} from './words';
 
 const TITLE = 'Dispute';
 
@@ -58,6 +67,11 @@ function Body({
 
   // H1 and H2: once there is a decision, the outcome is the screen.
   if (decision !== undefined) {
+    // RX-01: a refund with return is told as a return, to the buyer. The seller keeps H2, with the way to RX-05.
+    const agreedReturn = returnDecision(dispute);
+    if (agreedReturn !== undefined && dispute.yourRole === 'BUYER') {
+      return <ReturnApproved id={id} trade={trade} dispute={dispute} decision={agreedReturn} other={other} />;
+    }
     return <Resolved id={id} trade={trade} dispute={dispute} decision={decision} other={other} />;
   }
 
