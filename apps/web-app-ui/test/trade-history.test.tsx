@@ -62,12 +62,12 @@ describe('Trade history (SP-M21)', () => {
     answerWith(api.call, list([completed, cancelled, earlier]));
     renderWithApi(api.call, <TradeHistory />);
     await screen.findByText(/iPhone 13 Pro/);
-    fireEvent.click(screen.getByRole('tab', { name: 'Cancelled' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelled' }));
     expect(screen.queryByText(/iPhone 13 Pro/)).toBeNull();
     expect(screen.getByText(/Ankara set/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: 'Disputed' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Disputed' }));
     expect(screen.getByText(/Galaxy Buds Pro/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: 'Completed' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Completed' }));
     expect(screen.getByText(/iPhone 13 Pro/)).toBeTruthy();
   });
 

@@ -1,7 +1,11 @@
 'use client';
 
 import type { FeedItem } from '@komtru/api-client';
-import { useMarkNotificationRead, useNotificationFeed } from '@komtru/api-client/react';
+import {
+  useMarkNotificationRead,
+  useMarkNotificationsRead,
+  useNotificationFeed,
+} from '@komtru/api-client/react';
 import { Button, EmptyState, RiskBanner, ScreenColumn, ScreenHeader } from '@komtru/ui-kit';
 import { useState } from 'react';
 import { Loading, LoadProblem } from '../account/states';
@@ -32,6 +36,7 @@ const matches = (item: FeedItem, filter: Filter): boolean =>
 export function Notifications(): React.JSX.Element {
   const feed = useNotificationFeed();
   const mark = useMarkNotificationRead();
+  const markMany = useMarkNotificationsRead();
   const [filter, setFilter] = useState<Filter>('ALL');
   const [problem, setProblem] = useState(false);
   const header = <ScreenHeader title="Notifications" backHref="/home" backLabel="Back" />;
@@ -65,13 +70,16 @@ export function Notifications(): React.JSX.Element {
       },
     });
   };
-  const markAll = async () => {
+  const markAll = () => {
     setProblem(false);
-    try {
-      for (const item of unread) await mark.mutateAsync(item.id);
-    } catch {
-      setProblem(true);
-    }
+    markMany.mutate(
+      unread.map((item) => item.id),
+      {
+        onError: () => {
+          setProblem(true);
+        },
+      },
+    );
   };
 
   return (
@@ -82,8 +90,8 @@ export function Notifications(): React.JSX.Element {
           type="button"
           variant="ghost"
           className="self-end"
-          disabled={mark.isPending}
-          onClick={() => void markAll()}
+          disabled={markMany.isPending}
+          onClick={markAll}
         >
           Mark all read
         </Button>
@@ -95,13 +103,12 @@ export function Notifications(): React.JSX.Element {
         />
       ) : (
         <>
-          <div role="tablist" aria-label="Show" className="mb-[12px] flex gap-[6px]">
+          <div role="group" aria-label="Show" className="mb-[12px] flex gap-[6px]">
             {FILTERS.map((f) => (
               <button
                 key={f.id}
                 type="button"
-                role="tab"
-                aria-selected={filter === f.id}
+                aria-pressed={filter === f.id}
                 onClick={() => {
                   setFilter(f.id);
                 }}

@@ -45,3 +45,15 @@ export function useMarkNotificationRead() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: notificationKeys.feed }),
   });
 }
+
+/** Marks several read one after another and reads the list again once at the end, even if one of them fails. */
+export function useMarkNotificationsRead() {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (ids: readonly string[]) => {
+      for (const id of ids) await client.call(markNotificationRead, { params: { id } });
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: notificationKeys.feed }),
+  });
+}

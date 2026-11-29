@@ -27,6 +27,18 @@ describe('codeFromScan', () => {
   });
 });
 
+describe('Scan a Trade Code (SP-M20): a camera but no code reader', () => {
+  it('never switches the camera on, and says the browser can’t read codes', async () => {
+    const getUserMedia = vi.fn(() => Promise.reject(new Error('should not be asked')));
+    vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getUserMedia } });
+    answerWith(api.call, { 'GET /trades': { items: [], nextCursor: null } });
+    renderWithApi(api.call, <ScanTradeCode />);
+    expect(await screen.findByText(/can’t scan on this device/)).toBeTruthy();
+    expect(getUserMedia).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+});
+
 describe('Scan a Trade Code (SP-M20)', () => {
   it('says plainly when this device cannot scan, and lets the code be typed and opened', async () => {
     answerWith(api.call, { 'GET /trades': { items: [], nextCursor: null } });

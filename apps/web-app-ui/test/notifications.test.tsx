@@ -53,10 +53,10 @@ describe('Notifications (SP-M24)', () => {
     answerWith(api.call, feed([row(1), row(2, { category: 'SECURITY', subject: 'Security row' })]));
     renderWithApi(api.call, <Notifications />);
     await screen.findByText('Subject 1');
-    fireEvent.click(screen.getByRole('tab', { name: 'Security' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Security' }));
     expect(screen.queryByText('Subject 1')).toBeNull();
     expect(screen.getByText('Security row')).toBeDefined();
-    fireEvent.click(screen.getByRole('tab', { name: 'Unread' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unread' }));
     expect(screen.getByText('Subject 1')).toBeDefined();
   });
 

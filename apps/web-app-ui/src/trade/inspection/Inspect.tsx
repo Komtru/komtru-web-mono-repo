@@ -333,7 +333,7 @@ function BuyerInspect({ trade, read, query }: Parts): React.JSX.Element {
 function SellerInspect({ trade, read, query }: Parts): React.JSX.Element {
   const respond = useRespondToInspectionExtension();
   const [problem, setProblem] = useState<string | undefined>(undefined);
-  const [decision, setDecision] = useState<'ACCEPT' | 'DECLINE'>('ACCEPT');
+  const [decision, setDecision] = useState<'ACCEPT' | 'DECLINE' | undefined>(undefined);
   const request = read.extensionRequest;
   const answer = (decision: 'ACCEPT' | 'DECLINE') => {
     if (request === null) return;
@@ -367,27 +367,31 @@ function SellerInspect({ trade, read, query }: Parts): React.JSX.Element {
               <TermRow label="Reason">{request.note}</TermRow>
             )}
           </TermList>
-          <SectionLabel>Decision</SectionLabel>
-          <OptionCard
-            name="inspection-decision"
-            value="ACCEPT"
-            checked={decision === 'ACCEPT'}
-            onChange={() => {
-              setDecision('ACCEPT');
-            }}
-          >
-            Approve extension
-          </OptionCard>
-          <OptionCard
-            name="inspection-decision"
-            value="DECLINE"
-            checked={decision === 'DECLINE'}
-            onChange={() => {
-              setDecision('DECLINE');
-            }}
-          >
-            Decline extension
-          </OptionCard>
+          <fieldset className="mb-[14px] border-0 p-0">
+            <legend className="mb-[8px] text-[11px] font-semibold uppercase tracking-[0.08em] text-trust-gray">
+              Decision
+            </legend>
+            <OptionCard
+              name="inspection-decision"
+              value="ACCEPT"
+              checked={decision === 'ACCEPT'}
+              onChange={() => {
+                setDecision('ACCEPT');
+              }}
+            >
+              Approve extension
+            </OptionCard>
+            <OptionCard
+              name="inspection-decision"
+              value="DECLINE"
+              checked={decision === 'DECLINE'}
+              onChange={() => {
+                setDecision('DECLINE');
+              }}
+            >
+              Decline extension
+            </OptionCard>
+          </fieldset>
           <p className="mb-[14px] text-[12.5px] leading-[1.5] text-slate">
             Your funds stay just as protected either way. This only changes how long they’re held before
             release. The current inspection deadline stays unchanged while the request is pending, and the
@@ -395,7 +399,13 @@ function SellerInspect({ trade, read, query }: Parts): React.JSX.Element {
           </p>
           {problem !== undefined && <RiskBanner>{problem}</RiskBanner>}
           <ActionStack>
-            <Button type="button" disabled={respond.isPending} onClick={() => answer(decision)}>
+            <Button
+              type="button"
+              disabled={respond.isPending || decision === undefined}
+              onClick={() => {
+                if (decision !== undefined) answer(decision);
+              }}
+            >
               {respond.isPending ? 'Sending…' : 'Record decision'}
             </Button>
           </ActionStack>

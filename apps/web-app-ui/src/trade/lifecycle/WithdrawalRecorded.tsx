@@ -46,7 +46,13 @@ export function WithdrawalRecorded({ trade }: { trade: TradeView }): React.JSX.E
       <StatusHero
         tone="success"
         as="h1"
-        title={mine ? 'Your withdrawal is recorded' : 'This request was withdrawn'}
+        title={
+          entry === undefined
+            ? 'This request was withdrawn'
+            : mine
+              ? 'Your withdrawal is recorded'
+              : 'This request was withdrawn'
+        }
       >
         {mine
           ? 'The request and reason are attached to this trade history.'
@@ -54,14 +60,12 @@ export function WithdrawalRecorded({ trade }: { trade: TradeView }): React.JSX.E
       </StatusHero>
       <TermList aria-label="Withdrawal">
         <TermRow label="Trade">{trade.tradeCode}</TermRow>
-        {requestedBy !== undefined && <TermRow label="Requested by">{requestedBy}</TermRow>}
+        {requestedBy !== undefined && <TermRow label="Withdrawn by">{requestedBy}</TermRow>}
         {reason !== null && reason !== '' && <TermRow label="Reason">{reason}</TermRow>}
         <TermRow label="Trade status">Withdrawal recorded</TermRow>
         <TermRow label="Payment state">Not funded</TermRow>
       </TermList>
-      <ReadyBanner title="No funds are recorded as received">
-        Trade closure is subject to server confirmation.
-      </ReadyBanner>
+      <ReadyBanner title="No funds are recorded as received">Nothing was paid on this trade.</ReadyBanner>
       <p className="mb-[14px] text-[11.5px] leading-[1.6] text-trust-gray">
         Withdrawing is available to either party. Closure, payment reconciliation or any refund follows the
         authoritative trade and payment state.

@@ -120,13 +120,12 @@ export function TradeHistory(): React.JSX.Element {
         }}
         className="mb-[10px] w-full rounded-md border border-solid border-border-hairline bg-surface-primary p-[12px] text-[13px]"
       />
-      <div role="tablist" aria-label="Outcome" className="mb-[12px] flex gap-[6px]">
+      <div role="group" aria-label="Outcome" className="mb-[12px] flex gap-[6px]">
         {OUTCOMES.map((o) => (
           <button
             key={o.id}
             type="button"
-            role="tab"
-            aria-selected={outcome === o.id}
+            aria-pressed={outcome === o.id}
             onClick={() => {
               setOutcome(o.id);
             }}

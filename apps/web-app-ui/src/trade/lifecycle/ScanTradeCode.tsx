@@ -4,7 +4,7 @@ import { useTradeList } from '@komtru/api-client/react';
 import { tradeCodeSchema, TRADE_CODE_EXAMPLE } from '@komtru/shared-types';
 import { Button, NoteBanner, ScreenColumn, ScreenHeader, SectionLabel, TextField } from '@komtru/ui-kit';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useCamera } from '../proof/camera';
 
 const CODE_IN_TEXT = /KMT-\d{5,8}(?:-NG)?/i;
@@ -27,6 +27,15 @@ const detectorConstructor = (): DetectorConstructor | undefined =>
     ? undefined
     : (window as unknown as { BarcodeDetector?: DetectorConstructor }).BarcodeDetector;
 
+const noSubscription = (): (() => void) => () => undefined;
+/** Read after mount, as the camera support is: the server cannot know, and a mismatch would break hydration. */
+const useCanDetect = (): boolean =>
+  useSyncExternalStore(
+    noSubscription,
+    () => detectorConstructor() !== undefined,
+    () => false,
+  );
+
 /**
  * SP-M20 (F-031): a QR on a seller's shop or chat opens the trade inside Komtru. The camera is read with the
  * browser's own `BarcodeDetector`; a browser without it, or a refused camera, is told so and the code is typed.
@@ -35,7 +44,9 @@ const detectorConstructor = (): DetectorConstructor | undefined =>
  */
 export function ScanTradeCode(): React.JSX.Element {
   const router = useRouter();
-  const camera = useCamera(true);
+  const canDetect = useCanDetect();
+  // The camera is only switched on in a browser that can read a code from it: a picture nobody reads is a light for nothing.
+  const camera = useCamera(canDetect);
   const recent = useTradeList('ALL');
   const [typed, setTyped] = useState('');
   const [problem, setProblem] = useState(false);
@@ -63,7 +74,7 @@ export function ScanTradeCode(): React.JSX.Element {
         .then((codes) => {
           const code = codes.map((c) => codeFromScan(c.rawValue)).find((c) => c !== undefined);
           if (code !== undefined) open(code);
-          else if (codes.length > 0) setUnreadable(true);
+          else setUnreadable(codes.length > 0);
         })
         .catch(() => undefined)
         .finally(() => {
@@ -78,16 +89,15 @@ export function ScanTradeCode(): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scanning, video, Detector]);
 
-  const cannot =
-    camera.state === 'unsupported'
+  const cannot = !canDetect
+    ? 'You can’t scan on this device or browser. Type the Trade Code instead.'
+    : camera.state === 'unsupported'
       ? 'You can’t scan on this device or browser. Type the Trade Code instead.'
       : camera.state === 'denied'
         ? 'Camera access is off for Komtru. Allow it in your browser settings to scan, or type the Trade Code instead.'
         : camera.state === 'unavailable'
           ? 'There’s no camera Komtru can use right now. Type the Trade Code instead.'
-          : Detector === undefined && camera.state === 'live'
-            ? 'This browser can’t read codes from the camera. Type the Trade Code instead.'
-            : undefined;
+          : undefined;
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();

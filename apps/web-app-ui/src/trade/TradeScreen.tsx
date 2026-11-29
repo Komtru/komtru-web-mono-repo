@@ -310,7 +310,10 @@ function WaitingOnThem({ trade }: { trade: TradeView }): React.JSX.Element {
     cancel.mutate(
       { id: trade.id, ...(reason === '' ? {} : { reason }) },
       {
-        onSuccess: () => setConfirming(false),
+        onSuccess: () => {
+          setConfirming(false);
+          setWhy('');
+        },
         onError: (error) => {
           setConfirming(false);
           setProblem(problemMessage(error, "We couldn't cancel that. Try again."));

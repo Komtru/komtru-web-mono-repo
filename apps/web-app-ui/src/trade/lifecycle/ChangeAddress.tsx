@@ -15,8 +15,7 @@ export function ChangeAddress({ id }: { id: string }): React.JSX.Element {
         <Frame title="Delivery address" id={trade.id}>
           <NoteBanner title="Changing the address isn’t available yet">
             After a trade is agreed, the delivery address can’t be changed from the app. The item goes to the
-            address on the agreed terms. If it must go somewhere else, agree it with the other party in the
-            trade and keep the evidence of what you agreed.
+            address on the agreed terms.
           </NoteBanner>
           <ActionStack>
             <Button asChild variant="secondary">

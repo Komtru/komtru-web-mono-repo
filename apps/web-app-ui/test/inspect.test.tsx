@@ -304,12 +304,21 @@ describe('BEI2: the seller answers', () => {
     },
   );
 
+  it('IE-03: records nothing until the seller has chosen', async () => {
+    serve(workspaceTrade('INSPECTION', 'SELLER'), asked);
+    show();
+    const record = await screen.findByRole<HTMLButtonElement>('button', { name: 'Record decision' });
+    expect(record.disabled).toBe(true);
+    expect(screen.getByRole('group', { name: 'Decision' })).toBeTruthy();
+  });
+
   it('IE-03: says why a decision was not recorded, and keeps the form', async () => {
     serve(workspaceTrade('INSPECTION', 'SELLER'), asked, {
       'POST /trades/:id/inspection-extension/:requestId/accept': problem('CONFLICT', 409),
     });
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Record decision' }));
+    fireEvent.click(await screen.findByRole('radio', { name: 'Approve extension' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Record decision' }));
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Record decision' })).toBeTruthy();
   });
