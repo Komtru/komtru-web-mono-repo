@@ -2,6 +2,7 @@
 // entry is checked by a test (`test/walkthroughs.test.ts`) against the screen index, so a typo in a screen
 // id fails there, not as a wrong screenshot.
 import { DISPUTE_CASE_IDS } from './standin/disputesOps.ts';
+import { RISK_CASE_IDS } from './standin/riskOps.ts';
 import { TRADE_IDS } from './standin/fixtures.ts';
 import type { Walkthrough } from './walk.ts';
 
@@ -320,6 +321,36 @@ export const WALKTHROUGHS: Readonly<Record<string, Walkthrough>> = {
     persona: 'staff',
     scenario: 'with-trades',
     path: `/disputes/${DISPUTE_CASE_IDS.appeal}`,
+    content: 'main',
+  },
+  // F-052 TrustOps risk (T-145), in the operations app as the `staff` persona: the ranked signals, a case the
+  // persona has taken (with a freeze waiting on a second person), the watchlists, and the compliance view.
+  'OP-17': {
+    screen: 'OP-17',
+    persona: 'staff',
+    scenario: 'with-trades',
+    path: '/risk',
+    content: 'main',
+  },
+  'OP-18': {
+    screen: 'OP-18',
+    persona: 'staff',
+    scenario: 'with-trades',
+    path: `/risk/${RISK_CASE_IDS.cancellations}`,
+    content: 'main',
+  },
+  'OP-44': {
+    screen: 'OP-44',
+    persona: 'staff',
+    scenario: 'with-trades',
+    path: '/risk/compliance',
+    content: 'main',
+  },
+  'OP-45': {
+    screen: 'OP-45',
+    persona: 'staff',
+    scenario: 'with-trades',
+    path: '/risk/watchlists',
     content: 'main',
   },
 };

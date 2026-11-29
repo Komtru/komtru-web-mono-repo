@@ -31,6 +31,10 @@ const PERMISSIONS = [
   'dispute.decide',
   'dispute.assign',
   'dispute.decide_appeal',
+  // F-052: the risk screens share this persona, so they share its rail.
+  'risk.view',
+  'risk.resolve',
+  'compliance.view',
 ];
 
 export const staffMe = (): StaffMe => ({
