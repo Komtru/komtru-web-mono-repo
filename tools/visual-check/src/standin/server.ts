@@ -17,6 +17,7 @@ import {
   geoCitiesOf,
   geoStates,
   inspectionFor,
+  notificationsFor,
   meFor,
   myPassportFor,
   myRatingsFor,
@@ -218,6 +219,12 @@ const ROUTES: readonly Route[] = [
       const trade = tradeFor(persona.id, scenario, id ?? '');
       return trade === null ? problem(404, 'Trade not found', id) : { status: 200, body: trade };
     },
+  },
+  {
+    method: 'GET',
+    path: '/notifications',
+    kind: 'consumer',
+    handle: ({ persona, scenario }) => ({ status: 200, body: notificationsFor(persona.id, scenario) }),
   },
   {
     method: 'GET',

@@ -21,6 +21,7 @@ import {
   disputesFor,
   disputeTimelineFor,
   evidenceComparisonFor,
+  inspectionFor,
   merchantApplicationFor,
   paymentStatusFor,
   tradesFor,
@@ -636,5 +637,34 @@ describe('the trade workspace and evidence reads', () => {
     } finally {
       await standin.close();
     }
+  });
+});
+
+describe('the F-031 lifecycle fixtures', () => {
+  it('serves the notification feed, and nothing to a person with no trades', async () => {
+    const standin = await startStandin({ port: 0, log: () => undefined });
+    try {
+      const auth = await signedIn(standin.apiUrl, 'buyer', 'with-trades');
+      const feed = (await (await fetch(`${standin.apiUrl}/notifications`, { headers: auth })).json()) as {
+        items: { readAt: string | null }[];
+      };
+      expect(feed.items.length).toBeGreaterThan(2);
+      expect(feed.items.some((item) => item.readAt === null)).toBe(true);
+      const none = await signedIn(standin.apiUrl, 'buyer', 'no-trades');
+      const empty = (await (await fetch(`${standin.apiUrl}/notifications`, { headers: none })).json()) as {
+        items: unknown[];
+      };
+      expect(empty.items).toEqual([]);
+    } finally {
+      await standin.close();
+    }
+  });
+
+  it('carries a withdrawn proposal and a request for more inspection time only in the lifecycle scenario', () => {
+    expect(tradesFor('buyer', 'lifecycle').some((trade) => trade.status === 'CANCELLED')).toBe(true);
+    expect(tradesFor('buyer', 'with-trades').some((trade) => trade.status === 'CANCELLED')).toBe(false);
+    const inspecting = tradesFor('seller', 'lifecycle').find((trade) => trade.status === 'INSPECTION');
+    expect(inspectionFor('seller', 'lifecycle', inspecting?.id ?? '')?.canRespondToRequest).toBe(true);
+    expect(inspectionFor('seller', 'with-trades', inspecting?.id ?? '')?.canRespondToRequest).toBe(false);
   });
 });
