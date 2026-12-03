@@ -1004,3 +1004,38 @@ asked for the harness and the Park chain in parallel. Two implementers, then two
   F-035, F-052, F-065) are stubbed but unimplemented, and every one of them writes, so they need two browser
   contexts and a decision about side effects on a staging that mails real people. A walk that follows an
   emailed link also needs a persona with a real inbox, which `komtru.invalid` cannot be.
+
+### 2026-12-03, later — F-060 merged, CI green, and the Park app's hosting
+
+- **F-060 merged** in `7c0c5e33` after two reviewers and a fix round (all 10 items). Migration `0062`,
+  `migration:safety` clean, park backend suite 105/105 re-run by the manager. CI went green on `8618d39e`
+  across all seven workflows.
+  - **One real bug CI caught that review did not:** the new `park-agent-app` build job set
+    `NEXT_PUBLIC_KOMTRU_LOGISTICS_URL`, which `turbo.json`'s `build` task did not declare, so turbo stripped
+    it before the build. Next inlines public variables at build time, so a deployed build would have sent
+    non-Park logistics members nowhere. `test/ci-workflows.test.ts` asserts the correspondence and failed.
+    Fixed in `8618d39e`.
+- **Worktrees cleaned.** All 19 under `.claude/worktrees/` were fully merged into `staging`; removed, 21 GB
+  freed, all 28 branches kept. Uncommitted F-070 work (the delivery `Frame`'s sticky second column for DX-24
+  and DX-25) was committed to `f-070-desktop-issues` first, in `1970fc21` — unreviewed, unmerged.
+  Stale worktrees had been making local `vitest` runs scan up to 18 copies of every test file.
+- **Park app hosting, partly done (owner asked for staging and prod).** Two Vercel projects created with the
+  CLI under team `komtru`:
+  | Project                  | Domain                    | Branch it should build |
+  | ------------------------ | ------------------------- | ---------------------- |
+  | `komtru-park-agent`      | `staging-park.komtru.com` | `staging`              |
+  | `komtru-park-agent-prod` | `park.komtru.com`         | `main`                 |
+  - Done: both domains attached and verified, GitHub repo connected, and all five environment variables set
+    on Production and Preview (app, API, socket and logistics URLs, plus a distinct generated
+    `KOMTRU_SESSION_SECRET` per project, held only in Vercel).
+  - **DNS for the owner at qservers:** `CNAME staging-park → 32ee5a25effb328a.vercel-dns-017.com.` and
+    `CNAME park → a3032884e953179c.vercel-dns-017.com.` Same per-domain-CNAME pattern the other subdomains
+    already use.
+  - **Still wrong, and the CLI cannot set it** (no command exists for these; they need the dashboard or the
+    REST API): both projects read Root Directory `.`, Node 26.x, Framework `Other`, default build and install
+    commands, and Production Branch `main`. They must match `komtru-logistics-ops`: root
+    `apps/park-agent-app`, Node 22.x, Next.js, build `cd ../.. && pnpm exec turbo run build
+--filter=@komtru/park-agent-app`, install `cd ../.. && pnpm install --frozen-lockfile`, output `.next`;
+    and `komtru-park-agent` needs Production Branch `staging`.
+  - **Until then both projects are connected to the repo and will build on pushes**, producing failing or
+    empty deployments. Disconnecting git on both is one CLI command each if the noise matters.
