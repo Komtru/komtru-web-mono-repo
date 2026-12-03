@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import { SectionPage } from '../../../src/shell/SectionPage';
+import { ParkHubs } from '../../../src/park/ParkHubs';
 
 export const metadata: Metadata = { title: 'Park Hubs' };
 
 export default function Page(): React.JSX.Element {
-  return <SectionPage id="hubs" />;
+  return <ParkHubs />;
 }
