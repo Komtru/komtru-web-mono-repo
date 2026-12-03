@@ -832,7 +832,7 @@ list a trade.
 
 - **Journey:** Park network
 - **Actor:** Park agent, staff/TrustOps
-- **Absorbs:** T-090 (done), T-091 (done), T-130 (done), T-147 (done)
+- **Absorbs:** T-090 (done), T-091 (partial: hub staff invites and release-right approval not built), T-130 (done), T-147 (partial: the geo.manage inline "Add city" is not built)
 - **Backend scope:** Park schema, and hub onboarding, activation and lifecycle (T-090, T-091).
 - **Frontend scope:** Park Hub Registration & Onboarding (PH1–PH6), the TrustOps-owned lifecycle screens PA7, PA8, and the TrustOps Park applications queue (OP-07–OP-09). _11 v2 screens._
 - **Status:** Built, awaiting staging check
