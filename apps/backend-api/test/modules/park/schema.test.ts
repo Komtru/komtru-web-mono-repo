@@ -2,14 +2,21 @@
 // fee or payout anywhere in the park schema) is held here, where it fails in CI without any infrastructure.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
+import { getTableConfig } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 import * as schema from '../../../src/modules/park/infrastructure/postgres/schema/index.js';
 
-const tables = Object.values(schema).filter(
-  (value): value is PgTable =>
-    typeof value === 'object' && value !== null && Symbol.for('drizzle:Name') in value,
-);
+const tables = [
+  schema.parkHubs,
+  schema.parkHubEvents,
+  schema.parkHubApplications,
+  schema.parkApplicationDocuments,
+  schema.parkApplicationEvents,
+  schema.parkHubAgents,
+  schema.parkParcels,
+  schema.parkCustodyEvents,
+  schema.parkHandoverPins,
+];
 const config = tables.map((table) => getTableConfig(table));
 const migration = readFileSync(
   join(

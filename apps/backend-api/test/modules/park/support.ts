@@ -99,6 +99,9 @@ export function addFile(ports: StubPorts, userId: string, overrides: Partial<Fil
 
 export const logger = silentLogger();
 
+/** What a raw query returns when the test only compares it. */
+export type Row = Record<string, unknown>;
+
 /** The truncate between tests removes the seeded Park company (migration 0057), so each test puts it back. */
 export const ensureParkCompany = (owner: pg.Pool) =>
   owner.query(
