@@ -178,6 +178,27 @@ const RULES: Record<CaseType, Rule[]> = {
     },
   ],
   PARK_HUB_APPLICATION: [
+    // T-091's evidence matrix. Each is evidence for a person to weigh: none of them approves or rejects.
+    {
+      when: (i) => isFalse(i, 'checklistComplete'),
+      suggestion: 'Request the missing details or evidence',
+      because: () => 'The hub details or the required evidence are incomplete',
+    },
+    {
+      when: (i) => isTrue(i, 'duplicateHub'),
+      suggestion: 'Check whether this terminal is already registered before deciding',
+      because: () => 'Another hub already claims this operator, branch and address',
+    },
+    {
+      when: (i) => isFalse(i, 'identityVerified'),
+      suggestion: 'Wait for the applicant to finish their own identity verification',
+      because: () => 'The applicant has not completed identity verification',
+    },
+    {
+      when: (i) => isFalse(i, 'authorityConfirmed'),
+      suggestion: 'Read the proof of authorization and confirm it, or ask for better evidence',
+      because: () => 'No reviewer has confirmed the proof of park authorization yet',
+    },
     {
       when: (i) => isFalse(i, 'siteVisitDone'),
       suggestion: 'Schedule the site audit',

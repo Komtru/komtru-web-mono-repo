@@ -299,7 +299,7 @@ function Body({
 }
 
 /** "My city isn't listed": asks the team to add it. Staff decide; nothing about this address changes meanwhile. */
-function CityRequest({ stateId }: { stateId: string }): React.JSX.Element {
+export function CityRequest({ stateId }: { stateId: string }): React.JSX.Element {
   const request = useSubmitCityRequest();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');

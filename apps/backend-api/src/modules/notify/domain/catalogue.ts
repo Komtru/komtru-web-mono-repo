@@ -224,6 +224,32 @@ const MERCHANT_MAPPINGS: unknown[] = [
 ];
 
 /**
+ * T-091: the outcome of a Park hub application, in the merchant application's shape: one template for the
+ * three outcomes, which differ only in the sentence the binding renders into `outcomeLine`.
+ */
+const PARK_TEMPLATES: unknown[] = [
+  {
+    templateKey: 'park.application.decided',
+    channel: 'IN_APP',
+    category: 'ACCOUNT',
+    body: 'Your Park hub application: {{outcomeLine}}',
+    variables: ['outcomeLine'],
+  },
+  {
+    templateKey: 'park.application.decided',
+    channel: 'EMAIL',
+    category: 'ACCOUNT',
+    subject: 'An update on your Komtru Park hub application',
+    body: 'We have reviewed your Park hub application.\n\n{{outcomeLine}}',
+    variables: ['outcomeLine'],
+  },
+];
+
+const PARK_MAPPINGS: unknown[] = [
+  { eventName: 'park.application.decided', templateKey: 'park.application.decided' },
+];
+
+/**
  * T-086 (closes m2 §13.5): a person was added to a logistics company's team. One template for both
  * ways it happens — their address already belonged to a verified account, or they just verified it
  * after being invited — because in both they now hold an INVITED membership and their first sign-in
@@ -292,6 +318,7 @@ export const CATALOGUE: NotificationCatalogue = {
     ...IDENTITY_TEMPLATES,
     ...GEO_TEMPLATES,
     ...MERCHANT_TEMPLATES,
+    ...PARK_TEMPLATES,
     ...LOGISTICS_TEMPLATES,
     ...tradeTemplates(),
   ].map((t) => templateSchema.parse(t)),
@@ -299,6 +326,7 @@ export const CATALOGUE: NotificationCatalogue = {
     ...IDENTITY_MAPPINGS,
     ...GEO_MAPPINGS,
     ...MERCHANT_MAPPINGS,
+    ...PARK_MAPPINGS,
     ...LOGISTICS_MAPPINGS,
     ...TRADE_MAPPINGS,
   ].map((m) => mappingSchema.parse(m)),

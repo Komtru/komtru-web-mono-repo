@@ -22,6 +22,7 @@ import {
 import { identitySessionReuseDetectedEvent } from '@komtru/shared-types';
 import { logisticsInvitationCreated, logisticsMemberInvited } from '../../logistics/index.js';
 import { decisionLine, merchantApplicationDecided } from '../../merchant/index.js';
+import { decisionLine as parkDecisionLine, parkApplicationDecided } from '../../park/index.js';
 import { TRADE_NOTIFICATION_PLANS, resolveTradeAudience } from '../../trades/index.js';
 import type { Tx } from '../../../platform/events/publish.js';
 import { addressRef } from './address.js';
@@ -285,6 +286,25 @@ export const BINDINGS: NotificationBinding[] = [
         userId: payload.userId,
         variables: {
           outcomeLine: decisionLine({
+            outcome: payload.outcome,
+            reason: payload.reason,
+            requested: payload.requested,
+          }),
+        },
+      },
+    ],
+  }),
+
+  // T-091: the applicant hears every decision on their Park hub application, in staff's own words.
+  defineBinding({
+    subscriber: 'notify.on-park-application-decided',
+    event: parkApplicationDecided,
+    templateKey: 'park.application.decided',
+    recipients: (payload) => [
+      {
+        userId: payload.userId,
+        variables: {
+          outcomeLine: parkDecisionLine({
             outcome: payload.outcome,
             reason: payload.reason,
             requested: payload.requested,

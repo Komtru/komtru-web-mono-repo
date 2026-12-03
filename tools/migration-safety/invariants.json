@@ -182,6 +182,41 @@
       "definition": "CREATE UNIQUE INDEX merchant_badges_one_live ON merchant.merchant_badges USING btree (user_id, badge) WHERE (revoked_at IS NULL)"
     },
     {
+      "table": "park.park_handover_pins",
+      "name": "park_handover_pins_one_live",
+      "definition": "CREATE UNIQUE INDEX park_handover_pins_one_live ON park.park_handover_pins USING btree (parcel_id, leg) WHERE (superseded_at IS NULL)"
+    },
+    {
+      "table": "park.park_hub_agents",
+      "name": "park_hub_agents_one_live_per_member",
+      "definition": "CREATE UNIQUE INDEX park_hub_agents_one_live_per_member ON park.park_hub_agents USING btree (hub_id, member_id) WHERE (status <> 'REMOVED'::park.agent_status)"
+    },
+    {
+      "table": "park.park_hub_agents",
+      "name": "park_hub_agents_one_live_primary",
+      "definition": "CREATE UNIQUE INDEX park_hub_agents_one_live_primary ON park.park_hub_agents USING btree (hub_id) WHERE ((role_label = 'PRIMARY_AGENT'::park.agent_role_label) AND (status <> 'REMOVED'::park.agent_status))"
+    },
+    {
+      "table": "park.park_hub_applications",
+      "name": "park_applications_case_unique",
+      "definition": "CREATE UNIQUE INDEX park_applications_case_unique ON park.park_hub_applications USING btree (case_id) WHERE (case_id IS NOT NULL)"
+    },
+    {
+      "table": "park.park_hub_applications",
+      "name": "park_applications_hub_unique",
+      "definition": "CREATE UNIQUE INDEX park_applications_hub_unique ON park.park_hub_applications USING btree (hub_id) WHERE (hub_id IS NOT NULL)"
+    },
+    {
+      "table": "park.park_hub_applications",
+      "name": "park_applications_one_live",
+      "definition": "CREATE UNIQUE INDEX park_applications_one_live ON park.park_hub_applications USING btree (applicant_user_id) WHERE (status = ANY (ARRAY['DRAFT'::park.application_status, 'SUBMITTED'::park.application_status, 'IN_REVIEW'::park.application_status, 'CHANGES_REQUESTED'::park.application_status]))"
+    },
+    {
+      "table": "park.park_hubs",
+      "name": "park_hubs_one_live_claim",
+      "definition": "CREATE UNIQUE INDEX park_hubs_one_live_claim ON park.park_hubs USING btree (lower(btrim(regexp_replace(operator_name, '\\s+'::text, ' '::text, 'g'::text))), lower(btrim(regexp_replace(branch, '\\s+'::text, ' '::text, 'g'::text))), city_id, lower(btrim(regexp_replace(address_line, '\\s+'::text, ' '::text, 'g'::text)))) WHERE (status = ANY (ARRAY['PENDING'::park.hub_status, 'ACTIVE'::park.hub_status, 'SUSPENDED'::park.hub_status]))"
+    },
+    {
       "table": "risk.review_cases",
       "name": "review_cases_one_live_per_user",
       "definition": "CREATE UNIQUE INDEX review_cases_one_live_per_user ON risk.review_cases USING btree (user_id) WHERE (status = ANY (ARRAY['OPEN'::text, 'IN_REVIEW'::text]))"
@@ -702,6 +737,86 @@
       "table": "notify.notifications",
       "name": "notifications_suppressed_has_reason",
       "definition": "CHECK (((status <> 'SUPPRESSED'::notify.notification_status) OR (failed_reason IS NOT NULL)))"
+    },
+    {
+      "table": "park.park_application_documents",
+      "name": "park_application_documents_slot_range",
+      "definition": "CHECK (((slot >= 1) AND (slot <= 3)))"
+    },
+    {
+      "table": "park.park_application_events",
+      "name": "park_application_events_staff_actor",
+      "definition": "CHECK ((((actor_type = 'STAFF'::park.event_actor_type) = (actor_user_id IS NOT NULL)) OR (actor_type = 'APPLICANT'::park.event_actor_type)))"
+    },
+    {
+      "table": "park.park_application_events",
+      "name": "park_application_events_staff_decision",
+      "definition": "CHECK (((actor_type <> 'STAFF'::park.event_actor_type) OR (to_status <> ALL (ARRAY['APPROVED'::park.application_status, 'REJECTED'::park.application_status, 'CHANGES_REQUESTED'::park.application_status])) OR ((length(btrim(COALESCE(reason, ''::text))) > 0) AND (length(btrim(COALESCE(policy_citation, ''::text))) > 0))))"
+    },
+    {
+      "table": "park.park_handover_pins",
+      "name": "park_handover_pins_attempts_range",
+      "definition": "CHECK (((attempts_count >= 0) AND (max_attempts > 0)))"
+    },
+    {
+      "table": "park.park_hub_agents",
+      "name": "park_hub_agents_release_approved",
+      "definition": "CHECK (((NOT can_release) OR (release_approved_by IS NOT NULL)))"
+    },
+    {
+      "table": "park.park_hub_agents",
+      "name": "park_hub_agents_revoked_together",
+      "definition": "CHECK (((status = 'REMOVED'::park.agent_status) = (revoked_at IS NOT NULL)))"
+    },
+    {
+      "table": "park.park_hub_applications",
+      "name": "park_applications_case_after_draft",
+      "definition": "CHECK (((status = 'DRAFT'::park.application_status) OR (case_id IS NOT NULL)))"
+    },
+    {
+      "table": "park.park_hub_applications",
+      "name": "park_applications_hub_when_approved",
+      "definition": "CHECK (((status <> 'APPROVED'::park.application_status) OR (hub_id IS NOT NULL)))"
+    },
+    {
+      "table": "park.park_hub_applications",
+      "name": "park_applications_registered_by",
+      "definition": "CHECK (((origin = 'TRUSTOPS_REGISTERED'::park.application_origin) = (registered_by_user_id IS NOT NULL)))"
+    },
+    {
+      "table": "park.park_hub_applications",
+      "name": "park_applications_submitted_count",
+      "definition": "CHECK (((status = 'DRAFT'::park.application_status) = (submission_count = 0)))"
+    },
+    {
+      "table": "park.park_hub_events",
+      "name": "park_hub_events_reason_present",
+      "definition": "CHECK ((length(btrim(reason)) > 0))"
+    },
+    {
+      "table": "park.park_hubs",
+      "name": "park_hubs_active_verified",
+      "definition": "CHECK (((status = 'PENDING'::park.hub_status) OR (verified_at IS NOT NULL)))"
+    },
+    {
+      "table": "park.park_hubs",
+      "name": "park_hubs_gps_range",
+      "definition": "CHECK (((gps_lat IS NULL) OR (((gps_lat >= ('-90'::integer)::numeric) AND (gps_lat <= (90)::numeric)) AND ((gps_lng >= ('-180'::integer)::numeric) AND (gps_lng <= (180)::numeric)))))"
+    },
+    {
+      "table": "park.park_hubs",
+      "name": "park_hubs_gps_together",
+      "definition": "CHECK (((gps_lat IS NULL) = (gps_lng IS NULL)))"
+    },
+    {
+      "table": "park.park_parcels",
+      "name": "park_parcels_exception_prior",
+      "definition": "CHECK (((status = 'EXCEPTION'::park.parcel_status) = (status_before_exception IS NOT NULL)))"
+    },
+    {
+      "table": "park.park_parcels",
+      "name": "park_parcels_prior_not_exception",
+      "definition": "CHECK ((status_before_exception IS DISTINCT FROM 'EXCEPTION'::park.parcel_status))"
     },
     {
       "table": "reputation.rating_responses",
@@ -1234,6 +1349,21 @@
       "table": "notify.notification_delivery_attempts",
       "name": "komtru_append_only",
       "definition": "[O] CREATE TRIGGER komtru_append_only BEFORE DELETE OR UPDATE ON notify.notification_delivery_attempts FOR EACH ROW EXECUTE FUNCTION platform.reject_mutation()"
+    },
+    {
+      "table": "park.park_application_events",
+      "name": "komtru_append_only",
+      "definition": "[O] CREATE TRIGGER komtru_append_only BEFORE DELETE OR UPDATE ON park.park_application_events FOR EACH ROW EXECUTE FUNCTION platform.reject_mutation()"
+    },
+    {
+      "table": "park.park_custody_events",
+      "name": "komtru_append_only",
+      "definition": "[O] CREATE TRIGGER komtru_append_only BEFORE DELETE OR UPDATE ON park.park_custody_events FOR EACH ROW EXECUTE FUNCTION platform.reject_mutation()"
+    },
+    {
+      "table": "park.park_hub_events",
+      "name": "komtru_append_only",
+      "definition": "[O] CREATE TRIGGER komtru_append_only BEFORE DELETE OR UPDATE ON park.park_hub_events FOR EACH ROW EXECUTE FUNCTION platform.reject_mutation()"
     },
     {
       "table": "reputation.reputation_score_events",

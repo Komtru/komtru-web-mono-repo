@@ -34,6 +34,7 @@ import { ledgerModule, placePayoutHold, releasePayoutHold } from './ledger/index
 import { acceptOnLogin, activeMembership, hasLogisticsAccess, logisticsModule } from './logistics/index.js';
 import { merchantModule } from './merchant/index.js';
 import { notifyModule } from './notify/index.js';
+import { parkModule } from './park/index.js';
 import { isBlockedBy, reputationModule } from './reputation/index.js';
 import { createRiskModule, isTradeRestricted } from './risk/index.js';
 import { createHmacHasher } from '../platform/crypto/hmac.js';
@@ -233,6 +234,10 @@ export const createModules: ModuleBuilder = (deps) => {
     // account), trust (the CAC lookup) and cases (the review case), all read through their barrels. Before
     // notify, which subscribes to the decisions it publishes.
     merchantModule,
+    // T-090/T-091: after identity (audit, users), logistics (the Park company's membership and the
+    // sign-in whose first success this listens to), files, geo and cases, all read through their
+    // barrels. Before notify, which subscribes to the decisions it publishes.
+    parkModule,
     notifyModule,
     // Last of the domain modules, and dependent on none of them: one public route that appends to
     // its own table. It is here so komtru.com has somewhere to post a signup before launch.

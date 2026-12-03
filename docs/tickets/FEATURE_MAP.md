@@ -832,10 +832,11 @@ list a trade.
 
 - **Journey:** Park network
 - **Actor:** Park agent, staff/TrustOps
-- **Absorbs:** T-090 (todo), T-091 (todo), T-130 (todo), T-147 (todo)
+- **Absorbs:** T-090 (done), T-091 (partial: hub staff invites and release-right approval not built), T-130 (done), T-147 (partial: the geo.manage inline "Add city" is not built)
 - **Backend scope:** Park schema, and hub onboarding, activation and lifecycle (T-090, T-091).
 - **Frontend scope:** Park Hub Registration & Onboarding (PH1–PH6), the TrustOps-owned lifecycle screens PA7, PA8, and the TrustOps Park applications queue (OP-07–OP-09). _11 v2 screens._
-- **Status:** Not started
+- **Status:** Built, awaiting staging check
+- **Progress note (2026-12-03):** Built on branch `f-060-park-onboarding`, migration `0062_park_schema`, `migration:safety` clean after recording the lock and invariants. Backend: park schema (hubs, applications, agents, parcels, three append-only event logs), applicant draft/submit/resubmit, TrustOps queue and review, evidence matrix, authority confirmation, approve/request-changes/reject, activation in one transaction, hub lifecycle (suspend, reinstate, close, reopen, reverify, change primary), TrustOps-led registration, notifications and advisory. Screens: PH1-PH6, PA7, PA8 (web-app-ui), OP-07, OP-08, OP-09 (operations-app), and `park-agent-app` is now a Next host with logistics sign-in. All 11 screens exist but none was walked against the real backend: the visual checks used scratch fixture servers. Not built: hub staff invites and release-right approval, OP-08 "Add city" and the per-right approval checklist, PH3 video slot, a stand-in scenario and walks for the Park screens. Owner work: Vercel project and DNS for `park.komtru.com`.
 - **Depends on:** F-065
 - **MVP:** yes
 - **Note:** **Brought into the MVP 2026-11-19 by the owner**, with Park, logistics and the core TrustOps console. It is the first Park agent app feature, so it also brings up `park-agent-app`'s host (a Vercel project and its DNS record), which F-075 left for this wave.

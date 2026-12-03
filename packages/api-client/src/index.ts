@@ -24,6 +24,7 @@ export * from './idempotency.js';
 export * from './kyc.js';
 export * from './logistics.js';
 export * from './merchant.js';
+export * from './park.js';
 export * from './pagination.js';
 export * from './parties.js';
 export * from './payments.js';

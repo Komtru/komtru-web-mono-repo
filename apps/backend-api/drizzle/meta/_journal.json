@@ -435,6 +435,13 @@
       "when": 1795942188936,
       "tag": "0061_risk_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796318330631,
+      "tag": "0062_park_schema",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,6 @@
 import { SettingsGroup, SettingsRow } from '@komtru/ui-kit';
 import { accountItemsFor, type AccountLinks, type Viewer } from './nav';
+import { ParkAgentRow } from '../park/AccountRow';
 import { SignOutRow } from './SignOutRow';
 
 /**
@@ -46,15 +47,25 @@ export function AccountSections({
         ))}
       </SettingsGroup>
       <SettingsGroup label="Selling and Park">
-        {earned.map((item) => (
-          <SettingsRow
-            key={item.id}
-            label={item.label}
-            href={item.href}
-            {...(item.status === undefined ? {} : { sub: item.status })}
-            {...(item.external === true ? { external: true } : {})}
-          />
-        ))}
+        {earned.map((item) =>
+          item.id === 'park-agent' ? (
+            <ParkAgentRow
+              key={item.id}
+              label={item.label}
+              serverHref={item.href}
+              serverStatus={item.status}
+              parkUrl={links.parkUrl}
+            />
+          ) : (
+            <SettingsRow
+              key={item.id}
+              label={item.label}
+              href={item.href}
+              {...(item.status === undefined ? {} : { sub: item.status })}
+              {...(item.external === true ? { external: true } : {})}
+            />
+          ),
+        )}
       </SettingsGroup>
       {/*
         Last, and in a group of its own. Leaving the app is not one of the things the account holds
