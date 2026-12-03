@@ -8,7 +8,7 @@ frontends.
 | `web-app-ui`     | consumer app — buy, sell, Park hub applications | yes, staging.komtru.com                      |
 | `operations-app` | TrustOps console                                | yes                                          |
 | `web-site`       | public marketing site, komtru.com               | yes                                          |
-| `logistics-ops`  | courier company portal                          | built (F-065), no host yet                   |
+| `logistics-ops`  | courier company portal                          | yes, staging-logistics.komtru.com            |
 | `park-agent-app` | Park Agent custody app                          | host built (F-060), port 3004, no deploy yet |
 
 ## Shared conventions
