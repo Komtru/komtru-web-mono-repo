@@ -237,8 +237,8 @@ describe('Submitted (PH6) and Application status (PA7)', () => {
   it('PH6 says the application is with TrustOps and points to the status', async () => {
     answerWith(api.call, { [ME]: inReview });
     const { container } = renderWithApi(api.call, <ParkSubmitted />);
-    expect(await screen.findByRole('heading', { name: 'Submitted. Pending review' })).toBeDefined();
-    expect(screen.getByText('Keep operating elsewhere')).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Application submitted' })).toBeDefined();
+    expect(screen.getByText('Hub Dashboard is locked until approved')).toBeDefined();
     expect(screen.getByRole('link', { name: 'See application status' }).getAttribute('href')).toBe(
       '/hub/application',
     );

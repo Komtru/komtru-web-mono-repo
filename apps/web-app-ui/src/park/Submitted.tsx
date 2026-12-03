@@ -44,12 +44,13 @@ export function ParkSubmitted(): React.JSX.Element {
   }
   return (
     <ScreenColumn>
-      <StatusHero tone="info" title="Submitted. Pending review">
-        A TrustOps specialist is reviewing {application.data?.form.branchName ?? 'your hub'}, usually within
-        24 hours. Your hub unlocks automatically once it is approved.
+      <StatusHero tone="info" title="Application submitted">
+        {application.data?.form.branchName ?? 'Your hub'} is now under review — you’ll be notified the moment
+        a TrustOps specialist decides, usually within 24 hours.
       </StatusHero>
-      <Banner tone="info" title="Keep operating elsewhere">
-        Your buyer and seller roles are unaffected while the Park Agent application is reviewed.
+      <Banner tone="warning" title="Hub Dashboard is locked until approved">
+        You can’t log parcels or validate a handover yet — that unlocks automatically once verified. Your
+        buyer and seller roles are unaffected.
       </Banner>
       <Button asChild>
         <a href={APPLICATION_HREF}>See application status</a>

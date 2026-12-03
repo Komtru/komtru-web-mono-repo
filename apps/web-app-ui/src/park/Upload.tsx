@@ -39,12 +39,15 @@ export function UploadBox({
   region,
   attached,
   busy,
+  compact = false,
   onPick,
 }: {
   label: string;
   region: string;
   attached: boolean;
   busy: boolean;
+  /** A square with only the plus, for the evidence grid of PH3. */
+  compact?: boolean;
   onPick: (file: File) => void;
 }): React.JSX.Element {
   const hint = busy ? 'Uploading…' : attached ? 'Attached. Tap to replace it' : 'PDF, JPG, PNG or WebP';
@@ -52,7 +55,9 @@ export function UploadBox({
     <section aria-label={region}>
       <label
         className={cx(
-          'mb-[10px] block cursor-pointer rounded-md border-[1.5px] border-dashed p-[16px] text-center',
+          compact
+            ? 'flex aspect-square cursor-pointer flex-col items-center justify-center rounded-md border-[1.5px] border-dashed p-[6px] text-center'
+            : 'mb-[10px] block cursor-pointer rounded-md border-[1.5px] border-dashed p-[16px] text-center',
           attached ? 'border-success bg-success-soft' : 'border-border-hairline bg-surface-primary',
           'focus-within:outline-[2.5px] focus-within:outline-trust-indigo focus-within:outline-offset-[2px]',
         )}
@@ -70,8 +75,8 @@ export function UploadBox({
         >
           <path d={attached ? 'M5 12.5l4.5 4.5L19 7.5' : 'M12 5v14M5 12h14'} />
         </svg>
-        <b className="block text-[12px]">{label}</b>
-        <span className="text-[10.5px] text-slate">{hint}</span>
+        <b className={compact ? 'sr-only' : 'block text-[12px]'}>{label}</b>
+        <span className={compact ? 'sr-only' : 'text-[10.5px] text-slate'}>{hint}</span>
         <input
           type="file"
           accept={ACCEPT}

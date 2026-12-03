@@ -129,7 +129,7 @@ function RegisterForm({
       }
     >
       <p className="mb-[16px] text-[12px] leading-[1.6] text-slate">
-        Turning a motor park terminal into a verified Komtru custody point: every parcel that passes through
+        Turning a motor park terminal into a verified Komtru custody point — every parcel that passes through
         gets logged, inspected, and only released against a matching PIN.
       </p>
       <form onSubmit={(event) => event.preventDefault()} noValidate>

@@ -92,19 +92,22 @@ function AuthorizationForm({ application }: { application: ParkApplication | nul
         icon={LOCK_MARK}
         title={count > 0 ? 'Evidence added' : 'Submit stays locked'}
       >
-        Anyone could claim to run a park counter. This evidence is what stops that.
+        Anyone could claim to run a park counter — this evidence is what stops that.
       </Banner>
       <SectionLabel>Evidence of authorization</SectionLabel>
-      {Array.from({ length: MAX_SLOTS.AUTHORIZATION_EVIDENCE }, (_, index) => index + 1).map((slot) => (
-        <UploadBox
-          key={slot}
-          region={`Evidence ${String(slot)}`}
-          label={held.has(slot) ? `Evidence ${String(slot)} added` : `Add evidence ${String(slot)}`}
-          attached={held.has(slot)}
-          busy={busySlot === slot}
-          onPick={(file) => void pick(slot, file)}
-        />
-      ))}
+      <div className="mb-[14px] grid grid-cols-3 gap-[10px]">
+        {Array.from({ length: MAX_SLOTS.AUTHORIZATION_EVIDENCE }, (_, index) => index + 1).map((slot) => (
+          <UploadBox
+            compact
+            key={slot}
+            region={`Evidence ${String(slot)}`}
+            label={held.has(slot) ? `Evidence ${String(slot)} added` : `Add evidence ${String(slot)}`}
+            attached={held.has(slot)}
+            busy={busySlot === slot}
+            onPick={(file) => void pick(slot, file)}
+          />
+        ))}
+      </div>
       <p className="mb-[14px] text-[11.5px] leading-[1.5] text-slate">
         {String(count)} of {String(MAX_SLOTS.AUTHORIZATION_EVIDENCE)} added. Upload a letter from park
         management, your staff ID at the terminal, or a photo of the counter with its signage.
