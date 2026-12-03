@@ -86,7 +86,7 @@ differ from the example:
 | `ALLOWED_ORIGINS`, `SOCKET_CORS_ORIGINS`                       | the real app origins                      | No `localhost` entries.                                                                                                                    |
 | `IDENTITY_TOKEN_ISSUER`                                        | `https://staging-api.komtru.com`          | Tokens are validated against it; a stale issuer rejects every session.                                                                     |
 | `NOTIFY_APP_URL`                                               | `https://staging.komtru.com`              | The consumer app links in messages open (an invitee's sign-up link). Unset falls back to production's `https://app.komtru.com`.            |
-| `MAILJET_SANDBOX`, `NOTIFY_SMS_DRY_RUN`, `NOTIFY_PUSH_DRY_RUN` | `true` on staging                         | See [Live-fire defaults](#live-fire-defaults).                                                                                             |
+| `MAILJET_SANDBOX`, `NOTIFY_SMS_DRY_RUN`, `NOTIFY_PUSH_DRY_RUN` | `false`, `true`, `true` on staging today  | Staging sends real email. See [Live-fire defaults](#live-fire-defaults).                                                                   |
 
 ## Every release
 
@@ -193,9 +193,21 @@ production deployment: obtain Dojah credentials, set `TRUST_KYC_PROVIDER=DOJAH`,
 
 `NOTIFY_SMS_DRY_RUN` and `NOTIFY_PUSH_DRY_RUN` default to `false` when `NODE_ENV=production`,
 and the Termii, Mailjet and Paystack keys in use are the live ones. A production boot with
-seeded users can therefore text and email real people on its first run. Both flags and
-`MAILJET_SANDBOX` are pinned `true` on this host; flip them deliberately, one at a time, once
-you have watched a dry run do the right thing.
+seeded users can therefore text and email real people on its first run.
+
+**Staging is half live, not dry.** Read on the host on 2026-12-03, `/srv/komtru/.env.backend` has:
+
+| Flag                  | Value on staging | What that means                                                      |
+| --------------------- | ---------------- | -------------------------------------------------------------------- |
+| `MAILJET_SANDBOX`     | `false`          | **Email is really delivered.** Set this way on 2026-11-19.           |
+| `NOTIFY_SMS_DRY_RUN`  | `true`           | SMS is written to `notify.notifications` and never handed to Termii. |
+| `NOTIFY_PUSH_DRY_RUN` | `true`           | Push likewise.                                                       |
+
+This paragraph said all three were pinned `true` until 2026-12-03, which was two weeks stale and is
+the kind of mistake that emails a stranger: a sandbox send and a real one look identical in the log.
+Anything that registers, invites or notifies on staging must address a mailbox that is safe to write
+to — see [staging-check.md](staging-check.md) for the persona rule the staging checks follow. Flip a
+flag deliberately, one at a time, once you have watched a dry run do the right thing.
 
 ## Rolling back
 
