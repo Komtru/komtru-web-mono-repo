@@ -84,6 +84,15 @@ describe("notify's identity bindings", () => {
         requested: [{ kind: 'DOCUMENT', key: 'CAC_CERTIFICATE' }],
         decidedByUserId: randomUUID(),
       },
+      'park.application.decided': {
+        applicationId: randomUUID(),
+        userId: randomUUID(),
+        outcome: 'APPROVED',
+        status: 'APPROVED',
+        reason: 'Authorization letter confirmed.',
+        requested: [],
+        decidedByUserId: randomUUID(),
+      },
       'geo.city_request.decided': {
         requestId: randomUUID(),
         requesterUserId: randomUUID(),

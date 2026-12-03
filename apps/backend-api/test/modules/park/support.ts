@@ -1,0 +1,129 @@
+// A stand-in for the questions the park module asks of other modules (services/ports.ts), so the services
+// are tested against a real database without a Cloudinary account or a city catalogue.
+import { randomUUID } from 'node:crypto';
+import type pg from 'pg';
+import type {
+  FileFacts,
+  LocationLabel,
+  ParkPorts,
+  StaffViewer,
+} from '../../../src/modules/park/services/ports.js';
+import { PARK_COMPANY_ID } from '../../../src/modules/logistics/domain/company.js';
+import { silentLogger } from '../trust/support.js';
+
+export interface StubPorts extends ParkPorts {
+  files: Map<string, FileFacts>;
+  cities: Map<string, LocationLabel>;
+  granted: string[];
+  revoked: string[];
+  signed: { fileId: string; viewer: StaffViewer }[];
+  failGrant: boolean;
+}
+
+export const STATE_ID = randomUUID();
+export const CITY_ID = randomUUID();
+export const OTHER_CITY_ID = randomUUID();
+export const OTHER_STATE_ID = randomUUID();
+
+export function stubPorts(): StubPorts {
+  const ports: StubPorts = {
+    files: new Map(),
+    cities: new Map([
+      [CITY_ID, { cityId: CITY_ID, stateId: STATE_ID, stateName: 'Lagos', cityName: 'Ikeja', active: true }],
+      [
+        OTHER_CITY_ID,
+        {
+          cityId: OTHER_CITY_ID,
+          stateId: OTHER_STATE_ID,
+          stateName: 'Plateau',
+          cityName: 'Jos',
+          active: true,
+        },
+      ],
+    ]),
+    granted: [],
+    revoked: [],
+    signed: [],
+    failGrant: false,
+    findFile: (fileId) => Promise.resolve(ports.files.get(fileId)),
+    grantReviewerAccess: (fileId) => {
+      if (ports.failGrant) return Promise.reject(new Error('grant failed'));
+      ports.granted.push(fileId);
+      return Promise.resolve();
+    },
+    revokeReviewerAccess: (fileId) => {
+      ports.revoked.push(fileId);
+      return Promise.resolve();
+    },
+    cityBelongsToState: (stateId, cityId) => {
+      const city = ports.cities.get(cityId);
+      return Promise.resolve(city !== undefined && city.active && city.stateId === stateId);
+    },
+    locationLabels: (cityIds) =>
+      Promise.resolve(
+        cityIds.flatMap((id) => (ports.cities.has(id) ? [ports.cities.get(id) as LocationLabel] : [])),
+      ),
+    cityIdsOfState: (stateId) =>
+      Promise.resolve([...ports.cities.values()].filter((c) => c.stateId === stateId).map((c) => c.cityId)),
+    signDocument: (fileId, viewer) => {
+      ports.signed.push({ fileId, viewer });
+      const file = ports.files.get(fileId);
+      return Promise.resolve(
+        file && file.status === 'ACTIVE'
+          ? {
+              url: `https://files.test/${fileId}`,
+              expiresAt: new Date(Date.now() + 300_000),
+              contentType: file.contentType,
+            }
+          : undefined,
+      );
+    },
+  };
+  return ports;
+}
+
+/** A KYC document the uploader finished. */
+export function addFile(ports: StubPorts, userId: string, overrides: Partial<FileFacts> = {}): string {
+  const id = randomUUID();
+  ports.files.set(id, {
+    id,
+    uploaderUserId: userId,
+    category: 'KYC_DOCUMENT',
+    status: 'ACTIVE',
+    uploadState: 'READY',
+    contentType: 'image/jpeg',
+    ...overrides,
+  });
+  return id;
+}
+
+export const logger = silentLogger();
+
+/** The truncate between tests removes the seeded Park company (migration 0057), so each test puts it back. */
+export const ensureParkCompany = (owner: pg.Pool) =>
+  owner.query(
+    `INSERT INTO logistics.logistics_companies (id, name, status, is_default)
+     VALUES ($1, 'Komtru Park', 'ENABLED', true) ON CONFLICT (id) DO NOTHING`,
+    [PARK_COMPANY_ID],
+  );
+
+export const verifyIdentity = (owner: pg.Pool, userId: string) =>
+  owner.query(`UPDATE identity.users SET verification_level = 'IDENTITY_VERIFIED' WHERE id = $1`, [userId]);
+
+/** Every field and document a complete application needs, with files the uploader owns. */
+export function completeDraft(ports: StubPorts, uploaderUserId: string) {
+  return {
+    operatorName: 'God is Good Motors',
+    branchName: 'Jibowu Park Hub',
+    addressLine: 'Jibowu Bus Terminal, Lagos Mainland',
+    landmark: 'Opposite the overhead bridge',
+    stateId: STATE_ID,
+    cityId: CITY_ID,
+    contactPhone: '0803 123 4567',
+    applicantFullName: 'Ngozi Okafor',
+    documents: [
+      { docType: 'IDENTITY_DOCUMENT' as const, slot: 1, fileId: addFile(ports, uploaderUserId) },
+      { docType: 'AUTHORIZATION_EVIDENCE' as const, slot: 1, fileId: addFile(ports, uploaderUserId) },
+    ],
+  };
+}
