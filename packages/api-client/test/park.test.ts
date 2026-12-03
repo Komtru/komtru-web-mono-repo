@@ -6,6 +6,9 @@ import {
   approveParkApplication,
   getMyParkApplication,
   getParkHub,
+  registerParkHub,
+  saveParkRegistration,
+  submitParkRegistration,
   listParkApplications,
   requestParkChanges,
   saveParkDraft,
@@ -82,5 +85,18 @@ describe('park contracts', () => {
     await api.call(listParkApplications, { query: { show: 'all' } }).catch(() => undefined);
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain('show=all');
     expect(getParkHub.path).toBe('/admin/park/hubs/:id');
+  });
+
+  it('scopes the registration endpoints to staff and refuses a bank field', () => {
+    expect(registerParkHub).toMatchObject({
+      method: 'post',
+      path: '/admin/park/registrations',
+      scope: 'STAFF',
+    });
+    expect(saveParkRegistration).toMatchObject({ method: 'put', scope: 'STAFF' });
+    expect(submitParkRegistration.path).toBe('/admin/park/registrations/:id/submit');
+    expect(registerParkHub.schema.body!.safeParse({ agentUserId: id(9) }).success).toBe(true);
+    expect(registerParkHub.schema.body!.safeParse({ agentUserId: id(9), bankName: 'X' }).success).toBe(false);
+    expect(registerParkHub.schema.body!.safeParse({}).success).toBe(false);
   });
 });

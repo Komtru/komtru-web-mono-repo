@@ -22,6 +22,7 @@ import {
   getParkHub,
   listParkApplications,
   listParkHubs,
+  registerParkHub,
   reinstateParkHub,
   rejectParkApplication,
   reopenParkHub,
@@ -29,7 +30,9 @@ import {
   resubmitParkApplication,
   reverifyParkHub,
   saveParkDraft,
+  saveParkRegistration,
   submitParkApplication,
+  submitParkRegistration,
   suspendParkHub,
   type ParkApplication,
   type ParkApplicationDetail,
@@ -227,3 +230,16 @@ export const useChangeParkPrimaryAgent = () =>
       body: { reason: v.reason, newPrimaryUserId: v.newPrimaryUserId },
     }),
   );
+
+export type ParkRegistrationBody = EndpointInput<typeof registerParkHub>['body'];
+export type ParkRegistrationDraft = EndpointInput<typeof saveParkRegistration>['body'];
+
+/** TrustOps starts a registration for an agent. */
+export const useRegisterParkHub = () =>
+  useStaffMutation((c, body: ParkRegistrationBody) => c.call(registerParkHub, { body }));
+export const useSaveParkRegistration = () =>
+  useStaffMutation((c, v: AppId & { body: ParkRegistrationDraft }) =>
+    c.call(saveParkRegistration, { params: { id: v.id }, body: v.body }),
+  );
+export const useSubmitParkRegistration = () =>
+  useStaffMutation((c, v: AppId) => c.call(submitParkRegistration, { params: { id: v.id }, body: {} }));

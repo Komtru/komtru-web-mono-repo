@@ -427,6 +427,40 @@ export const rejectParkApplication = defineEndpoint({
   },
 });
 
+// --- staff: registering a hub for an agent (TrustOps-led, park.manage) --------------------------
+
+/**
+ * TrustOps starts a draft for an existing agent account and fills it in. The draft belongs to the registering
+ * staff member until they submit it; the agent's own routes refuse it until then. The reply is the applicant's
+ * view of the application.
+ */
+export const registerParkHub = defineEndpoint({
+  method: 'post',
+  path: '/admin/park/registrations',
+  scope: 'STAFF',
+  retryable: true,
+  schema: {
+    body: z.strictObject({ agentUserId: z.uuid(), ...draftFields }),
+    response: parkApplicationSchema,
+  },
+});
+
+export const saveParkRegistration = defineEndpoint({
+  method: 'put',
+  path: '/admin/park/registrations/:id',
+  scope: 'STAFF',
+  retryable: true,
+  schema: { params: applicationParams, body: z.strictObject(draftFields), response: parkApplicationSchema },
+});
+
+export const submitParkRegistration = defineEndpoint({
+  method: 'post',
+  path: '/admin/park/registrations/:id/submit',
+  scope: 'STAFF',
+  retryable: true,
+  schema: { params: applicationParams, body: z.strictObject({}), response: parkApplicationSchema },
+});
+
 // --- staff: hubs (OP-09) -----------------------------------------------------------------------
 
 export const parkHubItemSchema = z.object({
