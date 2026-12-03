@@ -4,7 +4,7 @@
 // against the real deployment. `status: 'stub'` is a row that names what the walk must prove and what
 // it would cost to run, and performs nothing — a stub is a question for whoever writes the walk, never
 // a check that silently passes.
-import type { Walk } from './walk.ts';
+import { actorsOf, type Walk } from './walk.ts';
 import { personaFor } from './personas.ts';
 
 /** The seller whose passport F-016 reads. Named once, so the walk and the provisioner cannot drift. */
@@ -158,6 +158,8 @@ export function walkFor(feature: string): Walk {
         `Blocked by: ${walk.blockedBy ?? 'unstated'}.`,
     );
   }
-  if (walk.persona !== null) personaFor(walk.persona);
+  // Every actor, not just the first: a two-party walk whose second persona is unprovisioned should
+  // say so now rather than after the first one has signed in and acted.
+  for (const actor of actorsOf(walk)) personaFor(actor);
   return walk;
 }

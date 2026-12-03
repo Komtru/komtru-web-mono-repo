@@ -1,10 +1,9 @@
 # F-016 — View a seller's profile and Trust Passport
 
 - **Result:** **PASS**
-- **Ran:** 2026-12-03T17:39:20.907Z
+- **Ran:** 2026-12-03T19:40:36.089Z
 - **App:** https://staging.komtru.com (target `app`) against https://staging-api.komtru.com
 - **Persona:** buyer — @stagingcheckbuyer, staging-check-buyer@komtru.invalid
-- **Staging commit:** `ca80f53b (backend on the host)`
 - **Side effects:** none — this walk only reads
 
 ## What a pass means
