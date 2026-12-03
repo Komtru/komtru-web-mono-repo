@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+
+import { assertSafeRecipient, PERSONAS, UnsafeRecipient, passwordFor, personaFor } from '../src/personas.ts';
+import { TARGET_IDS } from '../src/targets.ts';
+import { describeStep, looksAddressable, type Step } from '../src/walk.ts';
+import { NoSuchWalk, WALKS, walkFor } from '../src/walks.ts';
+
+const walks = Object.values(WALKS);
+
+describe('the walk registry', () => {
+  it('keys every walk by its own feature id', () => {
+    for (const [key, walk] of Object.entries(WALKS)) expect(walk.feature).toBe(key);
+  });
+
+  it('names a known target and a known persona', () => {
+    for (const walk of walks) {
+      expect(TARGET_IDS).toContain(walk.target);
+      if (walk.persona !== null) {
+        expect(PERSONAS.map((persona) => persona.id)).toContain(walk.persona);
+      }
+    }
+  });
+
+  it('says what a pass means and what the walk costs staging', () => {
+    for (const walk of walks) {
+      expect(walk.proves.length).toBeGreaterThan(40);
+      expect(Array.isArray(walk.sideEffects)).toBe(true);
+    }
+  });
+
+  it('gives every stub a reason it is a stub, and no steps', () => {
+    for (const walk of walks.filter((candidate) => candidate.status === 'stub')) {
+      expect(walk.steps).toHaveLength(0);
+      expect(walk.blockedBy).toBeTruthy();
+    }
+  });
+
+  it('refuses to run a stub rather than passing it', () => {
+    expect(() => walkFor('F-031')).toThrow(NoSuchWalk);
+    expect(() => walkFor('F-031')).toThrow(/stub/);
+  });
+
+  it('names the defined walks when asked for one that does not exist', () => {
+    expect(() => walkFor('F-999')).toThrow(/No walk for F-999/);
+  });
+
+  it('returns F-016, which is implemented, and takes a lower-case id too', () => {
+    expect(walkFor('f-016').feature).toBe('F-016');
+    expect(walkFor('F-016').steps.length).toBeGreaterThan(5);
+  });
+
+  it('asserts, and does not merely click, in every implemented walk', () => {
+    for (const walk of walks.filter((candidate) => candidate.status === 'implemented')) {
+      const assertions = walk.steps.filter(
+        (step) => 'expectText' in step || 'expectNoText' in step || 'expectUrl' in step,
+      );
+      expect(assertions.length).toBeGreaterThan(0);
+      expect(walk.steps.some((step) => 'shot' in step)).toBe(true);
+    }
+  });
+});
+
+describe('persona safety', () => {
+  it('accepts a registered address and a registered number', () => {
+    expect(assertSafeRecipient('staging-check-buyer@komtru.invalid')).toBe(
+      'staging-check-buyer@komtru.invalid',
+    );
+    expect(assertSafeRecipient('+442079460101')).toBe('+442079460101');
+  });
+
+  it('refuses any address outside the registry, however plausible', () => {
+    expect(() => assertSafeRecipient('owner@komtru.com')).toThrow(UnsafeRecipient);
+    expect(() => assertSafeRecipient('someone-else@komtru.invalid')).toThrow(/not a persona/);
+    expect(() => assertSafeRecipient('+2348012345678')).toThrow(UnsafeRecipient);
+  });
+
+  it('puts every persona on a domain and a number range that cannot reach a person', () => {
+    for (const persona of PERSONAS) {
+      expect(persona.email.endsWith('@komtru.invalid')).toBe(true);
+      expect(persona.phone.startsWith('+442079460')).toBe(true);
+    }
+  });
+
+  it('refuses a persona that has never been provisioned, rather than failing at the login form', () => {
+    expect(() => personaFor('trustops')).toThrow(/never been provisioned/);
+  });
+
+  it('reads the password from the environment and holds none itself', () => {
+    const persona = personaFor('buyer');
+    expect(() => passwordFor(persona, {})).toThrow(/KOMTRU_STAGING_CHECK_PASSWORD is not set/);
+    expect(passwordFor(persona, { KOMTRU_STAGING_CHECK_PASSWORD: 'x' })).toBe('x');
+    expect(
+      passwordFor(persona, { KOMTRU_STAGING_CHECK_PASSWORD: 'x', KOMTRU_STAGING_CHECK_PASSWORD_BUYER: 'y' }),
+    ).toBe('y');
+    expect(JSON.stringify(PERSONAS)).not.toMatch(/password/i);
+  });
+});
+
+describe('steps', () => {
+  it('describes itself for the record', () => {
+    const steps: Step[] = [
+      { go: '/passport/x' },
+      { click: 'button' },
+      { expectText: 'Trust Passport' },
+      { shot: 'I1' },
+      { go: '/home', as: 'open the home tab' },
+    ];
+    expect(steps.map(describeStep)).toEqual([
+      'open /passport/x',
+      'click button',
+      'see “Trust Passport”',
+      'screenshot I1',
+      'open the home tab',
+    ]);
+  });
+
+  it('spots the values that have to be checked against the registry', () => {
+    expect(looksAddressable('staging-check-buyer@komtru.invalid')).toBe(true);
+    expect(looksAddressable('+442079460101')).toBe(true);
+    expect(looksAddressable('0803 123 4567')).toBe(true);
+    expect(looksAddressable('A blue kettle')).toBe(false);
+  });
+});
