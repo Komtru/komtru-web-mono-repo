@@ -938,3 +938,64 @@ VALUE` cannot work here at all (drizzle runs every pending migration in one tran
   3. SP-M24: a "needs a response" flag, a link to the trade, and a mark-all-read route?
   4. SP-M21: platform search and outcome filters for trade history? [Client-side over loaded pages.]
   5. WD-01: a distinct "withdrawn" status, or the existing CANCELLED with no agreement? [Existing CANCELLED.]
+
+## 2026-12-03 — the staging check becomes a thing, and F-060 Park onboarding
+
+Started by hand ("what can we do next?"), then the owner chose clearing the staging checks and, mid-run,
+asked for the harness and the Park chain in parallel. Two implementers, then two reviewers on F-060.
+
+- **The staging check now exists.** Nothing in the repo defined it, which is why six features had been
+  sitting at `Built, awaiting staging check` with no way out. New `tools/staging-check/` drives the real
+  `staging.komtru.com` with Playwright: an allowlist refuses `komtru.com`/`api.komtru.com` in code (not in
+  a doc), https is required, and personas live on `komtru.invalid` with drama-range numbers. 38 tests,
+  merged in `67e4cb36`. Runbook: `docs/runbooks/staging-check.md`.
+- **F-016 walked and passed, 24/24 steps**, against backend `ca80f53b` (`docs/staging-check/F-016/result.md`).
+  **It is still not Done**, and the walk is what found the reason: a passport resolves by username or
+  storefront slug, the backend has `PUT /me/username`, and **no screen in `web-app-ui` sets one**. All nine
+  staging accounts have `username = NULL`, so before the harness provisioned personas no passport on staging
+  could be opened at all, and no real seller can get a passport URL today. New status value
+  `Built, staging check passed` (vocabulary widened in `scripts/test/progress-tickets.test.ts`).
+  - **Owner, to decide:** where the username screen belongs — inside F-016, or F-046 account settings.
+- **Two docs were wrong, both corrected.** `MAILJET_SANDBOX=false` on the staging host with
+  `NOTIFY_SMS_DRY_RUN=true` and `NOTIFY_PUSH_DRY_RUN=true`; the deploy runbook claimed all three were pinned
+  `true`. And `staging-logistics.komtru.com` is live (307 to its own `/sign-in`), so F-065's DNS move is done.
+- **A CI flake worth fixing, not yet fixed.** `test/modules/identity/http/staff.support.ts:139` activates TOTP
+  with a code signed at `totpStep(now) - 1`. `verifyTotp` accepts ±1 step, so a rollover between signing and
+  verifying puts the code two steps back and the activation answers 422. It failed `backend-api` on
+  `67e4cb36` and is unrelated to that commit. Signing at the current step is strictly more robust.
+- **F-060 Park hub onboarding built**, branch `f-060-park-onboarding`, migration `0062_park_schema`,
+  `migration:safety` clean (63 migrations, 290 invariants). All 11 screens exist: PH1–PH6, PA7, PA8 in
+  `web-app-ui`, OP-07–OP-09 in `operations-app`, and `park-agent-app` stood up as a Next host with LOGISTICS
+  sign-in. Not merged at the time of writing — the review found a dead end for users and a custody-rights
+  hole, and the fixer is working.
+  - Backend review: **no must-fix**. Authorization, the locked-row state machine, the migration's recorded
+    invariants and the no-money claim (design C23) all held up under checking.
+  - Being fixed: PA8's "Fix <field>" looping back to a screen that will not render the form (only name and
+    documents were ever fixable); PH2–PH5 not checking the phase; PH1 missing the city-request flow T-130
+    requires; `park-agent-app`'s workflow missing its `env:` block; `changePrimaryAgent` granting release
+    rights without the identity ≥ 2 gate activation enforces; `assignApplication` returning a hard-coded
+    status; duplicate-hub whitespace normalisation disagreeing with its index; a TrustOps-registered draft
+    being editable and submittable from the applicant routes; the api-client missing the registration
+    endpoints; and `T-091 (done)` overstating what was built.
+  - **Owner questions — F-060:**
+    1. `review_due_at` defaults to 180 days after activation. Right?
+    2. When the primary agent changes, the old primary is demoted to least privilege. Confirm?
+    3. Members of other courier companies are blocked from becoming Park agents. Confirm?
+    4. Should staff be able to type a NIN or BVN for an agent? Today identity verification is the agent's own
+       account level.
+    5. Do you want the per-right checklist at approval in OP-08, or does TrustOps adjust rights on the hub
+       afterwards? (Approval currently grants receive, inspect, release and add-staff.)
+    6. Is a video slot wanted on PH3? It needs upload support for video.
+    7. A TrustOps-registered draft is shared with the agent today. Default taken: refuse the applicant routes
+       while it is `TRUSTOPS_REGISTERED` and `DRAFT`. Confirm, or let the agent co-edit it.
+    8. Is sharing `park.view` for KYC document access intended? Merchant uses a dedicated
+       `merchant.application.view`.
+  - **Owner task:** create the Vercel project and DNS for `park.komtru.com`, with
+    `NEXT_PUBLIC_KOMTRU_APP_URL`, `NEXT_PUBLIC_KOMTRU_API_URL` and `KOMTRU_SESSION_SECRET`.
+  - **Parked, not fixed here:** the generic `POST /cases/:id/decisions` can strand a park application (case
+    DECIDED, application stuck, no recovery transition) — inherited from the merchant pattern, needs its own
+    change.
+- **Next:** merge F-060 once the fixer is green, then its staging check. The remaining four walks (F-031,
+  F-035, F-052, F-065) are stubbed but unimplemented, and every one of them writes, so they need two browser
+  contexts and a decision about side effects on a staging that mails real people. A walk that follows an
+  emailed link also needs a persona with a real inbox, which `komtru.invalid` cannot be.
