@@ -1,21 +1,22 @@
 import type { Metadata } from 'next';
+import { readParkUrl, webAppEnv } from '../../../../src/app-config';
 import { AppShell } from '../../../../src/shell/AppShell';
-import { Placeholder } from '../../../../src/shell/Placeholder';
 import { resolveMode, resolveViewer } from '../../../../src/shell/viewer';
+import { ParkStatus } from '../../../../src/park/Status';
 
 export const metadata: Metadata = { title: 'Your hub application' };
 
-/** PH6 and PA8 — the submitted, in-review and changes-requested states. T-130 builds them. */
-export default async function HubApplicationPage(): Promise<React.JSX.Element> {
+/** Per request: the shell is a fact about the person signed in. */
+export const dynamic = 'force-dynamic';
+
+/** PA7 (T-130). No tab is marked: this is a flow reached from Account, not a tab. */
+export default async function Page(): Promise<React.JSX.Element> {
   const viewer = await resolveViewer();
   const mode = await resolveMode(viewer);
-
+  const parkUrl = readParkUrl(webAppEnv());
   return (
     <AppShell mode={mode} viewer={viewer}>
-      <Placeholder
-        title="Your hub application"
-        body="Where your application stands, and anything TrustOps has asked you to add before it can be approved."
-      />
+      <ParkStatus parkUrl={parkUrl} />
     </AppShell>
   );
 }

@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import type { ApiClient } from '@komtru/api-client';
+import { ApiClientProvider } from '@komtru/api-client/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AccountSections } from '../src/shell/AccountSections';
@@ -228,16 +231,28 @@ describe('AppShell chrome', () => {
   });
 });
 
+// The Park Agent row reads the person's application (T-130). Here the platform cannot be reached, which is the case
+// that keeps the row the server drew; park-application.test.tsx covers the states it reads.
+const unreachable = { call: () => Promise.reject(new Error('no platform')) } as unknown as ApiClient;
+const renderSections = (ui: React.ReactElement) =>
+  render(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ApiClientProvider client={unreachable}>{children}</ApiClientProvider>
+      </QueryClientProvider>
+    ),
+  });
+
 describe('Account’s sections', () => {
   it('splits what every account has from what this person has done', () => {
-    render(<AccountSections viewer={viewer({ hasSold: true })} links={links} />);
+    renderSections(<AccountSections viewer={viewer({ hasSold: true })} links={links} />);
     expect(screen.getByRole('heading', { name: 'Your account' })).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Selling and Park' })).toBeDefined();
     expect(screen.getByRole('link', { name: 'Payouts' })).toBeDefined();
   });
 
   it('states the Park Agent row’s state on the row, and leaves the app only once it is active', () => {
-    const { rerender } = render(<AccountSections viewer={viewer()} links={links} />);
+    const { rerender } = renderSections(<AccountSections viewer={viewer()} links={links} />);
     expect(screen.getByRole('link', { name: /Park Agent/ }).getAttribute('href')).toBe('/hub/register');
 
     rerender(<AccountSections viewer={viewer({ parkAgent: 'active' })} links={links} />);
@@ -247,7 +262,7 @@ describe('Account’s sections', () => {
   });
 
   it('has no serious accessibility violations', async () => {
-    const { container } = render(
+    const { container } = renderSections(
       <AccountSections viewer={viewer({ hasSold: true, parkAgent: 'pending' })} links={links} />,
     );
     await expectNoAxeViolations(container);

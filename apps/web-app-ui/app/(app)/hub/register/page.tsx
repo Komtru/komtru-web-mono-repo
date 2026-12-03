@@ -1,27 +1,22 @@
 import type { Metadata } from 'next';
+import { readParkUrl, webAppEnv } from '../../../../src/app-config';
 import { AppShell } from '../../../../src/shell/AppShell';
-import { Placeholder } from '../../../../src/shell/Placeholder';
 import { resolveMode, resolveViewer } from '../../../../src/shell/viewer';
+import { ParkRegister } from '../../../../src/park/Register';
 
 export const metadata: Metadata = { title: 'Register a Park Hub' };
 
-/**
- * PH1–PH5, reached from Account's Park Agent row. The application stays in this app under the
- * consumer session; only the operating screens moved to `park.komtru.com` (design C12, §7.6), which
- * is what `middleware` enforces for every other `/hub/*` path.
- *
- * T-130 builds the five steps. No tab is marked: this is a flow reached from Account, not a tab.
- */
-export default async function HubRegisterPage(): Promise<React.JSX.Element> {
+/** Per request: the shell is a fact about the person signed in. */
+export const dynamic = 'force-dynamic';
+
+/** PH1 (T-130). No tab is marked: this is a flow reached from Account, not a tab. */
+export default async function Page(): Promise<React.JSX.Element> {
   const viewer = await resolveViewer();
   const mode = await resolveMode(viewer);
-
+  const parkUrl = readParkUrl(webAppEnv());
   return (
     <AppShell mode={mode} viewer={viewer}>
-      <Placeholder
-        title="Register a Park Hub"
-        body="Turn a motor park terminal into a Komtru custody point: every parcel logged, inspected, and released only against a matching PIN."
-      />
+      <ParkRegister parkUrl={parkUrl} />
     </AppShell>
   );
 }
