@@ -6,8 +6,11 @@
 //
 //   1. Every persona address is on `komtru.invalid`. `.invalid` is reserved by RFC 2606 and resolves
 //      nowhere, so a message addressed to a persona cannot reach a person, however the backend sends it.
-//   2. Every persona number is in `+44 7700 900xxx`, Ofcom's drama range, which is never allocated to a
-//      subscriber. `NOTIFY_SMS_DRY_RUN=true` on staging today, but a walk must stay safe the day it is not.
+//   2. Every persona number is in `+44 20 7946 0xxx`, Ofcom's reserved drama range, which is never
+//      allocated to a subscriber — and is a landline, so an SMS to it reaches nothing even if it were.
+//      `NOTIFY_SMS_DRY_RUN=true` on staging today, but a walk must stay safe the day it is not.
+//      Not the better-known `+44 7700 900xxx` mobile drama range: libphonenumber-js rejects it as
+//      invalid, so `normalisePhone` returns null and the backend will not store it.
 //
 // `assertSafeRecipient` is what a walk calls before it types an address into a field. A walk may never
 // address anything outside this registry — not the owner's inbox, not a colleague's, not a throwaway.
@@ -33,8 +36,8 @@ export interface Persona {
 }
 
 export const SAFE_EMAIL_DOMAIN = 'komtru.invalid';
-/** Ofcom's reserved drama range, in E.164. */
-export const SAFE_PHONE_PREFIX = '+447700900';
+/** Ofcom's reserved drama range for London, in E.164. */
+export const SAFE_PHONE_PREFIX = '+442079460';
 
 export const PERSONAS: readonly Persona[] = Object.freeze([
   {

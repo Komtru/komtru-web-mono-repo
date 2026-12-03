@@ -111,8 +111,9 @@ async function signIn(page: Page, origin: string, persona: Persona, secret: stri
   const loginUrl = assertStagingUrl(new URL('/login', origin).toString()).toString();
   try {
     await page.goto(loginUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-    await page.locator('input[autocomplete="username"]').first().fill(persona.username, { timeout: 20_000 });
-    await page.locator('input[autocomplete="current-password"]').first().fill(secret, { timeout: 20_000 });
+    await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => undefined);
+    await typeInto(page, 'input[autocomplete="username"]', persona.username);
+    await typeInto(page, 'input[autocomplete="current-password"]', secret);
     await page
       .getByRole('button', { name: /^log in$/i })
       .first()
@@ -139,6 +140,27 @@ async function signIn(page: Page, origin: string, persona: Persona, secret: stri
     );
   }
   return null;
+}
+
+/**
+ * Fills a field and proves the value stuck.
+ *
+ * The login form is a React controlled input inside a Next.js app served as HTML first and hydrated
+ * after. A `fill` that lands between those two sets the DOM value, and hydration then replaces it
+ * with the component's empty state — so the form submits blank, the backend is never called, and the
+ * browser simply stays on /login with no message. That cost a run here, and it reads exactly like a
+ * wrong password, so the fix is to read the value back rather than to wait a hopeful number of
+ * milliseconds.
+ */
+async function typeInto(page: Page, selector: string, value: string): Promise<void> {
+  const field = page.locator(selector).first();
+  await field.waitFor({ state: 'visible', timeout: 20_000 });
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await field.fill(value, { timeout: 20_000 });
+    await page.waitForTimeout(250);
+    if ((await field.inputValue()) === value) return;
+  }
+  throw new Error(`${selector} would not keep what was typed into it (the page may not have hydrated)`);
 }
 
 export type { Browser };

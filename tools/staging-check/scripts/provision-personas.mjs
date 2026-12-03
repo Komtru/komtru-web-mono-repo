@@ -1,6 +1,6 @@
 // Creates or refreshes the staging-check personas ON THE STAGING HOST. Nothing here runs locally.
 //
-//   pnpm staging-check --list --json-personas | ssh ubuntu@staging-api.komtru.com ...   (see the runbook)
+//   { password, personas } on stdin; see docs/runbooks/staging-check.md for the exact ssh line.
 //
 // Why it writes rows rather than registering through the API: registration ends in an OTP, the OTP is
 // stored hashed, and staging sends real email (MAILJET_SANDBOX=false). Driving the real sign-up would
@@ -41,21 +41,28 @@ if (env.IDENTITY_TOKEN_ISSUER !== STAGING_ISSUER) {
   process.exit(2);
 }
 
-const password = process.env.KOMTRU_STAGING_CHECK_PASSWORD;
+// The whole input arrives on stdin, so the password is never an argument and never an exported
+// variable: both are readable in `ps` by anyone else on the host.
+//
+//   { "password": "…", "personas": [ … ] }   <- pnpm staging-check --personas-json supplies the second half
+// File descriptor 0, not '/dev/stdin': this runs under `sudo -u komtru`, and the path form opens
+// /proc/self/fd/0, which still belongs to the ssh user and is refused.
+const input = JSON.parse(readFileSync(process.argv[2] ?? 0, 'utf8'));
+const password = input.password ?? process.env.KOMTRU_STAGING_CHECK_PASSWORD;
+const personas = Array.isArray(input) ? input : input.personas;
+
 if (!password || password.length < 16) {
-  console.error('KOMTRU_STAGING_CHECK_PASSWORD must be set, and at least 16 characters.');
+  console.error('The password is missing, or shorter than 16 characters. Pass it as `password` on stdin.');
   process.exit(2);
 }
-
-const personas = JSON.parse(readFileSync(process.argv[2] ?? '/dev/stdin', 'utf8'));
 if (!Array.isArray(personas) || personas.length === 0) {
-  console.error('Pass the persona registry as JSON (pnpm staging-check --personas-json).');
+  console.error('Pass the persona registry as `personas` on stdin (pnpm staging-check --personas-json).');
   process.exit(2);
 }
 for (const persona of personas) {
-  if (!persona.email.endsWith('@komtru.invalid') || !persona.phone.startsWith('+447700900')) {
+  if (!persona.email.endsWith('@komtru.invalid') || !persona.phone.startsWith('+442079460')) {
     console.error(
-      `Refusing ${persona.id}: a persona must use a komtru.invalid address and a +447700900 number.`,
+      `Refusing ${persona.id}: a persona must use a komtru.invalid address and a +442079460 number.`,
     );
     process.exit(2);
   }

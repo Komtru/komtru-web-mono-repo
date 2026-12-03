@@ -65,7 +65,7 @@ describe('persona safety', () => {
     expect(assertSafeRecipient('staging-check-buyer@komtru.invalid')).toBe(
       'staging-check-buyer@komtru.invalid',
     );
-    expect(assertSafeRecipient('+447700900101')).toBe('+447700900101');
+    expect(assertSafeRecipient('+442079460101')).toBe('+442079460101');
   });
 
   it('refuses any address outside the registry, however plausible', () => {
@@ -77,7 +77,7 @@ describe('persona safety', () => {
   it('puts every persona on a domain and a number range that cannot reach a person', () => {
     for (const persona of PERSONAS) {
       expect(persona.email.endsWith('@komtru.invalid')).toBe(true);
-      expect(persona.phone.startsWith('+447700900')).toBe(true);
+      expect(persona.phone.startsWith('+442079460')).toBe(true);
     }
   });
 
@@ -116,7 +116,7 @@ describe('steps', () => {
 
   it('spots the values that have to be checked against the registry', () => {
     expect(looksAddressable('staging-check-buyer@komtru.invalid')).toBe(true);
-    expect(looksAddressable('+447700900101')).toBe(true);
+    expect(looksAddressable('+442079460101')).toBe(true);
     expect(looksAddressable('0803 123 4567')).toBe(true);
     expect(looksAddressable('A blue kettle')).toBe(false);
   });
