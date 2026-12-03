@@ -1,7 +1,15 @@
 # park-agent-app
 
-The Park Agent custody app — mobile web, used by vetted agents standing in a motor park. Still a
-placeholder package; its tickets turn it into a Next app.
+The Park Agent custody app — mobile web, used by vetted agents standing in a motor park.
+
+**State (F-060):** a Next 15 host on port 3004, mirroring `apps/logistics-ops`: middleware that
+requires a sealed LOGISTICS session, the logistics sign-in (which is also invitation acceptance),
+the shell and a signed-in landing page. A courier operator of any other company who signs in is sent
+to the logistics portal (`NEXT_PUBLIC_KOMTRU_LOGISTICS_URL`); only `GET /logistics/me` tells the two
+apart. The landing page shows the company and role only: no agent-facing hub endpoint exists yet
+(hub reads are TrustOps', behind `park.view`), so the hub's name, code and status are not drawn.
+None of the custody screens below exist yet. The Vercel project and DNS for park.komtru.com are
+owner work, not done.
 
 ## What makes it different
 
