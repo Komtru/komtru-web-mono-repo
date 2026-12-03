@@ -1,0 +1,22 @@
+{
+  "name": "@komtru/staging-check",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Drives a deployed staging app through a feature's flow as a real persona and records pass or fail.",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@playwright/test": "1.63.0"
+  },
+  "devDependencies": {
+    "@komtru/config": "workspace:*",
+    "@types/node": "22.20.5",
+    "eslint": "9.39.5",
+    "typescript": "6.0.3",
+    "vitest": "5.0.3"
+  }
+}
