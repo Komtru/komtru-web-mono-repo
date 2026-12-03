@@ -121,22 +121,74 @@ export const WALKS: Readonly<Record<string, Walk>> = Object.freeze({
 
   'F-065': {
     feature: 'F-065',
-    title: 'Logistics partner portal',
+    title: 'Logistics companies, teams and the partner portal',
     target: 'logistics',
     persona: 'logistics',
     proves:
-      'A logistics operator signs in to staging-logistics.komtru.com, sees the jobs assigned to their company, opens one ' +
-      'and moves it to its next state, and the consumer sees that state in the trade workspace.',
+      'A logistics operator signs in to the partner portal at staging-logistics.komtru.com with their Komtru account, ' +
+      'that first sign-in accepts their company’s invitation, and they land on their own company’s Team screen: the ' +
+      'company is named, they are listed on the team, and as an admin they are offered the controls to invite someone ' +
+      'and change a role.',
+    // The feature is T-085, T-086, T-160 and T-161 — the schema, the auth, the portal scaffold and
+    // team management. Packages are T-162, which belongs to F-066, so this walk does not touch a job:
+    // the portal ships two routes today, `/sign-in` and `/team`, and there is no job to move.
     sideEffects: [
-      'Writes: a job state change on a real trade, visible to both parties.',
-      'Messages: dispatch and delivery notices to the trade’s parties.',
-      'Logistics sign-in is its own route (POST /auth/logistics/login) with an MFA step, which this harness does not drive.',
+      'Reads only. The walk types nothing into the invite form and clicks no row control — "Send invite" would ' +
+        'send real email, and a role change would be a permanent write.',
+      'One standing fixture, made once by the provisioner and not by this walk: the logistics company ' +
+        '"Staging Check Logistics" and the courier persona’s ADMIN membership in it.',
+      'The persona’s first ever sign-in flips that membership from INVITED to ACTIVE, which is the product ' +
+        'behaviour being proved. Every run after the first finds it already ACTIVE.',
     ],
-    status: 'stub',
-    blockedBy:
-      'No logistics persona on staging, no company to attach one to, and the portal’s MFA step needs a factor the harness ' +
-      'can satisfy. A job to move also needs a trade shipped through F-026.',
-    steps: [],
+    status: 'implemented',
+    steps: [
+      // T-160 — the session the portal issued, through its own form at /sign-in. Landing anywhere but
+      // /team means the middleware turned the session away or the Park bounce fired.
+      { expectUrl: '/team', as: 'the portal accepted the session and opened the Team screen' },
+      { expectText: 'Komtru Logistics', as: 'the portal names itself' },
+
+      // T-161 — the company's own team, which is the whole of what the portal shows today.
+      //
+      // This assertion comes first among the content ones because it is the one that WAITS. The
+      // frame draws "Checking your access…" until `GET /logistics/me` answers, and the company name
+      // is prepended to the description only once it has — so a negative assertion run before this
+      // point would be asking whether a screen that has not arrived yet is free of an error.
+      {
+        expectText: 'Staging Check Logistics · Who can sign in to the portal',
+        as: 'the access check finished, and the screen is this company’s team',
+      },
+      { expectNoText: 'Checking your access', as: 'nothing is still loading' },
+      { expectNoText: 'Taking you to the Park app', as: 'the persona is not in the default company' },
+      {
+        expectNoText: 'This account isn’t attached to a logistics company',
+        as: 'the membership was found',
+      },
+      { expectNoText: 'We could not load your team', as: 'the roster loaded' },
+      { expectText: 'On the team ·', as: 'the roster is drawn' },
+      {
+        expectText: 'Staging Check Courier',
+        as: 'the operator is on the team — their first sign-in accepted the invitation',
+      },
+      { expectNoText: 'Nobody has signed in yet.', as: 'the acceptance really took' },
+      { expectText: 'Waiting to sign in ·' },
+      {
+        expectText: 'Their first sign-in to this portal accepts the invitation.',
+        as: 'the portal explains how someone joins',
+      },
+      { expectText: 'Waiting to sign up ·' },
+      { shot: 'T-161-team' },
+
+      // The admin half of T-161. Read, not used: "Send invite" sends real email.
+      { expectText: 'Invite someone', as: 'an admin is offered the invite form' },
+      { expectText: 'Role', as: 'the role can be chosen' },
+      { expectText: 'Send invite' },
+      {
+        expectNoText: 'Only an admin can change the team',
+        as: 'the persona really holds ADMIN, not the read-only view',
+      },
+      { expectNoText: 'is disabled', as: 'the company is enabled' },
+      { shot: 'T-161-invite' },
+    ],
   },
 });
 
