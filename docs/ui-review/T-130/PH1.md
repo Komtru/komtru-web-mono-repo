@@ -13,6 +13,7 @@
 
 - The reference draws a motor-park picker card ("God is Good Motors", "Change park affiliation"). Parks are not a catalogue yet, so the park is a typed `Motor park` field. Intended; the picker waits on a parks catalogue.
 - The reference shows only terminal name, address and phone. State and city are added because the platform needs them to place the hub (a city is serviceable only with an active, open hub). Intended.
+- Added after review: a city missing from the catalog goes through the city-request flow ("My city isn't listed", the same control as the address form), never free text; the city is still chosen from the list. This was not in the first deviation list.
 - The reference header is a round back button with `1 / 5` at its right. The shared `ScreenHeader` draws a plain back control with the count below the title, as the merchant flow does. Intended (shared component).
 - Fields run below the fold at 340 x 660, so the sticky footer covers the lower ones in the shot; they scroll above it on a device.
 

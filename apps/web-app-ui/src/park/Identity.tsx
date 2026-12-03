@@ -7,7 +7,8 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { LoadProblem, Loading } from '../account/states';
 import { ParkFrame } from './Frame';
-import { STEP_HREF, countDocuments, identityComplete, stepBody, valuesFrom } from './rules';
+import { ParkLocked, canEditApplication } from './Locked';
+import { CHANGES_HREF, STEP_HREF, countDocuments, identityComplete, stepBody, valuesFrom } from './rules';
 import { UploadBox, useKycUpload } from './Upload';
 
 /**
@@ -31,6 +32,7 @@ export function ParkIdentity(): React.JSX.Element {
       </ParkFrame>
     );
   }
+  if (!canEditApplication(application.data)) return <ParkLocked application={application.data} />;
   return <IdentityForm application={application.data} />;
 }
 
@@ -61,7 +63,8 @@ function IdentityForm({ application }: { application: ParkApplication | null }):
     if (!ready) return;
     setProblem(undefined);
     save.mutate(stepBody('identity', values), {
-      onSuccess: () => router.push(STEP_HREF.authorization),
+      onSuccess: () =>
+        router.push(application?.status === 'CHANGES_REQUESTED' ? CHANGES_HREF : STEP_HREF.authorization),
       onError: () => setProblem('Couldn’t save your details. Check your connection and try again.'),
     });
   };

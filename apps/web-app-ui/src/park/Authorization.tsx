@@ -7,7 +7,8 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { LoadProblem, Loading } from '../account/states';
 import { ParkFrame } from './Frame';
-import { MAX_SLOTS, STEP_HREF, authorizationComplete, countDocuments } from './rules';
+import { ParkLocked, canEditApplication } from './Locked';
+import { CHANGES_HREF, MAX_SLOTS, STEP_HREF, authorizationComplete, countDocuments } from './rules';
 import { UploadBox, useKycUpload } from './Upload';
 
 const LOCK_MARK = (
@@ -38,6 +39,7 @@ export function ParkAuthorization(): React.JSX.Element {
       </ParkFrame>
     );
   }
+  if (!canEditApplication(application.data)) return <ParkLocked application={application.data} />;
   return <AuthorizationForm application={application.data} />;
 }
 
@@ -81,7 +83,13 @@ function AuthorizationForm({ application }: { application: ParkApplication | nul
       action={
         <>
           {problem !== undefined && <RiskBanner>{problem}</RiskBanner>}
-          <Button type="button" disabled={!ready} onClick={() => router.push(STEP_HREF.payout)}>
+          <Button
+            type="button"
+            disabled={!ready}
+            onClick={() =>
+              router.push(application?.status === 'CHANGES_REQUESTED' ? CHANGES_HREF : STEP_HREF.payout)
+            }
+          >
             Continue to hub terms
           </Button>
         </>

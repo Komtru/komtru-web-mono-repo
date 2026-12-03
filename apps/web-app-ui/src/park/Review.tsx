@@ -7,13 +7,13 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { LoadProblem, Loading } from '../account/states';
 import { ParkFrame } from './Frame';
+import { ParkLocked, isFirstDraft } from './Locked';
 import {
   MAX_SLOTS,
   STEP_HREF,
   SUBMITTED_HREF,
   countDocuments,
   nextStep,
-  phaseOf,
   registerComplete,
   valuesFrom,
 } from './rules';
@@ -38,6 +38,7 @@ export function ParkReview(): React.JSX.Element {
       </ParkFrame>
     );
   }
+  if (!isFirstDraft(application.data)) return <ParkLocked application={application.data} />;
   return <ReviewBody application={application.data} />;
 }
 
@@ -54,7 +55,7 @@ function ReviewBody({ application }: { application: ParkApplication | null }): R
     application?.location === null || application?.location === undefined
       ? values.addressLine
       : `${values.addressLine}, ${application.location.cityName}`;
-  const editable = application !== null && phaseOf(application) === 'DRAFTING';
+  const editable = application !== null && isFirstDraft(application);
 
   const send = () => {
     if (application === null || !complete || !editable) return;

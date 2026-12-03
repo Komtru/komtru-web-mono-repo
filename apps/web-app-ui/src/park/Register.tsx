@@ -6,10 +6,11 @@ import { Banner, Button, EmptyState, RiskBanner, ScreenColumn, Select, TextField
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { LoadProblem, Loading } from '../account/states';
+import { CityRequest } from '../account/addresses/AddressForm';
 import { ParkFrame } from './Frame';
+import { ParkLocked, canEditApplication } from './Locked';
 import {
   ACCOUNT_HREF,
-  APPLICATION_HREF,
   CHANGES_HREF,
   PHONE_PATTERN,
   STEP_HREF,
@@ -52,23 +53,6 @@ export function ParkRegister({ parkUrl }: { parkUrl: string }): React.JSX.Elemen
     );
   }
   const phase = phaseOf(application.data);
-  if (phase === 'IN_REVIEW' || phase === 'CHANGES_REQUESTED' || phase === 'REJECTED') {
-    return (
-      <ScreenColumn>
-        <EmptyState
-          title="You’ve already applied"
-          body="Your hub application is with TrustOps. You can see where it stands."
-          action={
-            <Button asChild>
-              <a href={phase === 'CHANGES_REQUESTED' ? CHANGES_HREF : APPLICATION_HREF}>
-                See your application
-              </a>
-            </Button>
-          }
-        />
-      </ScreenColumn>
-    );
-  }
   if (phase === 'APPROVED') {
     return (
       <ScreenColumn>
@@ -84,6 +68,7 @@ export function ParkRegister({ parkUrl }: { parkUrl: string }): React.JSX.Elemen
       </ScreenColumn>
     );
   }
+  if (!canEditApplication(application.data)) return <ParkLocked application={application.data} />;
   return <RegisterForm application={application.data} states={states.data} />;
 }
 
@@ -109,7 +94,8 @@ function RegisterForm({
     if (!ready) return;
     setProblem(undefined);
     save.mutate(stepBody('register', values), {
-      onSuccess: () => router.push(STEP_HREF.identity),
+      onSuccess: () =>
+        router.push(application?.status === 'CHANGES_REQUESTED' ? CHANGES_HREF : STEP_HREF.identity),
       onError: () => setProblem('Couldn’t save your hub details. Check your connection and try again.'),
     });
   };
@@ -187,6 +173,7 @@ function RegisterForm({
             </option>
           ))}
         </Select>
+        {values.stateId !== '' && <CityRequest stateId={values.stateId} />}
         <TextField
           label="Your phone number"
           type="tel"

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { LoadProblem, Loading } from '../account/states';
 import { ParkFrame } from './Frame';
+import { ParkLocked, isFirstDraft } from './Locked';
 import { STEP_HREF } from './rules';
 
 /**
@@ -33,6 +34,8 @@ export function ParkTerms(): React.JSX.Element {
       </ParkFrame>
     );
   }
+
+  if (!isFirstDraft(application.data)) return <ParkLocked application={application.data} />;
 
   return (
     <ParkFrame

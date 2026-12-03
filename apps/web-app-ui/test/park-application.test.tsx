@@ -120,6 +120,65 @@ describe('Register a Park Hub (PH1)', () => {
     );
   });
 
+  it('asks for a city that is not listed through the city request, never as free text', async () => {
+    answerWith(api.call, {
+      ...geo,
+      [ME]: null,
+      'POST /geo/city-requests': {
+        id: id(900),
+        stateId: LAGOS_ID,
+        cityName: 'Epe',
+        status: 'PENDING',
+        resolvedCityId: null,
+        decisionReason: null,
+        createdAt: '2026-12-03T10:00:00.000Z',
+        decidedAt: null,
+      },
+    });
+    renderWithApi(api.call, <ParkRegister parkUrl={PARK_URL} />);
+    await screen.findByLabelText('Motor park');
+    expect(screen.queryByRole('button', { name: 'My city isn’t listed' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('State'), { target: { value: LAGOS_ID } });
+    fireEvent.click(await screen.findByRole('button', { name: 'My city isn’t listed' }));
+    fireEvent.change(screen.getByLabelText('City name'), { target: { value: 'Epe' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ask us to add it' }));
+    expect(await screen.findByText(/We’ve passed Epe to the team/)).toBeDefined();
+    expect(callsTo(api.call, 'POST', '/geo/city-requests')[0]?.body).toEqual({
+      stateId: LAGOS_ID,
+      cityName: 'Epe',
+    });
+    // The city is still chosen from the list: Continue stays locked.
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Continue to verification' }).disabled).toBe(
+      true,
+    );
+  });
+
+  it('shows the form for a changes-requested application, saves the fix and returns to PA8', async () => {
+    const asked = completeApplication({
+      status: 'CHANGES_REQUESTED',
+      canEdit: true,
+      changesRequested: [{ kind: 'FIELD', key: 'addressLine' }],
+    });
+    answerWith(api.call, { ...geo, [ME]: asked, [SAVE]: asked });
+    renderWithApi(api.call, <ParkRegister parkUrl={PARK_URL} />);
+    const address = await screen.findByLabelText<HTMLInputElement>('Full address');
+    expect(address.value).toBe('Jibowu Bus Terminal');
+    fireEvent.change(address, { target: { value: '12 Jibowu Road' } });
+    await screen.findByRole('option', { name: 'Ikeja' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue to verification' }));
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/hub/application/changes'));
+    expect(callsTo(api.call, 'PUT', '/park/applications/me')[0]?.body).toMatchObject({
+      addressLine: '12 Jibowu Road',
+    });
+  });
+
+  it('draws no form when the platform says the application cannot be edited', async () => {
+    answerWith(api.call, { ...geo, [ME]: completeApplication({ status: 'REJECTED', canEdit: false }) });
+    renderWithApi(api.call, <ParkRegister parkUrl={PARK_URL} />);
+    expect(await screen.findByRole('link', { name: 'See your application' })).toBeDefined();
+    expect(screen.queryByLabelText('Full address')).toBeNull();
+  });
+
   it('says so when the application cannot be read, and tries again', async () => {
     answerWith(api.call, { ...geo, [ME]: new Error('down') });
     renderWithApi(api.call, <ParkRegister parkUrl={PARK_URL} />);
@@ -298,6 +357,47 @@ describe('Submitted (PH6) and Application status (PA7)', () => {
   });
 });
 
+describe('Steps PH2 to PH5 follow canEdit', () => {
+  const locked = inReview;
+  it.each([
+    ['PH2', <ParkIdentity key="a" />, 'Full name'],
+    ['PH3', <ParkAuthorization key="b" />, 'Park authorization evidence'],
+  ])('%s draws no editable form for an application in review', async (_name, node, field) => {
+    answerWith(api.call, { ...geo, [ME]: locked });
+    renderWithApi(api.call, node);
+    expect(await screen.findByRole('link', { name: 'See your application' })).toBeDefined();
+    expect(screen.queryByLabelText(field)).toBeNull();
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+
+  it.each([
+    ['PH4', <ParkTerms key="c" />],
+    ['PH5', <ParkReview key="d" />],
+  ])('%s sends a changes-requested or in-review application back to its status', async (_name, node) => {
+    answerWith(api.call, {
+      ...geo,
+      [ME]: completeApplication({ status: 'CHANGES_REQUESTED', canEdit: true }),
+    });
+    renderWithApi(api.call, node);
+    expect((await screen.findByRole('link', { name: 'See your application' })).getAttribute('href')).toBe(
+      '/hub/application/changes',
+    );
+  });
+
+  it('PH2 still edits a changes-requested application and returns to PA8', async () => {
+    const asked = completeApplication({
+      status: 'CHANGES_REQUESTED',
+      canEdit: true,
+      changesRequested: [{ kind: 'FIELD', key: 'applicantFullName' }],
+    });
+    answerWith(api.call, { [ME]: asked, [SAVE]: asked });
+    renderWithApi(api.call, <ParkIdentity />);
+    fireEvent.change(await screen.findByLabelText('Full name'), { target: { value: 'Ada N. Obi' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to authorization' }));
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/hub/application/changes'));
+  });
+});
+
 describe('Changes requested (PA8)', () => {
   const asked = completeApplication({
     status: 'CHANGES_REQUESTED',
@@ -319,7 +419,7 @@ describe('Changes requested (PA8)', () => {
     },
   });
 
-  it('says the application is not rejected, lists what was asked and the note, and links a field fix', async () => {
+  it('says the application is not rejected, lists what was asked and the note, and links a field fix to PH1 (which edits it, see PH1)', async () => {
     answerWith(api.call, { [ME]: asked });
     const { container } = renderWithApi(api.call, <ParkChanges />);
     expect(await screen.findByText('TrustOps needs one more thing')).toBeDefined();
