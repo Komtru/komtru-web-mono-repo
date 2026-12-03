@@ -462,7 +462,8 @@ list a trade.
 - **Absorbs:** T-198 (todo)
 - **Backend scope:** Served by F-017, F-027 and F-030.
 - **Frontend scope:** Lifecycle exceptions (WD-01 withdrawal, IE-03 inspection extension) and trade extras SP-M20–SP-M22, SP-M24. _6 v2 screens._
-- **Status:** Built, awaiting staging check
+- **Status:** Built, staging check passed
+- **Progress note (2026-12-03), staging check:** `pnpm staging-check --feature F-031` passes **66/66 steps** against `https://staging.komtru.com` (`docs/staging-check/F-031/result.md`). Proven end to end: a buyer proposes a trade to a named seller, sees it waiting, withdraws it with a reason, and WD-01 records the withdrawal with "Not funded" and "No funds are recorded as received"; the withdrawn trade then appears in SP-M21 history under the Cancelled filter; SP-M20 scan and SP-M24 notifications open. **Not proven, so this is not Done:** IE-03, the inspection extension, which needs a funded, shipped and delivered trade; SP-M22; and expiry, which cannot be observed on staging at all. **Finding:** an SP-M21 history row never names the item — it shows the amount, the counterparty and the outcome — while the search box above it offers to "Search by item, seller or code".
 - **Progress note (2026-11-29):** Merged to `staging` (`a3bbb00e`, no backend change). WD-01, IE-03, SP-M20 (scan, camera path untested on a device), SP-M21 and SP-M24 are wired to existing routes; SP-M22 (change delivery address) is a placeholder because no route or rule allows a change after funding. Visual check 5.2–37.2% (SP-M20 is the typed-code fallback; `docs/ui-review/T-198/`). Owner questions in RUN_LOG 2026-11-29.
 - **Depends on:** F-022, F-030
 - **MVP:** yes
@@ -898,7 +899,8 @@ list a trade.
 - **Absorbs:** T-085 (todo), T-086 (todo), T-160 (todo), T-161 (todo)
 - **Backend scope:** Logistics schema and Park seed; logistics auth, companies and members (T-085, T-086).
 - **Frontend scope:** Logistics portal scaffold and login, and team management — neither has a v2 screen (see Gaps found).
-- **Status:** Built, awaiting staging check
+- **Status:** Built, staging check passed
+- **Progress note (2026-12-03), staging check:** `pnpm staging-check --feature F-065` passes against `https://staging-logistics.komtru.com` (`docs/staging-check/F-065/result.md`): a logistics operator signs in to the partner portal with their Komtru account, that first sign-in accepts the company invitation (INVITED → ACTIVE), and they land on their own company's Team screen with the invite and role controls an admin should have. The DNS move the runbook left open has happened. **Not Done:** the console still has no screen for onboarding a logistics company (admin API only), and the walk reads without writing — it never sends an invite, because that would send real email.
 - **Progress note (2026-11-20):** in progress — both layers built on branch `f-065-logistics-companies` (migration `0057`, logistics integration tests 50/50 locally); next: review (opus, auth work), fix, merge; then the F-032 withdrawal migration follows it.
 - **Progress note (2026-11-28):** Reviewed, fixed and merged to `staging` on 2026-11-21 (`96f32d4d`, then the concurrency, scope and listener integration tests in `c0c1619a`); `.github/workflows/logistics-ops.yml` exists. **Not Done:** no logistics partner can use it yet, because the `logistics-ops` app has no deployed host (a Vercel project plus a DNS record at qservers.net, added by hand). The eight owner questions from the 2026-11-20 run log entry are still open and unanswered.
 - **Depends on:** none

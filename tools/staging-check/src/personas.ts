@@ -33,6 +33,36 @@ export interface Persona {
   role: string;
   /** False until someone has actually provisioned it on staging — see scripts/provision-personas.mjs. */
   provisioned: boolean;
+  /**
+   * Staff roles the provisioner grants this persona, by code from the RBAC catalogue.
+   *
+   * Deny-by-default is literal in that catalogue, so these are the narrow roles a walk needs rather
+   * than SUPER_ADMIN: `DISPUTE_REVIEWER` is the only role holding `dispute.decide`, and
+   * `FRAUD_ANALYST` the role holding `risk.resolve`. Neither requires dual approval, which is what
+   * makes a fixture grant possible at all.
+   */
+  staffRoles?: readonly string[];
+  /**
+   * A logistics company to create and attach this persona to, as a member of the given role.
+   *
+   * The portal has no sign-up: a logistics operator exists because a company's admin added them.
+   * The membership is written as `INVITED`, not `ACTIVE`, so the persona's first sign-in performs
+   * the real invitation acceptance rather than skipping it.
+   */
+  logisticsCompany?: { name: string; role: 'ADMIN' | 'OPERATOR' };
+  /**
+   * True when the persona must hold a TOTP factor to sign in at all.
+   *
+   * Only the console: `IDENTITY_STAFF_REQUIRE_MFA=true` on staging and the staff form refuses a
+   * session a password alone produced. The seed is the harness's, supplied to the provisioner on
+   * stdin beside the password and sealed with the backend's own encryption — so the account really
+   * does have an authenticator and the walk really does present a code.
+   *
+   * Deliberately false everywhere else. A consumer or logistics session demands a factor only from
+   * an account that has one, so enrolling one on those personas would create a step to satisfy for
+   * no gain.
+   */
+  authenticator?: boolean;
 }
 
 export const SAFE_EMAIL_DOMAIN = 'komtru.invalid';
@@ -78,7 +108,11 @@ export const PERSONAS: readonly Persona[] = Object.freeze([
     displayName: 'Staging Check TrustOps',
     app: 'ops',
     role: 'Staff. Dispute decisions and the TrustOps console walks.',
-    provisioned: false,
+    provisioned: true,
+    // F-035 needs dispute.view + dispute.decide; F-052 needs risk.view + risk.resolve. Nothing wider:
+    // a console persona holding SUPER_ADMIN on staging would be a standing liability for no benefit.
+    staffRoles: ['DISPUTE_REVIEWER', 'FRAUD_ANALYST'],
+    authenticator: true,
   },
   {
     id: 'logistics',
@@ -88,7 +122,11 @@ export const PERSONAS: readonly Persona[] = Object.freeze([
     displayName: 'Staging Check Courier',
     app: 'logistics',
     role: 'Logistics operator, for the partner portal walks.',
-    provisioned: false,
+    provisioned: true,
+    // ADMIN so the team screen draws the invite card and the row controls, which is the half of
+    // T-161 an OPERATOR never sees. Never the default company: a member of Komtru Park is refused
+    // every team call and bounced out of the portal to park.komtru.com.
+    logisticsCompany: { name: 'Staging Check Logistics', role: 'ADMIN' },
   },
 ]);
 

@@ -36,8 +36,10 @@ describe('the walk registry', () => {
   });
 
   it('refuses to run a stub rather than passing it', () => {
-    expect(() => walkFor('F-031')).toThrow(NoSuchWalk);
-    expect(() => walkFor('F-031')).toThrow(/stub/);
+    const stub = walks.find((candidate) => candidate.status === 'stub');
+    expect(stub, 'this test needs at least one stub to be meaningful').toBeDefined();
+    expect(() => walkFor((stub as NonNullable<typeof stub>).feature)).toThrow(NoSuchWalk);
+    expect(() => walkFor((stub as NonNullable<typeof stub>).feature)).toThrow(/stub/);
   });
 
   it('names the defined walks when asked for one that does not exist', () => {
@@ -82,7 +84,28 @@ describe('persona safety', () => {
   });
 
   it('refuses a persona that has never been provisioned, rather than failing at the login form', () => {
-    expect(() => personaFor('trustops')).toThrow(/never been provisioned/);
+    // `merchant` is the one left: it has no walk, so nothing has had a reason to create it.
+    expect(() => personaFor('merchant')).toThrow(/never been provisioned/);
+  });
+
+  it('asks for an authenticator only where the app demands one', () => {
+    // The console refuses a session a password alone produced; the other two apps ask for a second
+    // factor only from an account that already has one, so enrolling there buys nothing.
+    for (const persona of PERSONAS) {
+      expect(persona.authenticator ?? false, persona.id).toBe(persona.app === 'ops');
+    }
+  });
+
+  it('grants a console persona the narrow roles its walks need, and nothing wider', () => {
+    const staff = PERSONAS.find((persona) => persona.id === 'trustops');
+    expect(staff?.staffRoles).toEqual(['DISPUTE_REVIEWER', 'FRAUD_ANALYST']);
+    expect(staff?.staffRoles).not.toContain('SUPER_ADMIN');
+  });
+
+  it('never attaches the logistics persona to the default company', () => {
+    const courier = PERSONAS.find((persona) => persona.id === 'logistics');
+    expect(courier?.logisticsCompany?.name).toBeTruthy();
+    expect(courier?.logisticsCompany?.name).not.toMatch(/komtru park/i);
   });
 
   it('reads the password from the environment and holds none itself', () => {

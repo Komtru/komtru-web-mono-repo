@@ -1,29 +1,68 @@
 // What a walk is, and the runner that performs one.
 //
-// A walk is data, as a visual-check walkthrough is: the persona, the deployment, the steps, and —
+// A walk is data, as a visual-check walkthrough is: the personas, the deployments, the steps, and —
 // the part that makes this a check rather than a screenshot — the assertions. `pnpm visual-check`
 // proves a screen looks right against a fixture; this proves a user can do the thing against the
 // real backend, which is the sentence FEATURE_MAP.md uses for Done.
+//
+// Every step names an actor, implicitly or explicitly. One actor is one signed-in persona in one
+// browser context on one app, and a walk may have several: the two-party features are only
+// provable when the buyer and the seller, or the staff reviewer and the person they restricted, are
+// signed in at the same time. The actor also carries the ORIGIN, because the second actor is often
+// on a different app — F-052's whole point is that staff act on `staging-ops` and the consumer is
+// refused on `staging`.
 import type { Page } from '@playwright/test';
 
 import { assertSafeRecipient } from './personas.ts';
 import { assertStagingUrl } from './targets.ts';
 
-/** One action or one assertion. Order is the walk. */
-export type Step =
-  /** Open a path on the target app. Absolute URLs are guarded like everything else. */
-  | { go: string; as?: string }
-  | { click: string; as?: string }
+/** One action. `as` names it for the record; `actor` says who performs it. */
+type Action =
+  /** Open a path on the actor's app. Absolute URLs are guarded like everything else. */
+  | { go: string }
+  | { click: string }
   /** Types into a field. A value that looks like an address or a number is checked against the registry. */
-  | { fill: string; value: string; as?: string }
-  | { waitFor: string; as?: string }
+  | { fill: string; value: string }
+  /**
+   * Picks an option by the words on it. `fill` cannot drive a `<select>`, and the apps use real
+   * ones — the state and city of a delivery address, the role on an invitation.
+   *
+   * By label, never by value: a value is an id the walk would have to know from the database, and
+   * a walk that knew that would be asserting against the database rather than against the screen.
+   */
+  | { select: string; option: string }
+  | { waitFor: string }
   /** The assertion a user would make: this text is on the screen. */
-  | { expectText: string; as?: string }
+  | { expectText: string }
   /** The assertion that matters most on a deployed app: this is NOT on the screen (an error, a fallback). */
-  | { expectNoText: string; as?: string }
-  | { expectUrl: string; as?: string }
+  | { expectNoText: string }
+  | { expectUrl: string }
   /** A screenshot, filed under the feature. */
   | { shot: string };
+
+export type Step = Action & {
+  /** What a user did, for the record. Write one whenever the selector is not self-explanatory. */
+  as?: string;
+  /**
+   * Which signed-in persona performs this step. Defaults to the walk's `persona`.
+   *
+   * A step may only name a persona the walk signs in — `actorsOf` is the list, and the registry
+   * test refuses a walk that points a step at somebody who was never signed in.
+   */
+  actor?: string;
+  /**
+   * Skip this step, and say so in the record, when its control is not on the screen.
+   *
+   * For ONE situation only: a control that legitimately appears on one path and not another, where
+   * both paths are a pass. The delivery-address block is the case this exists for — the picker shows
+   * the form on an account with no saved address and a chosen address on every run after, and the
+   * walk must work on both without a conditional.
+   *
+   * Never put it on an assertion. A skipped `expectText` would turn a broken screen into a pass,
+   * which is the one thing this harness must not do.
+   */
+  optional?: boolean;
+};
 
 export type WalkStatus = 'implemented' | 'stub';
 
@@ -32,10 +71,17 @@ export interface Walk {
   feature: string;
   /** The feature's title in FEATURE_MAP.md. */
   title: string;
-  /** A `Target.id`: which deployment the walk opens. */
+  /** A `Target.id`: the deployment the walk's primary persona opens. */
   target: string;
   /** The persona that signs in, or null for a walk that must work signed out. */
   persona: string | null;
+  /**
+   * Further personas, each signed in in a browser context of its own before the first step.
+   *
+   * Each one opens the app its registry row names, so a walk can hold a staff session on the
+   * console and a consumer session on the app at once and assert that one acted on the other.
+   */
+  alsoAs?: readonly string[];
   /** What a pass means, in the one sentence that would satisfy "a user can do the thing in an app". */
   proves: string;
   /**
@@ -47,8 +93,24 @@ export interface Walk {
   status: WalkStatus;
   /** Empty for a stub: a stub names what the walk must prove, and does not pretend to prove it. */
   steps: readonly Step[];
+  /**
+   * Steps that run after the walk, pass or fail, to put staging back as it was found.
+   *
+   * This is not politeness. F-052 restricts a consumer account, and a restriction left in force
+   * breaks every walk after it — so the undo runs in a `finally`, its outcome is recorded beside
+   * the walk's own steps, and a clean-up that fails turns the whole run red however well the
+   * assertions went. A result that says PASS while staging is still broken would be a lie.
+   */
+  cleanup?: readonly Step[];
   /** For a stub, what remains to be done before it can run. */
   blockedBy?: string;
+}
+
+/** Every persona a walk signs in, primary first. The order contexts are opened in. */
+export function actorsOf(walk: Walk): readonly string[] {
+  const names = walk.persona === null ? [] : [walk.persona];
+  for (const extra of walk.alsoAs ?? []) if (!names.includes(extra)) names.push(extra);
+  return names;
 }
 
 export interface StepOutcome {
@@ -56,6 +118,12 @@ export interface StepOutcome {
   description: string;
   ok: boolean;
   detail?: string;
+  /** Present when the walk has more than one actor, so the record reads as who did what. */
+  actor?: string;
+  /** True for a step that ran after the walk, to put staging back. */
+  cleanup?: boolean;
+  /** True for an `optional` step whose control was not on this run's screen. Not a pass, not a failure. */
+  skipped?: boolean;
 }
 
 export interface WalkOutcome {
@@ -65,11 +133,47 @@ export interface WalkOutcome {
 
 const TIMEOUT = 20_000;
 
+/**
+ * The screen's words, matched without caring which apostrophe or quote glyph the app used.
+ *
+ * `BuyerStages.tsx` writes `you&apos;re`, which renders as U+0027, while the surrounding copy and
+ * these walks are written with U+2019. A walk that asserts the typography fails on a screen that is
+ * perfectly correct for a user, which is exactly the false alarm a staging check must not raise — the
+ * check is about whether the person can do the thing, not about which glyph the markup chose.
+ * Whitespace is loosened for the same reason: JSX wrapping turns one space into a newline.
+ *
+ * It must be used for `expectNoText` too. A negative assertion built from a plain string would miss
+ * the forbidden text whenever the glyphs differed, and report a pass for a screen still showing it.
+ */
+export function textMatcher(expected: string): RegExp {
+  return new RegExp(looseSource(expected), 'i');
+}
+
+/**
+ * The same tolerance for an accessible name, but anchored, so it stays an EXACT match.
+ *
+ * `resolve` uses `exact: true` on purpose: the trade workspace carries both "Cancel this request"
+ * and "Cancel request", the opener and the confirm, and a substring match would click whichever came
+ * first. Playwright ignores `exact` when given a RegExp, so exactness has to come back as `^…$`.
+ */
+export function nameMatcher(expected: string): RegExp {
+  return new RegExp(`^${looseSource(expected)}$`, 'i');
+}
+
+function looseSource(expected: string): string {
+  return expected
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/['‘’ʼ]/g, "['‘’ʼ]")
+    .replace(/["“”]/g, '["“”]')
+    .replace(/\s+/g, '\\s+');
+}
+
 export function describeStep(step: Step): string {
-  if ('as' in step && step.as !== undefined) return step.as;
+  if (step.as !== undefined) return step.as;
   if ('go' in step) return `open ${step.go}`;
   if ('click' in step) return `click ${step.click}`;
   if ('fill' in step) return `fill ${step.fill}`;
+  if ('select' in step) return `choose “${step.option}”`;
   if ('waitFor' in step) return `wait for ${step.waitFor}`;
   if ('expectText' in step) return `see “${step.expectText}”`;
   if ('expectNoText' in step) return `do not see “${step.expectNoText}”`;
@@ -77,15 +181,75 @@ export function describeStep(step: Step): string {
   return `screenshot ${step.shot}`;
 }
 
+/**
+ * How a step names the thing on the screen.
+ *
+ * A bare string is a CSS selector, as it always was. The four prefixes are what a walk should
+ * normally use, and they exist because these apps do not put `name` or `id` on their fields: the
+ * ui-kit `TextField` renders a `<label htmlFor>` pointing at a React `useId()`, so there is nothing
+ * stable to write CSS against. Worse, a walk written against class names would be asserting on the
+ * markup rather than on what a user can see, which is the one thing a staging check is for.
+ *
+ *   label:Agreed price      the field under that label
+ *   button:Send invite      the button with that accessible name, exactly
+ *   link:Back to your trades
+ *   radio:Full refund to the buyer
+ *
+ * `button:` and `link:` match exactly, not by substring. A screen with both "Cancel this request"
+ * and "Cancel request" on it is not hypothetical — the trade workspace has exactly that pair, the
+ * opener and the confirm — and a substring match would click whichever happened to come first.
+ */
+export function resolve(page: Page, selector: string): ReturnType<Page['locator']> {
+  const split = selector.indexOf(':');
+  const kind = split === -1 ? '' : selector.slice(0, split);
+  const name = selector.slice(split + 1);
+  switch (kind) {
+    case 'label':
+      return page.getByLabel(nameMatcher(name));
+    case 'button':
+      return page.getByRole('button', { name: nameMatcher(name) });
+    case 'link':
+      return page.getByRole('link', { name: nameMatcher(name) });
+    case 'radio':
+      return page.getByRole('radio', { name: nameMatcher(name) });
+    default:
+      return page.locator(selector);
+  }
+}
+
 /** True when a typed value is something that could be messaged, so it must be a registered persona. */
 export const looksAddressable = (value: string): boolean =>
   value.includes('@') || /^\+?\d[\d\s-]{6,}$/.test(value.trim());
 
-export interface RunDeps {
-  page: Page;
+/** One signed-in persona, in a context of its own, on the app its registry row names. */
+export interface Actor {
+  id: string;
   origin: string;
-  /** Writes a screenshot and returns the path recorded in the result. */
-  shoot: (name: string) => Promise<string>;
+  page: Page;
+}
+
+export interface RunDeps {
+  /** Keyed by persona id. Never empty for a walk with a persona. */
+  actors: Readonly<Record<string, Actor>>;
+  /** The actor a step uses when it names none. */
+  primary: string;
+  /** Writes a screenshot of the given actor's page and returns the path recorded in the result. */
+  shoot: (name: string, actor: Actor) => Promise<string>;
+}
+
+export class UnknownActor extends Error {}
+
+export function actorFor(step: Step, deps: RunDeps): Actor {
+  const wanted = step.actor ?? deps.primary;
+  const actor = deps.actors[wanted];
+  if (actor === undefined) {
+    throw new UnknownActor(
+      `This step is performed by "${wanted}", who is not signed in by this walk. ` +
+        `Signed in: ${Object.keys(deps.actors).join(', ') || 'nobody'}. ` +
+        'Add the persona to the walk’s `alsoAs` so it gets a browser context of its own.',
+    );
+  }
+  return actor;
 }
 
 /**
@@ -94,55 +258,111 @@ export interface RunDeps {
  * It stops rather than carrying on because the steps are a journey: once "click Continue" has failed,
  * every assertion after it is about a screen the user never reached, and a result listing five
  * failures when one thing broke tells the next reader nothing.
+ *
+ * Clean-up is the exception and does not run here — `stagingCheck` runs it in a `finally`, so an
+ * assertion that fails halfway still hands staging back in the state it borrowed it in.
  */
 export async function runWalk(steps: readonly Step[], deps: RunDeps): Promise<WalkOutcome> {
   const outcome: WalkOutcome = { steps: [], shots: [] };
-  for (const [index, step] of steps.entries()) {
-    const description = describeStep(step);
-    try {
-      await performStep(step, deps, outcome);
-      outcome.steps.push({ index: index + 1, description, ok: true });
-    } catch (error) {
-      const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);
-      outcome.steps.push({ index: index + 1, description, ok: false, detail: reason });
-      return outcome;
-    }
-  }
+  await performAll(steps, deps, outcome, { stopOnFailure: true, cleanup: false, from: 0 });
   return outcome;
 }
 
+/**
+ * The clean-up pass: every step is attempted even after one fails.
+ *
+ * The opposite rule to the walk's, and for the opposite reason. If "lift the restriction" fails,
+ * "check it is gone" is still worth knowing, and a second undo after a first one failed may be the
+ * thing that saves the next run.
+ */
+export async function runCleanup(steps: readonly Step[], deps: RunDeps, outcome: WalkOutcome): Promise<void> {
+  await performAll(steps, deps, outcome, {
+    stopOnFailure: false,
+    cleanup: true,
+    from: outcome.steps.length,
+  });
+}
+
+async function performAll(
+  steps: readonly Step[],
+  deps: RunDeps,
+  outcome: WalkOutcome,
+  mode: { stopOnFailure: boolean; cleanup: boolean; from: number },
+): Promise<void> {
+  const multi = Object.keys(deps.actors).length > 1;
+  for (const [offset, step] of steps.entries()) {
+    const index = mode.from + offset + 1;
+    const description = describeStep(step);
+    const named = step.actor ?? deps.primary;
+    const common = {
+      index,
+      description,
+      ...(multi ? { actor: named } : {}),
+      ...(mode.cleanup ? { cleanup: true } : {}),
+    };
+    try {
+      await performStep(step, deps, outcome);
+      outcome.steps.push({ ...common, ok: true });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);
+      if (step.optional === true) {
+        outcome.steps.push({ ...common, ok: true, skipped: true, detail: 'not on the screen on this run' });
+        continue;
+      }
+      outcome.steps.push({ ...common, ok: false, detail: reason });
+      if (mode.stopOnFailure) return;
+    }
+  }
+}
+
 async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Promise<void> {
-  const { page } = deps;
+  const actor = actorFor(step, deps);
+  const { page } = actor;
   if ('go' in step) {
-    const url = assertStagingUrl(new URL(step.go, deps.origin).toString());
+    const url = assertStagingUrl(new URL(step.go, actor.origin).toString());
     await page.goto(url.toString(), { waitUntil: 'domcontentloaded', timeout: TIMEOUT });
     await settle(page);
     return;
   }
   if ('click' in step) {
-    await page.locator(step.click).first().click({ timeout: TIMEOUT });
+    await resolve(page, step.click).first().click({ timeout: TIMEOUT });
     await settle(page);
     return;
   }
   if ('fill' in step) {
     const value = looksAddressable(step.value) ? assertSafeRecipient(step.value) : step.value;
-    await page.locator(step.fill).first().fill(value, { timeout: TIMEOUT });
+    await resolve(page, step.fill).first().fill(value, { timeout: TIMEOUT });
+    return;
+  }
+  if ('select' in step) {
+    // The city list is fetched after the state is chosen, so the option a walk wants may not be in
+    // the DOM yet. Playwright's auto-wait covers the element, not its children.
+    const field = resolve(page, step.select).first();
+    await field.waitFor({ state: 'visible', timeout: TIMEOUT });
+    // `attached`, NOT the default `visible`: an <option> inside a native <select> has no layout box,
+    // so Playwright reports it hidden and a visible-wait can never pass. This wait is here to let an
+    // async catalogue arrive — the states list is fetched — so attachment is exactly what to wait for.
+    await field
+      .locator('option', { hasText: textMatcher(step.option) })
+      .first()
+      .waitFor({ state: 'attached', timeout: TIMEOUT });
+    await field.selectOption({ label: step.option }, { timeout: TIMEOUT });
     return;
   }
   if ('waitFor' in step) {
-    await page.locator(step.waitFor).first().waitFor({ state: 'visible', timeout: TIMEOUT });
+    await resolve(page, step.waitFor).first().waitFor({ state: 'visible', timeout: TIMEOUT });
     return;
   }
   if ('expectText' in step) {
     await page
-      .getByText(step.expectText, { exact: false })
+      .getByText(textMatcher(step.expectText))
       .first()
       .waitFor({ state: 'visible', timeout: TIMEOUT });
     return;
   }
   if ('expectNoText' in step) {
     const found = await page
-      .getByText(step.expectNoText, { exact: false })
+      .getByText(textMatcher(step.expectNoText))
       .first()
       .isVisible()
       .catch(() => false);
@@ -151,7 +371,7 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
   }
   if ('expectUrl' in step) {
     const landed = new URL(page.url());
-    const wanted = new URL(step.expectUrl, deps.origin);
+    const wanted = new URL(step.expectUrl, actor.origin);
     if (landed.host !== wanted.host || landed.pathname !== wanted.pathname) {
       throw new Error(
         `the browser is on ${landed.host}${landed.pathname}, not ${wanted.host}${wanted.pathname}`,
@@ -159,7 +379,7 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
     }
     return;
   }
-  outcome.shots.push(await deps.shoot(step.shot));
+  outcome.shots.push(await deps.shoot(step.shot, actor));
 }
 
 /** Give the client-side fetches a moment; a deployed app renders its data after hydration. */

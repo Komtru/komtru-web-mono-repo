@@ -1,23 +1,27 @@
-// One run: open a browser, sign the persona in through the real login form, perform the walk, write
-// the record. Everything that can refuse does so before the browser starts.
+// One run: open a browser, sign every actor in through the real form of the app it uses, perform
+// the walk, put staging back, write the record. Everything that can refuse does so before the
+// browser starts.
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { chromium, type Browser, type Page } from '@playwright/test';
+import { chromium, type Browser, type BrowserContext } from '@playwright/test';
 
-import { passwordFor, personaFor, type Persona } from './personas.ts';
+import { personaFor, type Persona } from './personas.ts';
 import { renderRecord, renderSummary, type RecordInput } from './record.ts';
+import { signIn } from './signin.ts';
 import { assertStagingUrl, targetFor } from './targets.ts';
-import { runWalk, type Walk } from './walk.ts';
+import { actorsOf, runCleanup, runWalk, type Actor, type RunDeps, type Walk } from './walk.ts';
 
 export const RECORD_DIR = 'docs/staging-check';
 
 /** The consumer app is drawn mobile-first; the reference frame is 340px wide and the app is used on a phone. */
-const VIEWPORT = { width: 390, height: 844 };
+const PHONE = { width: 390, height: 844 };
+/** The console and the portal are desktop products: a 390px window hides their tables behind a scroll. */
+const DESKTOP = { width: 1280, height: 900 };
 
 export interface RunOptions {
   walk: Walk;
-  /** Overrides the walk's target app origin. Guarded like any other host. */
+  /** Overrides the PRIMARY actor's app origin. Guarded like any other host. */
   appOrigin?: string;
   outDir?: string;
   commit?: string;
@@ -35,9 +39,21 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
   const { walk } = options;
   const target = targetFor(walk.target);
   const origin = assertStagingUrl(options.appOrigin ?? target.app).origin;
-  const persona = walk.persona === null ? null : personaFor(walk.persona);
-  // Read before the browser opens: a missing secret should fail in a tenth of a second, not after a page load.
-  const secret = persona === null ? null : passwordFor(persona);
+
+  // Every refusal that can happen without a browser happens here: an unprovisioned persona, a
+  // missing secret, a production host. A run that is going to be refused should cost a tenth of a
+  // second, not a page load.
+  const names = actorsOf(walk);
+  const cast = names.map((name) => {
+    const persona = personaFor(name);
+    const theirTarget = targetFor(persona.app);
+    return {
+      persona,
+      // The primary actor honours --app; a second actor is on its own app and is never overridden.
+      origin: name === walk.persona ? origin : assertStagingUrl(theirTarget.app).origin,
+      targetId: persona.app,
+    };
+  });
 
   const outDir = path.join(options.outDir ?? RECORD_DIR, walk.feature);
   await mkdir(outDir, { recursive: true });
@@ -49,7 +65,13 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
     title: walk.title,
     proves: walk.proves,
     target: { id: target.id, app: origin, api: target.api },
-    persona: persona === null ? null : { id: persona.id, username: persona.username, email: persona.email },
+    persona: describe(cast[0]?.persona),
+    cast: cast.slice(1).map((member) => ({
+      id: member.persona.id,
+      username: member.persona.username,
+      email: member.persona.email,
+      app: member.origin,
+    })),
     ranAt,
     ...(options.commit === undefined ? {} : { commit: options.commit }),
     pass: false,
@@ -59,108 +81,83 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
   };
 
   try {
-    const context = await browser.newContext({ viewport: VIEWPORT });
-    const page = await context.newPage();
+    const actors: Record<string, Actor> = {};
+    const contexts: BrowserContext[] = [];
     let shotIndex = 0;
-    const shoot = async (name: string): Promise<string> => {
+    const shoot = async (name: string, actor: Actor): Promise<string> => {
       shotIndex += 1;
       const file = path.join(outDir, `${String(shotIndex).padStart(2, '0')}-${name}.png`);
-      await page.screenshot({ path: file, fullPage: true });
+      await actor.page.screenshot({ path: file, fullPage: true });
       return file;
     };
 
-    if (persona !== null && secret !== null) {
-      const signedIn = await signIn(page, origin, persona, secret);
-      if (signedIn !== null) {
-        input.abortedBy = signedIn;
-        input.steps = [{ index: 0, description: `sign in as ${persona.id}`, ok: false, detail: signedIn }];
+    for (const member of cast) {
+      // A context each, not a page each: two sessions in one context would share cookies and the
+      // second sign-in would simply replace the first.
+      const context = await browser.newContext({
+        viewport: member.targetId === 'app' ? PHONE : DESKTOP,
+      });
+      contexts.push(context);
+      const page = await context.newPage();
+      const refused = await signIn(page, member.origin, member.persona, member.targetId);
+      if (refused !== null) {
+        input.abortedBy = refused;
+        input.steps = [
+          { index: 0, description: `sign in as ${member.persona.id}`, ok: false, detail: refused },
+        ];
+        input.shots = [
+          await shoot('sign-in-failure', { id: member.persona.id, origin: member.origin, page }),
+        ];
         return await finish(input, outDir);
       }
+      actors[member.persona.id] = { id: member.persona.id, origin: member.origin, page };
     }
 
-    const outcome = await runWalk(walk.steps, { page, origin, shoot });
+    // A signed-out walk still needs a page to drive. It gets one actor, named for nobody.
+    if (cast.length === 0) {
+      const context = await browser.newContext({ viewport: target.id === 'app' ? PHONE : DESKTOP });
+      contexts.push(context);
+      actors['anonymous'] = { id: 'anonymous', origin, page: await context.newPage() };
+    }
+
+    const deps: RunDeps = {
+      actors,
+      primary: cast[0]?.persona.id ?? 'anonymous',
+      shoot,
+    };
+
+    const outcome = await runWalk(walk.steps, deps);
+    const walkPassed = outcome.steps.length > 0 && outcome.steps.every((step) => step.ok);
+    // A failing walk is worth a picture of the screen it failed on, which is the thing a reader wants.
+    if (!walkPassed) {
+      const failed = outcome.steps.find((step) => !step.ok);
+      const where = deps.actors[failed?.actor ?? deps.primary] ?? deps.actors[deps.primary];
+      if (where !== undefined) outcome.shots.push(await shoot('failure', where));
+    }
+
+    // Always, pass or fail: a check that leaves a persona restricted has broken staging for the
+    // next run, and a record that says PASS while it did so would be worse than a failure.
+    if (walk.cleanup !== undefined && walk.cleanup.length > 0) {
+      await runCleanup(walk.cleanup, deps, outcome);
+    }
+
     input.steps = outcome.steps;
     input.shots = outcome.shots;
-    input.pass = outcome.steps.length > 0 && outcome.steps.every((step) => step.ok);
-    // A failing walk is worth a picture of the screen it failed on, which is the thing a reader wants.
-    if (!input.pass) {
-      input.shots = [...input.shots, await shoot('failure')];
-    }
+    input.pass = walkPassed && outcome.steps.every((step) => step.ok);
     return await finish(input, outDir);
   } finally {
     await browser.close();
   }
 }
 
+const describe = (persona: Persona | undefined): RecordInput['persona'] =>
+  persona === undefined ? null : { id: persona.id, username: persona.username, email: persona.email };
+
 async function finish(input: RecordInput, outDir: string): Promise<RunResult> {
   const record = renderRecord(input);
   const recordPath = path.join(outDir, 'result.md');
   await writeFile(recordPath, record, 'utf8');
   return { pass: input.pass, record, recordPath, summary: renderSummary(input) };
-}
-
-/**
- * Signs in through the login form the user uses. Returns null on success, or the reason as a sentence.
- *
- * Deliberately not a sealed cookie: the whole point of a staging check, against `pnpm visual-check`,
- * is that the session is one the deployed backend issued. If sign-in is broken, that is a finding.
- *
- * The password is passed to `fill` and nowhere else. It is never put in a URL, a log line or the record.
- */
-async function signIn(page: Page, origin: string, persona: Persona, secret: string): Promise<string | null> {
-  const loginUrl = assertStagingUrl(new URL('/login', origin).toString()).toString();
-  try {
-    await page.goto(loginUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-    await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => undefined);
-    await typeInto(page, 'input[autocomplete="username"]', persona.username);
-    await typeInto(page, 'input[autocomplete="current-password"]', secret);
-    await page
-      .getByRole('button', { name: /^log in$/i })
-      .first()
-      .click({ timeout: 20_000 });
-  } catch (error) {
-    const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);
-    return `The login form at ${loginUrl} could not be filled in: ${reason}`;
-  }
-
-  // The app navigates away from /login on success. A failure leaves the form up with its own message.
-  await page
-    .waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 30_000 })
-    .catch(() => undefined);
-  if (new URL(page.url()).pathname.startsWith('/login')) {
-    const problem = await page
-      .locator('form')
-      .first()
-      .innerText()
-      .then((text) => text.split('\n').find((line) => /couldn|incorrect|wrong|try again|locked/i.test(line)))
-      .catch(() => undefined);
-    return (
-      `Signing in as ${persona.id} (@${persona.username}) left the browser on /login. ` +
-      (problem === undefined ? 'The form showed no message.' : `The form said: ${problem}`)
-    );
-  }
-  return null;
-}
-
-/**
- * Fills a field and proves the value stuck.
- *
- * The login form is a React controlled input inside a Next.js app served as HTML first and hydrated
- * after. A `fill` that lands between those two sets the DOM value, and hydration then replaces it
- * with the component's empty state — so the form submits blank, the backend is never called, and the
- * browser simply stays on /login with no message. That cost a run here, and it reads exactly like a
- * wrong password, so the fix is to read the value back rather than to wait a hopeful number of
- * milliseconds.
- */
-async function typeInto(page: Page, selector: string, value: string): Promise<void> {
-  const field = page.locator(selector).first();
-  await field.waitFor({ state: 'visible', timeout: 20_000 });
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    await field.fill(value, { timeout: 20_000 });
-    await page.waitForTimeout(250);
-    if ((await field.inputValue()) === value) return;
-  }
-  throw new Error(`${selector} would not keep what was typed into it (the page may not have hydrated)`);
 }
 
 export type { Browser };
