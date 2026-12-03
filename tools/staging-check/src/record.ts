@@ -40,7 +40,8 @@ export interface RecordInput {
   abortedBy?: string;
 }
 
-const tick = (ok: boolean): string => (ok ? 'pass' : 'FAIL');
+const tick = (step: { ok: boolean; skipped?: boolean }): string =>
+  step.skipped === true ? 'skip' : step.ok ? 'pass' : 'FAIL';
 
 export function renderRecord(input: RecordInput): string {
   const failed = input.steps.find((step) => !step.ok);
@@ -75,7 +76,7 @@ export function renderRecord(input: RecordInput): string {
     }
     const who = step.actor === undefined ? '' : ` _(${step.actor})_`;
     lines.push(
-      `${String(step.index)}. ${tick(step.ok)} — ${step.description}${who}${step.detail === undefined ? '' : `\n   - ${step.detail}`}`,
+      `${String(step.index)}. ${tick(step)} — ${step.description}${who}${step.detail === undefined ? '' : `\n   - ${step.detail}`}`,
     );
   }
   if (input.abortedBy !== undefined) {

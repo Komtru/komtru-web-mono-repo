@@ -9,6 +9,7 @@ import {
   UnknownActor,
   actorFor,
   actorsOf,
+  resolve,
   runCleanup,
   runWalk,
   type Actor,
@@ -49,12 +50,15 @@ function stubPage(options: { failOn?: string } = {}): { page: never; calls: stri
       isVisible: () => Promise.resolve(false),
     }),
   });
+  const byName = (kind: string) => (name: string) => locator(`${kind}:${name}`);
   const page = {
     url: () => 'https://staging.komtru.com/home',
     goto: (url: string) => did(`goto ${url}`),
     waitForLoadState: () => Promise.resolve(undefined),
     locator,
     getByText: locator,
+    getByLabel: byName('label'),
+    getByRole: (role: string, options: { name: string }) => locator(`${role}:${options.name}`),
     screenshot: () => Promise.resolve(Buffer.alloc(0)),
   };
   return { page: page as never, calls };
@@ -139,6 +143,42 @@ describe('putting staging back', () => {
     const outcome = await runWalk([], deps);
     await runCleanup([{ click: 'button' }, { go: '/check' }], deps, outcome);
     expect(outcome.steps.map((step) => step.ok)).toEqual([false, true]);
+  });
+});
+
+describe('naming the thing on the screen', () => {
+  // The names go to Playwright as anchored regexes, not plain strings, so that a curly apostrophe in
+  // a walk still finds a label the app wrote with `&apos;`. The stub returns the pattern so a test can
+  // assert what the control would and would not match.
+  const page = {
+    locator: (selector: string) => `css:${selector}`,
+    getByLabel: (name: RegExp) => `label:${name.source}`,
+    getByRole: (role: string, options: { name: RegExp }) => ({ role, name: options.name }),
+  } as never;
+
+  const roleName = (selector: string): RegExp =>
+    (resolve(page, selector) as unknown as { name: RegExp }).name;
+
+  it('reads a label, a button, a link and a radio by the words a user sees', () => {
+    expect(resolve(page, 'label:Agreed price')).toBe('label:^Agreed\\s+price$');
+    expect(roleName('button:Send invite').test('Send invite')).toBe(true);
+    expect(roleName('link:Back to your trades').test('Back to your trades')).toBe(true);
+    expect(roleName('radio:Full refund to the buyer').test('Full refund to the buyer')).toBe(true);
+  });
+
+  it('matches a control exactly, because one screen holds both “Cancel this request” and “Cancel request”', () => {
+    const name = roleName('button:Cancel request');
+    expect(name.test('Cancel request')).toBe(true);
+    expect(name.test('Cancel this request')).toBe(false);
+  });
+
+  it('still finds a label whose apostrophe the app wrote as &apos;', () => {
+    expect(roleName('button:Who\u2019s the seller?').test("Who's the seller?")).toBe(true);
+  });
+
+  it('leaves anything without a prefix as the CSS selector it always was', () => {
+    expect(resolve(page, 'a[href^="/trade/"]')).toBe('css:a[href^="/trade/"]');
+    expect(resolve(page, 'input[autocomplete="username"]')).toBe('css:input[autocomplete="username"]');
   });
 });
 

@@ -23,6 +23,14 @@ type Action =
   | { click: string }
   /** Types into a field. A value that looks like an address or a number is checked against the registry. */
   | { fill: string; value: string }
+  /**
+   * Picks an option by the words on it. `fill` cannot drive a `<select>`, and the apps use real
+   * ones — the state and city of a delivery address, the role on an invitation.
+   *
+   * By label, never by value: a value is an id the walk would have to know from the database, and
+   * a walk that knew that would be asserting against the database rather than against the screen.
+   */
+  | { select: string; option: string }
   | { waitFor: string }
   /** The assertion a user would make: this text is on the screen. */
   | { expectText: string }
@@ -42,6 +50,18 @@ export type Step = Action & {
    * test refuses a walk that points a step at somebody who was never signed in.
    */
   actor?: string;
+  /**
+   * Skip this step, and say so in the record, when its control is not on the screen.
+   *
+   * For ONE situation only: a control that legitimately appears on one path and not another, where
+   * both paths are a pass. The delivery-address block is the case this exists for — the picker shows
+   * the form on an account with no saved address and a chosen address on every run after, and the
+   * walk must work on both without a conditional.
+   *
+   * Never put it on an assertion. A skipped `expectText` would turn a broken screen into a pass,
+   * which is the one thing this harness must not do.
+   */
+  optional?: boolean;
 };
 
 export type WalkStatus = 'implemented' | 'stub';
@@ -102,6 +122,8 @@ export interface StepOutcome {
   actor?: string;
   /** True for a step that ran after the walk, to put staging back. */
   cleanup?: boolean;
+  /** True for an `optional` step whose control was not on this run's screen. Not a pass, not a failure. */
+  skipped?: boolean;
 }
 
 export interface WalkOutcome {
@@ -111,16 +133,88 @@ export interface WalkOutcome {
 
 const TIMEOUT = 20_000;
 
+/**
+ * The screen's words, matched without caring which apostrophe or quote glyph the app used.
+ *
+ * `BuyerStages.tsx` writes `you&apos;re`, which renders as U+0027, while the surrounding copy and
+ * these walks are written with U+2019. A walk that asserts the typography fails on a screen that is
+ * perfectly correct for a user, which is exactly the false alarm a staging check must not raise — the
+ * check is about whether the person can do the thing, not about which glyph the markup chose.
+ * Whitespace is loosened for the same reason: JSX wrapping turns one space into a newline.
+ *
+ * It must be used for `expectNoText` too. A negative assertion built from a plain string would miss
+ * the forbidden text whenever the glyphs differed, and report a pass for a screen still showing it.
+ */
+export function textMatcher(expected: string): RegExp {
+  return new RegExp(looseSource(expected), 'i');
+}
+
+/**
+ * The same tolerance for an accessible name, but anchored, so it stays an EXACT match.
+ *
+ * `resolve` uses `exact: true` on purpose: the trade workspace carries both "Cancel this request"
+ * and "Cancel request", the opener and the confirm, and a substring match would click whichever came
+ * first. Playwright ignores `exact` when given a RegExp, so exactness has to come back as `^…$`.
+ */
+export function nameMatcher(expected: string): RegExp {
+  return new RegExp(`^${looseSource(expected)}$`, 'i');
+}
+
+function looseSource(expected: string): string {
+  return expected
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/['‘’ʼ]/g, "['‘’ʼ]")
+    .replace(/["“”]/g, '["“”]')
+    .replace(/\s+/g, '\\s+');
+}
+
 export function describeStep(step: Step): string {
   if (step.as !== undefined) return step.as;
   if ('go' in step) return `open ${step.go}`;
   if ('click' in step) return `click ${step.click}`;
   if ('fill' in step) return `fill ${step.fill}`;
+  if ('select' in step) return `choose “${step.option}”`;
   if ('waitFor' in step) return `wait for ${step.waitFor}`;
   if ('expectText' in step) return `see “${step.expectText}”`;
   if ('expectNoText' in step) return `do not see “${step.expectNoText}”`;
   if ('expectUrl' in step) return `be on ${step.expectUrl}`;
   return `screenshot ${step.shot}`;
+}
+
+/**
+ * How a step names the thing on the screen.
+ *
+ * A bare string is a CSS selector, as it always was. The four prefixes are what a walk should
+ * normally use, and they exist because these apps do not put `name` or `id` on their fields: the
+ * ui-kit `TextField` renders a `<label htmlFor>` pointing at a React `useId()`, so there is nothing
+ * stable to write CSS against. Worse, a walk written against class names would be asserting on the
+ * markup rather than on what a user can see, which is the one thing a staging check is for.
+ *
+ *   label:Agreed price      the field under that label
+ *   button:Send invite      the button with that accessible name, exactly
+ *   link:Back to your trades
+ *   radio:Full refund to the buyer
+ *
+ * `button:` and `link:` match exactly, not by substring. A screen with both "Cancel this request"
+ * and "Cancel request" on it is not hypothetical — the trade workspace has exactly that pair, the
+ * opener and the confirm — and a substring match would click whichever happened to come first.
+ */
+export function resolve(page: Page, selector: string): ReturnType<Page['locator']> {
+  const split = selector.indexOf(':');
+  const kind = split === -1 ? '' : selector.slice(0, split);
+  const name = selector.slice(split + 1);
+  switch (kind) {
+    case 'label':
+      return page.getByLabel(nameMatcher(name));
+    case 'button':
+      return page.getByRole('button', { name: nameMatcher(name) });
+    case 'link':
+      return page.getByRole('link', { name: nameMatcher(name) });
+    case 'radio':
+      return page.getByRole('radio', { name: nameMatcher(name) });
+    default:
+      return page.locator(selector);
+  }
 }
 
 /** True when a typed value is something that could be messaged, so it must be a registered persona. */
@@ -211,6 +305,10 @@ async function performAll(
       outcome.steps.push({ ...common, ok: true });
     } catch (error) {
       const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);
+      if (step.optional === true) {
+        outcome.steps.push({ ...common, ok: true, skipped: true, detail: 'not on the screen on this run' });
+        continue;
+      }
       outcome.steps.push({ ...common, ok: false, detail: reason });
       if (mode.stopOnFailure) return;
     }
@@ -227,29 +325,44 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
     return;
   }
   if ('click' in step) {
-    await page.locator(step.click).first().click({ timeout: TIMEOUT });
+    await resolve(page, step.click).first().click({ timeout: TIMEOUT });
     await settle(page);
     return;
   }
   if ('fill' in step) {
     const value = looksAddressable(step.value) ? assertSafeRecipient(step.value) : step.value;
-    await page.locator(step.fill).first().fill(value, { timeout: TIMEOUT });
+    await resolve(page, step.fill).first().fill(value, { timeout: TIMEOUT });
+    return;
+  }
+  if ('select' in step) {
+    // The city list is fetched after the state is chosen, so the option a walk wants may not be in
+    // the DOM yet. Playwright's auto-wait covers the element, not its children.
+    const field = resolve(page, step.select).first();
+    await field.waitFor({ state: 'visible', timeout: TIMEOUT });
+    // `attached`, NOT the default `visible`: an <option> inside a native <select> has no layout box,
+    // so Playwright reports it hidden and a visible-wait can never pass. This wait is here to let an
+    // async catalogue arrive — the states list is fetched — so attachment is exactly what to wait for.
+    await field
+      .locator('option', { hasText: textMatcher(step.option) })
+      .first()
+      .waitFor({ state: 'attached', timeout: TIMEOUT });
+    await field.selectOption({ label: step.option }, { timeout: TIMEOUT });
     return;
   }
   if ('waitFor' in step) {
-    await page.locator(step.waitFor).first().waitFor({ state: 'visible', timeout: TIMEOUT });
+    await resolve(page, step.waitFor).first().waitFor({ state: 'visible', timeout: TIMEOUT });
     return;
   }
   if ('expectText' in step) {
     await page
-      .getByText(step.expectText, { exact: false })
+      .getByText(textMatcher(step.expectText))
       .first()
       .waitFor({ state: 'visible', timeout: TIMEOUT });
     return;
   }
   if ('expectNoText' in step) {
     const found = await page
-      .getByText(step.expectNoText, { exact: false })
+      .getByText(textMatcher(step.expectNoText))
       .first()
       .isVisible()
       .catch(() => false);

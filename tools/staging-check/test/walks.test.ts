@@ -36,8 +36,10 @@ describe('the walk registry', () => {
   });
 
   it('refuses to run a stub rather than passing it', () => {
-    expect(() => walkFor('F-031')).toThrow(NoSuchWalk);
-    expect(() => walkFor('F-031')).toThrow(/stub/);
+    const stub = walks.find((candidate) => candidate.status === 'stub');
+    expect(stub, 'this test needs at least one stub to be meaningful').toBeDefined();
+    expect(() => walkFor((stub as NonNullable<typeof stub>).feature)).toThrow(NoSuchWalk);
+    expect(() => walkFor((stub as NonNullable<typeof stub>).feature)).toThrow(/stub/);
   });
 
   it('names the defined walks when asked for one that does not exist', () => {

@@ -57,25 +57,140 @@ export const WALKS: Readonly<Record<string, Walk>> = Object.freeze({
     ],
   },
 
+  // The stub this replaces was titled "Cancel, expire and refund a trade" and its `proves` described
+  // a funded trade refunded on cancellation. That is F-030, which is already Done. F-031 is the
+  // lifecycle EXCEPTIONS — WD-01 withdrawal, IE-03 inspection extension, and the trade extras
+  // SP-M20 to SP-M22 and SP-M24 — and the walk below is written against that feature instead.
   'F-031': {
     feature: 'F-031',
-    title: 'Cancel, expire and refund a trade',
+    title: 'Lifecycle exceptions: expiry, withdrawal and inspection updates',
     target: 'app',
     persona: 'buyer',
     proves:
-      'A buyer can cancel a trade they proposed and see it end as cancelled, and a funded trade cancelled by ' +
-      'agreement refunds the buyer: the trade reads REFUNDED and the refund is stated in the workspace with its amount.',
+      'A buyer can withdraw a trade request they sent before the other side answers: they propose a trade to a ' +
+      'named seller, see it waiting, withdraw it with a reason, and the trade ends on WD-01 — the withdrawal is ' +
+      'recorded, the trade status reads “Withdrawal recorded”, the payment state reads “Not funded”, and the ' +
+      'screen states that no funds were received. The trade extras reachable without a trade — SP-M20 scan, ' +
+      'SP-M21 history, SP-M24 notifications — open and draw their own content. ' +
+      'This is NOT the whole feature, and a pass must not be read as one. It does not prove IE-03, the ' +
+      'inspection extension, which needs a funded, shipped and delivered trade; it does not prove SP-M22, which ' +
+      'is an honest placeholder on a route keyed by a trade id this walk cannot name; and it does not prove ' +
+      'expiry, which on staging today cannot be observed at all. ' +
+      '**Finding (2026-12-03):** the SP-M21 history row names nobody’s item — it shows the amount, the counterparty and the outcome, so a person scanning their history cannot see WHAT was traded, while the search box above it offers to “Search by item, seller or code”. See “What this does not prove” in ' +
+      'docs/runbooks/staging-check.md.',
     sideEffects: [
-      'Writes: creates a trade, then cancels it. Both are permanent rows on staging.',
-      'Money: a funded leg moves real staging escrow balances and writes a refund — never run it against production.',
-      'Messages: cancellation and refund notices go to both parties. Both must be registry personas, or a real person is emailed.',
-      'Needs a second persona (seller) signed in in a second browser context, which no implemented walk does yet.',
+      'Writes: one delivery address on the buyer persona, the first time this runs. Kept, not deleted: the ' +
+        'proposal form cannot be completed without one, and re-creating it every run would be the noisier choice.',
+      'Writes: one trade, proposed and then withdrawn in the same run. Both rows are permanent on staging. ' +
+        'No money moves — the trade never reaches PENDING_PAYMENT, so nothing is ever funded or refunded.',
+      'Messages: a proposal notice and a withdrawal notice to staging-check-seller@komtru.invalid, a registry ' +
+        'persona on a reserved TLD that resolves nowhere. Staging sends real email, so no other address may ever ' +
+        'be typed into the seller field.',
     ],
-    status: 'stub',
-    steps: [],
-    blockedBy:
-      'Two-persona walks and a funding step. Funding on staging needs the payment provider’s sandbox, and nothing ' +
-      'in this harness drives it yet.',
+    status: 'implemented',
+    steps: [
+      // The extras that read, first: if the deployment is broken this run says so before it has
+      // written a trade to staging. SP-M21, the history, comes at the END instead — with no trades
+      // on the account it draws only its empty state, and its search box and outcome filters are
+      // not on the screen to assert.
+      { go: '/scan', as: 'open scan a Trade Code (SP-M20)' },
+      { expectText: 'Scan' },
+      // Headless Chromium has no camera, so what a walk sees is the typed-code fallback. That is the
+      // same half the visual check covered; the camera path is untested on a device either way.
+      { expectText: 'Trade Code', as: 'the typed-code fallback is offered' },
+      { shot: 'SP-M20-scan' },
+
+      { go: '/alerts', as: 'open notifications (SP-M24)' },
+      { expectText: 'Notifications' },
+      { shot: 'SP-M24-alerts' },
+
+      // WD-01 proper. A request has to exist before it can be withdrawn, so the walk sends one.
+      { go: '/trade/new?side=buy', as: 'start a trade as the buyer' },
+      { expectText: 'Tell us what you’re buying' },
+      { fill: 'label:Who’s the seller?', value: SELLER, as: 'name the seller by their handle' },
+      { click: 'label:What are you buying?', as: 'leave the field, which runs the lookup' },
+      { expectText: 'Profile found', as: 'the seller was found on staging' },
+      { fill: 'label:What are you buying?', value: 'Staging check power bank' },
+      { fill: 'label:Agreed price', value: '50000' },
+      { expectText: 'We detected the category: Electronics', as: 'the trade standard was matched' },
+      { expectNoText: 'You can’t buy on this account right now', as: 'the buyer is not restricted' },
+      { click: 'button:Continue' },
+
+      { expectText: 'Item & delivery' },
+      // With no saved address the picker opens its own form. On a later run the saved address is
+      // chosen for the buyer and the form is not there, which is why these steps come before a
+      // `Continue` that works either way.
+      { fill: 'label:Name for this address', value: 'Staging check address', optional: true },
+      { fill: 'label:Recipient name', value: 'Staging Check Buyer', optional: true },
+      // A persona number, so `assertSafeRecipient` lets it through. Anything else would be a real
+      // phone number on a real delivery row.
+      { fill: 'label:Recipient phone', value: '+442079460101', optional: true },
+      { fill: 'label:Street address', value: '1 Staging Check Way', optional: true },
+      { select: 'label:State', option: 'Lagos', optional: true },
+      { select: 'label:City', option: 'Ikeja', optional: true },
+      { click: 'button:Save address', optional: true },
+      { expectNoText: 'We couldn’t save that address', as: 'the address was accepted' },
+      // Saving collapses the form into the address picker, which re-renders Continue. Clicking the
+      // old button looks like a pass to Playwright and silently leaves the flow on Item & delivery,
+      // which is exactly how this walk failed at “Trade terms” until the wait was added. The picker's
+      // own control is the signal that the new layout, and so the new button, is on the screen.
+      { expectText: 'Add a new address', as: 'the saved address is now the chosen one' },
+      { click: 'button:Continue' },
+
+      { expectText: 'Trade terms' },
+      { expectText: 'Free before shipment', as: 'the cancellation term a withdrawal relies on' },
+      { click: 'button:Review' },
+
+      { expectText: 'Before you send' },
+      { shot: 'CT-B4-review' },
+      { click: 'button:Send Trade proposal' },
+      { expectText: 'Sent to Staging Check Seller', as: 'the proposal reached the seller (CT-B5)' },
+      { expectText: 'Your Trade Code' },
+      { shot: 'CT-B5-sent' },
+
+      { go: '/trades', as: 'open the buyer’s trades' },
+      { expectText: 'Your Trades' },
+      { expectText: 'Sent', as: 'the new request is waiting for the seller’s answer' },
+      { click: 'a[href^="/trade/"]', as: 'open the trade' },
+      { expectText: 'Request sent', as: 'the workspace shows it waiting on them' },
+      { expectText: 'you can change your mind until they accept', as: 'withdrawal is offered' },
+      { shot: 'WD-01-before' },
+
+      { click: 'button:Cancel this request', as: 'withdraw the request' },
+      { waitFor: 'label:Reason (optional)', as: 'the confirmation asks for a reason' },
+      { expectText: 'Nothing has been paid.' },
+      {
+        fill: 'label:Reason (optional)',
+        value: 'Staging check: withdrawing the request this check created.',
+      },
+      // Exactly, not by substring: "Cancel this request" is still on the screen behind the sheet.
+      { click: 'button:Cancel request', as: 'confirm the withdrawal' },
+
+      { expectText: 'Your withdrawal is recorded', as: 'WD-01 — the withdrawal is recorded' },
+      { expectText: 'Withdrawal recorded', as: 'the trade status says so' },
+      { expectText: 'Not funded', as: 'the payment state says so' },
+      { expectText: 'No funds are recorded as received' },
+      { expectNoText: 'We couldn’t cancel', as: 'nothing failed on the way' },
+      { shot: 'WD-01-withdrawal-recorded' },
+
+      // SP-M21 — and the withdrawn trade is where a user would go looking for it afterwards.
+      { go: '/trades/history', as: 'open the trade history (SP-M21)' },
+      { expectText: 'History' },
+      { expectNoText: 'No trades yet', as: 'the history has something in it now' },
+      // The search box carries its words in `aria-label`/`placeholder`, not in text content, so
+      // `expectText` (getByText) can never see it. `label:` is getByLabel, which reads the aria-label.
+      { waitFor: 'label:Search by item, seller or code', as: 'the history can be searched' },
+      // What the row actually carries: the counterparty, the amount and the outcome. NOT the item
+      // name — see the finding in the record. Asserting the counterparty and "Cancelled" proves the
+      // withdrawn trade reached the history and is shown as ended, which is what F-031 is about.
+      { expectText: 'Staging Check Seller', as: 'the withdrawn trade is in the history' },
+      { expectText: 'Cancelled', as: 'and it is shown as ended, not still live' },
+      { shot: 'SP-M21-history' },
+      { click: 'button:Cancelled', as: 'filter to the trades that ended' },
+      { expectText: 'Staging Check Seller', as: 'it is filed under the ended trades' },
+      { expectNoText: 'No trades match', as: 'the filter found it' },
+      { shot: 'SP-M21-history-cancelled' },
+    ],
   },
 
   'F-035': {
