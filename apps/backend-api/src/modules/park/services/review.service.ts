@@ -440,13 +440,18 @@ export async function assignApplication(
     );
   }
   const taken = await takeCase(db, { actor: input.actor, caseId: app.caseId });
-  await db.transaction(async (tx) => {
+  // The status is read again under the row lock: it may have moved between the first read and now, and the
+  // answer says what it is, not what it was expected to become.
+  const status = await db.transaction(async (tx) => {
     const [locked] = await tx
       .select()
       .from(parkHubApplications)
       .where(eq(parkHubApplications.id, app.id))
       .for('update');
-    if (locked?.status !== 'SUBMITTED') return; // already IN_REVIEW, or decided meanwhile
+    if (!locked) throw new ApiError(404, 'NOT_FOUND', 'Application not found');
+    if (locked.status !== 'SUBMITTED' || !canTransition(locked.status, 'IN_REVIEW')) {
+      return locked.status; // already IN_REVIEW, or decided meanwhile
+    }
     await tx
       .update(parkHubApplications)
       .set({ status: 'IN_REVIEW', updatedAt: new Date() })
@@ -458,8 +463,9 @@ export async function assignApplication(
       actorType: 'STAFF',
       actorUserId: input.actor.userId,
     });
+    return 'IN_REVIEW';
   });
-  return { applicationId: app.id, status: 'IN_REVIEW', ownerUserId: taken.ownerUserId };
+  return { applicationId: app.id, status, ownerUserId: taken.ownerUserId };
 }
 
 /**

@@ -11,6 +11,7 @@ import { ApiError } from '../../../platform/errors.js';
 import { publish, type Tx } from '../../../platform/events/publish.js';
 import { users, VERIFICATION_LEVELS } from '../../identity/index.js';
 import { addParkOperator, logisticsCompanyMembers } from '../../logistics/index.js';
+import { IDENTITY_VERIFIED_LEVEL } from '../domain/evidence.js';
 import { parkHubLifecycleChanged, parkHubSuspended } from '../domain/events.js';
 import {
   canTransitionHub,
@@ -275,12 +276,18 @@ export async function changePrimaryAgent(
       if (hub.status === 'PENDING')
         throw invalid(hub, 'A hub that is not yet active has no agents to change');
       const [target] = await tx
-        .select({ status: users.status })
+        .select({ status: users.status, level: users.verificationLevel })
         .from(users)
         .where(eq(users.id, input.newPrimaryUserId));
       if (target?.status !== 'ACTIVE') {
         throw new ApiError(422, 'VALIDATION_FAILED', 'That account cannot run a hub', undefined, [
           { path: 'newPrimaryUserId', message: 'must be an active account' },
+        ]);
+      }
+      // The same identity gate activation applies: release rights over custody never go to an unverified account.
+      if (Math.max(VERIFICATION_LEVELS.indexOf(target.level), 0) < IDENTITY_VERIFIED_LEVEL) {
+        throw new ApiError(422, 'VALIDATION_FAILED', 'That account cannot run a hub', undefined, [
+          { path: 'newPrimaryUserId', message: 'must have a verified identity' },
         ]);
       }
       const live = await tx

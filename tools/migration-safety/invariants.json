@@ -214,7 +214,7 @@
     {
       "table": "park.park_hubs",
       "name": "park_hubs_one_live_claim",
-      "definition": "CREATE UNIQUE INDEX park_hubs_one_live_claim ON park.park_hubs USING btree (lower(btrim(operator_name)), lower(btrim(branch)), city_id, lower(btrim(address_line))) WHERE (status = ANY (ARRAY['PENDING'::park.hub_status, 'ACTIVE'::park.hub_status, 'SUSPENDED'::park.hub_status]))"
+      "definition": "CREATE UNIQUE INDEX park_hubs_one_live_claim ON park.park_hubs USING btree (lower(btrim(regexp_replace(operator_name, '\\s+'::text, ' '::text, 'g'::text))), lower(btrim(regexp_replace(branch, '\\s+'::text, ' '::text, 'g'::text))), city_id, lower(btrim(regexp_replace(address_line, '\\s+'::text, ' '::text, 'g'::text)))) WHERE (status = ANY (ARRAY['PENDING'::park.hub_status, 'ACTIVE'::park.hub_status, 'SUSPENDED'::park.hub_status]))"
     },
     {
       "table": "risk.review_cases",

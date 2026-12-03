@@ -199,7 +199,7 @@ CREATE INDEX "park_applications_status_idx" ON "park"."park_hub_applications" US
 CREATE INDEX "park_applications_city_idx" ON "park"."park_hub_applications" USING btree ("city_id","status");--> statement-breakpoint
 CREATE INDEX "park_hub_events_hub_idx" ON "park"."park_hub_events" USING btree ("hub_id","created_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "park_hubs_code_unique" ON "park"."park_hubs" USING btree ("code");--> statement-breakpoint
-CREATE UNIQUE INDEX "park_hubs_one_live_claim" ON "park"."park_hubs" USING btree (lower(btrim("operator_name")),lower(btrim("branch")),"city_id",lower(btrim("address_line"))) WHERE "park"."park_hubs"."status" IN ('PENDING', 'ACTIVE', 'SUSPENDED');--> statement-breakpoint
+CREATE UNIQUE INDEX "park_hubs_one_live_claim" ON "park"."park_hubs" USING btree (lower(btrim(regexp_replace("operator_name", '\s+', ' ', 'g'))),lower(btrim(regexp_replace("branch", '\s+', ' ', 'g'))),"city_id",lower(btrim(regexp_replace("address_line", '\s+', ' ', 'g')))) WHERE "park"."park_hubs"."status" IN ('PENDING', 'ACTIVE', 'SUSPENDED');--> statement-breakpoint
 CREATE INDEX "park_hubs_serving_city_idx" ON "park"."park_hubs" USING btree ("city_id") WHERE "park"."park_hubs"."status" = 'ACTIVE' AND "park"."park_hubs"."operating_state" = 'OPEN';--> statement-breakpoint
 CREATE INDEX "park_hubs_city_status_idx" ON "park"."park_hubs" USING btree ("city_id","status");--> statement-breakpoint
 CREATE INDEX "park_custody_events_parcel_idx" ON "park"."park_custody_events" USING btree ("parcel_id","occurred_at");--> statement-breakpoint

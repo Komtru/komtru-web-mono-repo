@@ -40,10 +40,10 @@ export const parkHubs = park.table(
     uniqueIndex('park_hubs_code_unique').on(table.code),
     uniqueIndex('park_hubs_one_live_claim')
       .on(
-        sql`lower(btrim(${table.operatorName}))`,
-        sql`lower(btrim(${table.branch}))`,
+        sql`lower(btrim(regexp_replace(${table.operatorName}, '\\s+', ' ', 'g')))`,
+        sql`lower(btrim(regexp_replace(${table.branch}, '\\s+', ' ', 'g')))`,
         table.cityId,
-        sql`lower(btrim(${table.addressLine}))`,
+        sql`lower(btrim(regexp_replace(${table.addressLine}, '\\s+', ' ', 'g')))`,
       )
       .where(sql`${table.status} IN ('PENDING', 'ACTIVE', 'SUSPENDED')`),
     // T-090: the coverage question "which cities have an active, open hub" is asked on every ship step.

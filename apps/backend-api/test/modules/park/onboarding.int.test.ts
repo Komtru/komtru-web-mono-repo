@@ -351,6 +351,26 @@ describe.runIf(infraEnabled)('hub onboarding (T-091)', () => {
       expect(detail.evidence.hubDetails.duplicateOf).toMatch(/^H-JIB-/);
       expect(detail.unresolved).toContain('DUPLICATE_HUB');
     });
+
+    it('treats internal runs of whitespace as the same terminal, in the comparison and in the index', async () => {
+      const ports = stubPorts();
+      const reviewer = await staff();
+      const first = await ready(ports, reviewer);
+      await approve(ports, reviewer, first.applicationId);
+      const second = await submitted(ports, {
+        operatorName: 'GOD  is   good motors',
+        addressLine: 'jibowu   bus terminal, lagos mainland',
+      });
+      const detail = await getApplicationDetail(deps(ports), { applicationId: second.applicationId });
+      expect(detail.evidence.hubDetails.duplicateOf).toMatch(/^H-JIB-/);
+      await expect(
+        t.owner().query(
+          `INSERT INTO park.park_hubs (code, name, operator_name, branch, city_id, address_line, status)
+           SELECT 'H-ZZZ-001', name, regexp_replace(operator_name, ' ', '   ', 'g'), branch, city_id, address_line, 'PENDING'
+           FROM park.park_hubs LIMIT 1`,
+        ),
+      ).rejects.toMatchObject({ constraint: 'park_hubs_one_live_claim' });
+    });
   });
 
   describe('deciding', () => {
@@ -372,6 +392,41 @@ describe.runIf(infraEnabled)('hub onboarding (T-091)', () => {
       await expect(
         assignApplication(db(), { actor: registrar, applicationId: reg.id }),
       ).rejects.toMatchObject({ status: 403 });
+    });
+
+    it('keeps a TrustOps-registered draft away from the agent: no edit, no submit, until staff submit it', async () => {
+      const ports = stubPorts();
+      await ensureParkCompany(t.owner());
+      const registrar = await staff();
+      const agent = await seedUser(t.app());
+      const draft = completeDraft(ports, registrar.userId);
+      const reg = await registerDraft(deps(ports), { actor: registrar, agentUserId: agent.userId, draft });
+      await expect(
+        saveDraft(deps(ports), agent.userId, { operatorName: 'Agent edit' }),
+      ).rejects.toMatchObject({ status: 409 });
+      await expect(
+        submitApplication(deps(ports), { userId: agent.userId, applicationId: reg.id, mode: 'SUBMIT' }),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(await count(`SELECT count(*) AS n FROM park.park_hub_applications WHERE status = 'DRAFT'`)).toBe(
+        1,
+      );
+      await submitRegistration(deps(ports), { actor: registrar, applicationId: reg.id });
+      expect(
+        await count(`SELECT count(*) AS n FROM park.park_hub_applications WHERE status = 'SUBMITTED'`),
+      ).toBe(1);
+    });
+
+    it('answers an assignment with the real status when the application is already in review', async () => {
+      const ports = stubPorts();
+      const { applicationId } = await submitted(ports);
+      const first = await assignApplication(db(), { actor: await staff(), applicationId });
+      expect(first.status).toBe('IN_REVIEW');
+      await t
+        .owner()
+        .query(`UPDATE park.park_hub_applications SET status = 'REJECTED' WHERE id = $1`, [applicationId]);
+      await expect(assignApplication(db(), { actor: await staff(), applicationId })).rejects.toMatchObject({
+        status: 409,
+      });
     });
 
     it('requires a reason and a policy citation, and the case to be taken by the decider', async () => {

@@ -66,10 +66,10 @@ export async function duplicateHubOf(db: Reader, app: ParkHubApplication): Promi
     .from(parkHubs)
     .where(
       and(
-        sql`lower(btrim(${parkHubs.operatorName})) = ${normalise(app.operatorName)}`,
-        sql`lower(btrim(${parkHubs.branch})) = ${normalise(app.branchName)}`,
+        sql`lower(btrim(regexp_replace(${parkHubs.operatorName}, '\\s+', ' ', 'g'))) = ${normalise(app.operatorName)}`,
+        sql`lower(btrim(regexp_replace(${parkHubs.branch}, '\\s+', ' ', 'g'))) = ${normalise(app.branchName)}`,
         eq(parkHubs.cityId, app.cityId),
-        sql`lower(btrim(${parkHubs.addressLine})) = ${normalise(app.addressLine)}`,
+        sql`lower(btrim(regexp_replace(${parkHubs.addressLine}, '\\s+', ' ', 'g'))) = ${normalise(app.addressLine)}`,
         inArray(parkHubs.status, ['PENDING', 'ACTIVE', 'SUSPENDED']),
         app.hubId ? ne(parkHubs.id, app.hubId) : undefined,
       ),

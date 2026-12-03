@@ -28,7 +28,7 @@ import {
   type DocumentType,
 } from '../domain/application.js';
 import { parkApplicationSubmitted } from '../domain/events.js';
-import { LIVE_STATUSES, type ParkApplicationStatus } from '../domain/status.js';
+import { LIVE_STATUSES, canTransition, type ParkApplicationStatus } from '../domain/status.js';
 import {
   parkApplicationDocuments,
   parkApplicationEvents,
@@ -98,6 +98,22 @@ export interface ApplicantApplicationView {
 
 const EDITABLE: readonly ParkApplicationStatus[] = ['DRAFT', 'CHANGES_REQUESTED'];
 
+/**
+ * A draft TrustOps registered for an agent belongs to the registering staff member until they submit it
+ * (`lockRegistered`). The agent's own routes refuse it, so the agent cannot edit or submit what staff are
+ * still filling in. Owner question: is that the right default?
+ */
+const isRegistrarDraft = (app: Pick<ParkHubApplication, 'origin' | 'status'>): boolean =>
+  app.origin === 'TRUSTOPS_REGISTERED' && app.status === 'DRAFT';
+
+const registrarDraftRefusal = () =>
+  new ApiError(
+    409,
+    'CONFLICT',
+    'This application is being prepared for you by our team',
+    'It becomes yours to review once they submit it.',
+  );
+
 export const validation = (
   title: string,
   fieldErrors: { path: string; message: string }[],
@@ -162,7 +178,7 @@ export async function toApplicantView(
       ? { outcome: decision.toStatus, reason: decision.reason, decidedAt: decision.createdAt }
       : null,
     hub: app.hubId && code ? { id: app.hubId, code } : null,
-    canEdit: EDITABLE.includes(app.status),
+    canEdit: EDITABLE.includes(app.status) && !isRegistrarDraft(app),
     submissionCount: app.submissionCount,
     submittedAt: app.submittedAt,
     decidedAt: app.decidedAt,
@@ -388,6 +404,7 @@ export async function saveDraft(
       }
     }
     if (!app) throw new Error('park: a draft conflicted on creation and then vanished');
+    if (isRegistrarDraft(app)) throw registrarDraftRefusal();
     if (!EDITABLE.includes(app.status)) {
       throw new ApiError(
         409,
@@ -536,7 +553,8 @@ export async function submitApplication(
       )
       .for('update');
     if (!app) throw notFound();
-    if (app.status !== expected) {
+    if (isRegistrarDraft(app)) throw registrarDraftRefusal();
+    if (app.status !== expected || !canTransition(app.status, 'SUBMITTED')) {
       throw new ApiError(
         409,
         'INVALID_TRANSITION',

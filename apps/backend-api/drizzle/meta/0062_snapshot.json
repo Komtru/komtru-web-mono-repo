@@ -11777,13 +11777,13 @@
           "name": "park_hubs_one_live_claim",
           "columns": [
             {
-              "expression": "lower(btrim(\"operator_name\"))",
+              "expression": "lower(btrim(regexp_replace(\"operator_name\", '\\s+', ' ', 'g')))",
               "asc": true,
               "isExpression": true,
               "nulls": "last"
             },
             {
-              "expression": "lower(btrim(\"branch\"))",
+              "expression": "lower(btrim(regexp_replace(\"branch\", '\\s+', ' ', 'g')))",
               "asc": true,
               "isExpression": true,
               "nulls": "last"
@@ -11795,7 +11795,7 @@
               "nulls": "last"
             },
             {
-              "expression": "lower(btrim(\"address_line\"))",
+              "expression": "lower(btrim(regexp_replace(\"address_line\", '\\s+', ' ', 'g')))",
               "asc": true,
               "isExpression": true,
               "nulls": "last"

@@ -17,7 +17,7 @@ import type { StaffActor } from '../../../src/modules/park/services/audit.js';
 import { infraEnabled } from '../../support/db-urls.js';
 import { useTestDatabase } from '../../support/db.js';
 import { outboxEventTypes, seedUser } from '../identity/support.js';
-import { CITY_ID, type Row, OTHER_CITY_ID, ensureParkCompany, stubPorts } from './support.js';
+import { CITY_ID, type Row, OTHER_CITY_ID, ensureParkCompany, stubPorts, verifyIdentity } from './support.js';
 
 const PARK = '7a3c0f00-0000-4000-8000-000000000001';
 
@@ -211,6 +211,7 @@ describe.runIf(infraEnabled)('the hub lifecycle (T-091)', () => {
       const actor = await staff();
       const { hubId, agentUserId } = await hub();
       const next = await seedUser(t.app());
+      await verifyIdentity(t.owner(), next.userId);
       const result = await changePrimaryAgent(db(), {
         actor,
         hubId,
@@ -256,6 +257,8 @@ describe.runIf(infraEnabled)('the hub lifecycle (T-091)', () => {
       const actor = await staff();
       const { hubId, agentUserId } = await hub();
       const next = await seedUser(t.app());
+      await verifyIdentity(t.owner(), next.userId);
+      await verifyIdentity(t.owner(), agentUserId);
       await changePrimaryAgent(db(), { actor, hubId, reason: 'Move', newPrimaryUserId: next.userId });
       await changePrimaryAgent(db(), { actor, hubId, reason: 'Move back', newPrimaryUserId: agentUserId });
       const rows = (await t.owner().query<Row>(`SELECT user_id, role_label FROM park.park_hub_agents`)).rows;
@@ -264,9 +267,22 @@ describe.runIf(infraEnabled)('the hub lifecycle (T-091)', () => {
       ]);
     });
 
+    it('refuses an account whose identity is not verified, the way activation does', async () => {
+      const actor = await staff();
+      const { hubId } = await hub();
+      const unverified = await seedUser(t.app());
+      await expect(
+        changePrimaryAgent(db(), { actor, hubId, reason: 'x', newPrimaryUserId: unverified.userId }),
+      ).rejects.toMatchObject({ status: 422 });
+      expect(
+        (await t.owner().query<Row>(`SELECT role_label, can_release FROM park.park_hub_agents`)).rows,
+      ).toEqual([{ role_label: 'PRIMARY_AGENT', can_release: true }]);
+    });
+
     it('refuses the current primary, a suspended account, and someone with a courier company', async () => {
       const actor = await staff();
       const { hubId, agentUserId } = await hub();
+      await verifyIdentity(t.owner(), agentUserId);
       await expect(
         changePrimaryAgent(db(), { actor, hubId, reason: 'x', newPrimaryUserId: agentUserId }),
       ).rejects.toMatchObject({ status: 409 });
@@ -278,6 +294,7 @@ describe.runIf(infraEnabled)('the hub lifecycle (T-091)', () => {
         changePrimaryAgent(db(), { actor, hubId, reason: 'x', newPrimaryUserId: suspended.userId }),
       ).rejects.toMatchObject({ status: 422 });
       const courier = await seedUser(t.app());
+      await verifyIdentity(t.owner(), courier.userId);
       await t
         .owner()
         .query<Row>(

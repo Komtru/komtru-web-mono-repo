@@ -97,7 +97,7 @@ describe('the park schema', () => {
     expect(migration).toMatch(/park_handover_pins_one_live[^;]*"parcel_id","leg"\) WHERE/);
     expect(migration).toMatch(/UNIQUE INDEX "park_parcels_trade_unique"[^;]*\("trade_id"\)/);
     expect(migration).toMatch(
-      /park_hubs_one_live_claim[^;]*lower\(btrim\("operator_name"\)\)[^;]*"city_id"[^;]*WHERE/,
+      /park_hubs_one_live_claim[^;]*lower\(btrim\(regexp_replace\("operator_name", '\\s\+'[^;]*"city_id"[^;]*WHERE/,
     );
     expect(migration).toMatch(/park_applications_one_live[^;]*WHERE/);
   });
