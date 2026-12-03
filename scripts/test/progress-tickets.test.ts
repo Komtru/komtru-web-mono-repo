@@ -79,13 +79,16 @@ describe('progress.py feature view', () => {
       string[],
     ];
     // `Withdrawn` (2026-11-20): a feature the owner dropped, kept for its history. `Built, awaiting
-    // staging check`: code merged, not yet tried in the deployed app. Neither counts as done.
+    // staging check`: code merged, not yet tried in the deployed app. `Built, staging check passed`
+    // (2026-12-03): walked on staging and passing, but something outside the walk still stops a real
+    // user reaching it — the feature's progress note names what. None of them counts as done.
     const known = [
       'Done',
       'Backend done, UI outstanding',
       'Not started',
       'Withdrawn',
       'Built, awaiting staging check',
+      'Built, staging check passed',
     ];
     expect(statuses.every((s) => known.includes(s))).toBe(true);
     expect(done).toBeLessThanOrEqual(mvp);
