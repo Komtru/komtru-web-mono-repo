@@ -962,7 +962,12 @@ asked for the harness and the Park chain in parallel. Two implementers, then two
 - **A CI flake worth fixing, not yet fixed.** `test/modules/identity/http/staff.support.ts:139` activates TOTP
   with a code signed at `totpStep(now) - 1`. `verifyTotp` accepts ±1 step, so a rollover between signing and
   verifying puts the code two steps back and the activation answers 422. It failed `backend-api` on
-  `67e4cb36` and is unrelated to that commit. Signing at the current step is strictly more robust.
+  `67e4cb36` and is unrelated to that commit. **Signing at the current step is not the fix**: `verifyTotp`
+  stores the matched step as a replay floor and requires `step > floor`, which is exactly why activation
+  signs one step back — activate on the current step and the next login's code is refused. The fix has to
+  remove the race instead: wait for the boundary when the current step is nearly spent before generating, or
+  retry the activation once. Same pattern in `mfa.routes.int.test.ts:149`,
+  `mfa-login.service.int.test.ts:52` and `login.mfa-enumeration.int.test.ts:124`. Not fixed here.
 - **F-060 Park hub onboarding built**, branch `f-060-park-onboarding`, migration `0062_park_schema`,
   `migration:safety` clean (63 migrations, 290 invariants). All 11 screens exist: PH1–PH6, PA7, PA8 in
   `web-app-ui`, OP-07–OP-09 in `operations-app`, and `park-agent-app` stood up as a Next host with LOGISTICS
