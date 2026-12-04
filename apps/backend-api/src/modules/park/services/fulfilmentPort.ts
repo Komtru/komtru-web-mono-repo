@@ -14,7 +14,7 @@ import type { ParkPort } from '../../trades/index.js';
 import type { CoverageCache } from '../infrastructure/redis/coverage-cache.js';
 import { NO_COVERAGE_CACHE } from '../infrastructure/redis/coverage-cache.js';
 import { serviceableCityIds } from './coverage.service.js';
-import { createParcel, handoverForLeg } from './parcel.service.js';
+import { createParcel, handoverForLeg, parcelForTrade } from './parcel.service.js';
 import type { PinDeps } from './pin.service.js';
 
 export interface ParkFulfilmentPortOptions {
@@ -44,5 +44,6 @@ export function createParkFulfilmentPort({
     serviceableCityIds: (tx, cityIds) => serviceableCityIds(coverage, tx, cityIds),
     createParcel: (tx, input) => createParcel(tx, pins, input),
     handover: (tx, input) => handoverForLeg(tx, pins, input),
+    parcelForTrade: (tx, tradeId) => parcelForTrade(tx, tradeId),
   };
 }

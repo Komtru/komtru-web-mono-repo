@@ -201,9 +201,13 @@ export async function shipViaPark(
       );
     }
 
-    // A retry is answered by the port (the trade already has its parcel and its PIN), so the guard
-    // runs only when there is nothing yet — the same shape as the self-arranged branch, where a
-    // repeat of an identical shipment returns the trade as it stands.
+    // X1 before Park is asked anything: a trade that cannot be shipped gets the lock's own answer,
+    // not a complaint about the hub it named. The one exception is a retry — the trade already has
+    // its parcel and its PIN, and the port answers with those — which is why the guard is skipped
+    // when a parcel exists, the same shape as the self-arranged branch's identical-shipment replay.
+    const already = await deps.park.parcelForTrade(tx, trade.id);
+    if (!already) await assertDispatchOpen(tx, trade);
+
     const parcel = await deps.park.createParcel(tx, {
       tradeId: trade.id,
       destinationHubId: input.shipment.destinationHubId,
@@ -217,7 +221,6 @@ export async function shipViaPark(
     });
 
     if (!parcel.replayed) {
-      await assertDispatchOpen(tx, trade);
       // Not a transition: the trade stays FUNDED, and `canTransition` has no arrow from a status to
       // itself (nor should it). The substate is the trade saying "a shipment is arranged and I am
       // waiting for it", which is exactly what `fulfilment_substate` is for, and the status guard is
@@ -348,7 +351,7 @@ async function checkReceipt(
  * returns the trade as it stands.
  */
 export async function shipSelfArranged(
-  deps: Pick<FulfilmentDeps, 'db' | 'proofFiles'>,
+  deps: Pick<FulfilmentDeps, 'db' | 'proofFiles' | 'park'>,
   input: { userId: string; tradeId: string; shipment: SelfArrangedShipmentInput },
 ) {
   return deps.db.transaction(async (tx) => {
@@ -369,6 +372,21 @@ export async function shipSelfArranged(
     }
 
     await assertDispatchOpen(tx, trade);
+    // One item, one shipment. A seller who chose Park and then files a self-arranged waybill would
+    // leave a parcel in custody with a PIN the buyer is still being shown, against a trade about to
+    // be marked SHIPPED by a different route — so the Park parcel has to be dealt with (released, or
+    // an exception TrustOps clears) before any other arrangement is accepted.
+    const parked = await deps.park.parcelForTrade(tx, trade.id);
+    if (parked?.live) {
+      throw new ApiError(
+        409,
+        'CONFLICT',
+        'This trade is already shipping through Park',
+        'A Park parcel is already in custody for this trade. Finish that handover instead of arranging another shipment.',
+        undefined,
+        { reason: 'PARK_PARCEL_IN_FLIGHT', status: parked.status },
+      );
+    }
     await checkReceipt(deps, tx, trade, input.userId, input.shipment.receiptFileId);
 
     // The read check above gives the good error; the unique index is what two concurrent shipments hit.

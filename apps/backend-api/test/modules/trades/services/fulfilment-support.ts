@@ -48,6 +48,8 @@ export interface FakeWorld {
     }
   >;
   clock: { now: Date };
+  /** What the park port answers when asked whether this trade already has a parcel. */
+  parkParcel: { parcelId: string; status: string; live: boolean } | undefined;
 }
 
 export const newWorld = (): FakeWorld => ({
@@ -56,6 +58,7 @@ export const newWorld = (): FakeWorld => ({
   companies: [],
   files: new Map(),
   clock: { now: new Date() },
+  parkParcel: undefined,
 });
 
 export const fulfilmentDeps = (t: TestDatabase, world: FakeWorld): FulfilmentDeps => ({
@@ -85,6 +88,7 @@ export const fulfilmentDeps = (t: TestDatabase, world: FakeWorld): FulfilmentDep
     serviceableCityIds: (_tx, ids) => Promise.resolve(new Set(ids.filter((id) => world.serviceable.has(id)))),
     createParcel: () => Promise.reject(new Error('fulfilment-support: no park parcel in this world')),
     handover: () => Promise.resolve(undefined),
+    parcelForTrade: () => Promise.resolve(world.parkParcel),
   },
   now: () => world.clock.now,
 });

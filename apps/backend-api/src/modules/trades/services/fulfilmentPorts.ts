@@ -88,6 +88,16 @@ export interface ParkPort {
     tx: Tx,
     input: { tradeId: string; leg: 'DROPOFF' | 'PICKUP' },
   ) => Promise<ParkHandover | undefined>;
+  /**
+   * Whether this trade already has a Park parcel, and whether it is still in play — no PIN, no hubs,
+   * nothing a screen would show. Two callers: the ship step, which must apply X1 before it creates
+   * anything but must still answer a retry with the parcel that exists; and the self-arranged branch,
+   * which refuses to arrange a second shipment of an item already inside Park.
+   */
+  parcelForTrade: (
+    tx: Tx,
+    tradeId: string,
+  ) => Promise<{ parcelId: string; status: string; live: boolean } | undefined>;
 }
 
 /**
@@ -118,4 +128,5 @@ export const noParkCoverage: FulfilmentDeps['park'] = {
     );
   },
   handover: () => Promise.resolve(undefined),
+  parcelForTrade: () => Promise.resolve(undefined),
 };

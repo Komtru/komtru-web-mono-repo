@@ -9,11 +9,15 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { createDb } from '../../../../src/db/index.js';
 import { createParkFulfilmentPort } from '../../../../src/modules/park/index.js';
-import { getParkHandover, shipViaPark } from '../../../../src/modules/trades/services/fulfilment.service.js';
+import {
+  getParkHandover,
+  shipSelfArranged,
+  shipViaPark,
+} from '../../../../src/modules/trades/services/fulfilment.service.js';
 import { infraEnabled } from '../../../support/db-urls.js';
 import { useTestDatabase } from '../../../support/db.js';
 import { seedUser, testConfig } from '../../identity/support.js';
-import { seedHubWithAgent } from '../../park/support.js';
+import { keyPaths, moneyKeys, seedHubWithAgent } from '../../park/support.js';
 import { ADDRESS } from '../support.js';
 import { failure, fulfilmentDeps, newWorld, person, statusOf, tradeAt } from './fulfilment-support.js';
 
@@ -68,7 +72,7 @@ describe.runIf(infraEnabled)('ship through Park (T-093)', () => {
       tradeId: trade.tradeId,
       shipment: { destinationHubId: hub.hubId },
     });
-    expect(JSON.stringify(result.parcel)).not.toMatch(/fee|payout|price|amount|minor/i);
+    expect(moneyKeys(result.parcel)).toEqual([]);
   });
 
   it('refuses the buyer, who is not the one shipping', async () => {
@@ -113,6 +117,26 @@ describe.runIf(infraEnabled)('ship through Park (T-093)', () => {
       await t.owner().query(`SELECT id FROM park.park_parcels WHERE trade_id = $1`, [trade.tradeId])
     ).rows;
     expect(parcels).toHaveLength(0);
+  });
+
+  it('answers X1 first, even when the hub the seller named is also wrong', async () => {
+    // Park is asked nothing until the trade is shippable: a seller whose escrow has not funded is
+    // told the dispatch is locked, not that their hub is in the wrong city. The lock is the fact
+    // that matters, and the hub choice may be perfectly good by the time it is unlocked.
+    const elsewhere = await seedHubWithAgent(t.owner(), (await seedUser(t.app())).userId, {
+      cityId: randomUUID(),
+      operatingState: 'CLOSED',
+    });
+    const trade = await tradeAt(t, 'PENDING_PAYMENT');
+    const error = await failure(
+      shipViaPark(deps(), {
+        userId: trade.seller,
+        tradeId: trade.tradeId,
+        shipment: { destinationHubId: elsewhere.hubId },
+      }),
+    );
+    expect(error.status).toBe(409);
+    expect(error.extensions?.reason).toBe('DISPATCH_LOCKED');
   });
 
   it('refuses a hub in a city Park does not serve, with the §7.8 code', async () => {
@@ -167,6 +191,39 @@ describe.runIf(infraEnabled)('ship through Park (T-093)', () => {
     expect(again.parcel.dropoffPin).toBe(first.parcel.dropoffPin);
   });
 
+  it('refuses a self-arranged shipment once the item is inside Park', async () => {
+    const hub = await hubHere();
+    const trade = await tradeAt(t, 'FUNDED');
+    await shipViaPark(deps(), {
+      userId: trade.seller,
+      tradeId: trade.tradeId,
+      shipment: { destinationHubId: hub.hubId },
+    });
+
+    // One item, one shipment. The parcel is sitting at a counter with a PIN the buyer is being
+    // shown; a waybill filed now would mark the trade SHIPPED by a route that knows nothing about it.
+    const error = await failure(
+      shipSelfArranged(deps(), {
+        userId: trade.seller,
+        tradeId: trade.tradeId,
+        shipment: {
+          waybillNumber: 'WB-998877',
+          receiptFileId: randomUUID(),
+          driverPhone: '08031234567',
+          vehiclePlate: 'ABC-123 DE',
+        },
+      }),
+    );
+    expect(error.status).toBe(409);
+    expect(error.extensions?.reason).toBe('PARK_PARCEL_IN_FLIGHT');
+    const shipments = (
+      await t
+        .owner()
+        .query(`SELECT id FROM trade.self_arranged_shipments WHERE trade_id = $1`, [trade.tradeId])
+    ).rows;
+    expect(shipments).toHaveLength(0);
+  });
+
   describe('the handover read (AB1, AB2)', () => {
     const shipped = async () => {
       const hub = await hubHere();
@@ -188,15 +245,17 @@ describe.runIf(infraEnabled)('ship through Park (T-093)', () => {
     });
 
     it('gives the buyer the pickup PIN and the hub to collect from, never the seller’s leg', async () => {
-      const { hub, trade, result } = await shipped();
+      const { hub, trade } = await shipped();
       const view = await getParkHandover(deps(), { userId: trade.buyer, tradeId: trade.tradeId });
       expect(view.yourRole).toBe('BUYER');
       expect(view.leg).toBe('PICKUP');
       expect(view.pin).toMatch(/^[0-9]{4}$/);
       expect(view.collectionHub.id).toBe(hub.hubId);
       expect(view.collectionHub.addressLine.length).toBeGreaterThan(0);
-      // The seller's own PIN is not in the buyer's answer, in any field.
-      expect(JSON.stringify(view)).not.toContain(`"${result.parcel.dropoffPin}"`);
+      // The buyer's answer carries exactly one PIN, their own: there is no field the seller's could ride
+      // in. Asserted by key rather than by looking for the digits, which collide one time in ten thousand.
+      expect(keyPaths(view).filter((path) => /pin/i.test(path))).toEqual(['pin', 'pinLocked', 'pinVerified']);
+      expect(view.pin).not.toBe('');
       expect(view.sameHub).toBe(true);
     });
 
