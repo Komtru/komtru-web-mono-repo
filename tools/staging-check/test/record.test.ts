@@ -18,6 +18,25 @@ const base: RecordInput = {
   sideEffects: [],
 };
 
+describe('what a passing run found', () => {
+  // A check that passes is not a check that found nothing, and a finding left in a code comment is a
+  // finding nobody meets again. The record is the thing anybody reads afterwards.
+  it('prints the findings even when the run passed', () => {
+    const record = renderRecord({
+      ...base,
+      pass: true,
+      findings: ['A history row never names the item.'],
+    });
+    expect(record).toContain('## What this run found');
+    expect(record).toContain('- A history row never names the item.');
+  });
+
+  it('leaves the section out when the walk found nothing worth saying', () => {
+    expect(renderRecord({ ...base, pass: true })).not.toContain('What this run found');
+    expect(renderRecord({ ...base, pass: true, findings: [] })).not.toContain('What this run found');
+  });
+});
+
 describe('the result record', () => {
   it('leads with the verdict, the deployment and the persona', () => {
     const record = renderRecord(base);

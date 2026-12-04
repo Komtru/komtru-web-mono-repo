@@ -64,6 +64,7 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
     feature: walk.feature,
     title: walk.title,
     proves: walk.proves,
+    ...(walk.findings === undefined ? {} : { findings: walk.findings }),
     target: { id: target.id, app: origin, api: target.api },
     persona: describe(cast[0]?.persona),
     cast: cast.slice(1).map((member) => ({

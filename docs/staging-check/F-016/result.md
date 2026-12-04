@@ -1,7 +1,7 @@
 # F-016 — View a seller's profile and Trust Passport
 
 - **Result:** **PASS**
-- **Ran:** 2026-12-03T19:40:36.089Z
+- **Ran:** 2026-12-04T09:56:48.287Z
 - **App:** https://staging.komtru.com (target `app`) against https://staging-api.komtru.com
 - **Persona:** buyer — @stagingcheckbuyer, staging-check-buyer@komtru.invalid
 - **Side effects:** none — this walk only reads

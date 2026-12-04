@@ -38,6 +38,8 @@ export interface RecordInput {
   sideEffects: readonly string[];
   /** Set when the run never got as far as the walk (sign-in failed, host refused). */
   abortedBy?: string;
+  /** What the walk found that a pass does not say. See `Walk.findings`. */
+  findings?: readonly string[];
 }
 
 const tick = (step: { ok: boolean; skipped?: boolean }): string =>
@@ -81,6 +83,12 @@ export function renderRecord(input: RecordInput): string {
   }
   if (input.abortedBy !== undefined) {
     lines.push('', '## Aborted', '', input.abortedBy);
+  }
+  // Pass or fail: a feature can work and still be wrong next to where it works, and that is exactly
+  // what a person walking the real deployment notices and a unit test never will.
+  if ((input.findings ?? []).length > 0) {
+    lines.push('', '## What this run found', '');
+    for (const finding of input.findings ?? []) lines.push(`- ${finding}`);
   }
   if (failed !== undefined) {
     lines.push(

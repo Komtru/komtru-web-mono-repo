@@ -5,10 +5,12 @@
 // it would cost to run, and performs nothing — a stub is a question for whoever writes the walk, never
 // a check that silently passes.
 import { actorsOf, type Walk } from './walk.ts';
-import { personaFor } from './personas.ts';
+import { personaFor, referenceOf } from './personas.ts';
 
 /** The seller whose passport F-016 reads. Named once, so the walk and the provisioner cannot drift. */
 const SELLER = 'stagingcheckseller';
+/** The buyer's handle, which is also how the TrustOps risk console names them. */
+const BUYER = 'stagingcheckbuyer';
 
 export const WALKS: Readonly<Record<string, Walk>> = Object.freeze({
   'F-016': {
@@ -113,7 +115,10 @@ export const WALKS: Readonly<Record<string, Walk>> = Object.freeze({
       { fill: 'label:What are you buying?', value: 'Staging check power bank' },
       { fill: 'label:Agreed price', value: '50000' },
       { expectText: 'We detected the category: Electronics', as: 'the trade standard was matched' },
-      { expectNoText: 'You can’t buy on this account right now', as: 'the buyer is not restricted' },
+      {
+        expectNoText: 'You can’t buy on this account right now',
+        as: 'the account may take the buyer side of a trade',
+      },
       { click: 'button:Continue' },
 
       { expectText: 'Item & delivery' },
@@ -191,6 +196,11 @@ export const WALKS: Readonly<Record<string, Walk>> = Object.freeze({
       { expectNoText: 'No trades match', as: 'the filter found it' },
       { shot: 'SP-M21-history-cancelled' },
     ],
+    findings: [
+      'A history row never names the item. It carries the counterparty, the amount and the outcome — so a ' +
+        'person scanning their past trades cannot see WHAT was traded, while the search box directly above ' +
+        'it offers to “Search by item, seller or code”.',
+    ],
   },
 
   'F-035': {
@@ -208,9 +218,19 @@ export const WALKS: Readonly<Record<string, Walk>> = Object.freeze({
       'Needs the trustops persona provisioned with staff scope, and a disputed trade staged before the walk runs.',
     ],
     status: 'stub',
+    // Investigated properly on 2026-12-04, and the blocker is narrower and harder than it was written.
+    // The staff half is SOLVED: the trustops persona signs in to staging-ops with a sealed
+    // authenticator and holds DISPUTE_REVIEWER, and F-052 drives that session end to end.
     blockedBy:
-      'No staff persona on staging (a staff account is created by invitation, not by the persona provisioner), and no ' +
-      'fixture path that puts a trade into dispute without walking F-030 to F-032 first.',
+      'A decidable dispute cannot be produced inside one run. The chain is: propose, accept, FUND, ship, ' +
+      'dispute — and only then does the case reach the queue, because the console says it plainly ("A dispute ' +
+      'appears here when its evidence window closes"). Funding is possible: staging holds Paystack TEST keys, so ' +
+      'the checkout can be driven with a test card. The window cannot be waited out: ' +
+      '`disputes.evidence_window_days` is an INTEGER with min 1 and `evidenceDeadline` takes whole days, so the ' +
+      'shortest window the platform can be set to is 24 HOURS. A one-shot walk is therefore impossible, and ' +
+      'writing the dispute straight into the database would make the check a lie about the thing it checks. ' +
+      'What would unblock it: a two-phase check — a `stage` run that funds and disputes a trade, and a `decide` ' +
+      'run a day later that finds it in the queue — which is a harness change, not a walk.',
     steps: [],
   },
 
@@ -219,19 +239,222 @@ export const WALKS: Readonly<Record<string, Walk>> = Object.freeze({
     title: 'Fraud signals and account restrictions',
     target: 'ops',
     persona: 'trustops',
+    alsoAs: ['buyer'],
     proves:
-      'A fraud signal raised against an account shows in the TrustOps console, staff can apply a restriction, and the ' +
-      'restricted consumer is actually stopped in the app — the restricted action is refused with the reason a user reads.',
+      'A TrustOps reviewer opens a fraud review on a named person, takes the case, and pauses their trading for the ' +
+      'single-reviewer limit — and the person is then actually stopped in the consumer app: their trade proposal is ' +
+      'refused, in the words M13 D4 allows, naming no rule and no reason. The clean-up proves the other half: the ' +
+      'reviewer lifts the hold, the same proposal goes through on the retry, and the case is closed behind it.',
     sideEffects: [
-      'Writes: a restriction on a consumer account, which blocks that persona until it is lifted.',
-      'Messages: the restricted person is notified. Must be a registry persona.',
-      'Leaves staging in a state later walks trip over unless the restriction is lifted in the same run.',
+      'Writes: one risk review on the buyer persona, opened by hand and cleared at the end of the run. The review ' +
+        'and its Trust Trail entries are permanent on staging.',
+      'Writes: a TRADE_HOLD on the buyer persona for the single-reviewer limit (24 hours). LIFTED in the clean-up — ' +
+        'and if the clean-up fails the run is red, because a hold left in force stops every later walk that trades.',
+      'Writes: one trade, proposed on the retry after the lift and withdrawn in the same clean-up. No money moves.',
+      'Messages: a proposal notice and a withdrawal notice to staging-check-seller@komtru.invalid, and whatever the ' +
+        'platform notifies the restricted person with — the buyer persona, on a reserved TLD that resolves nowhere.',
     ],
-    status: 'stub',
-    blockedBy:
-      'Needs the trustops persona, and needs the walk to lift what it applies — a check that leaves a persona restricted ' +
-      'breaks every walk after it.',
-    steps: [],
+    status: 'implemented',
+    steps: [
+      // The console half. `referenceOf` rather than a literal: the KMT-U is a staging database fact,
+      // and a wrong one fails here at "we could not find that person" rather than anywhere subtle.
+      { go: '/risk', as: 'open the fraud review queue (OP-17)' },
+      { expectText: 'Risk signals' },
+      { expectText: 'Unusual patterns, ranked by how much they put at risk' },
+      { shot: 'OP-17-risk-queue' },
+
+      { click: 'button:Open a review', as: 'start a review by hand' },
+      { waitFor: 'label:Their reference', as: 'the console asks who it is about' },
+      {
+        fill: 'label:Their reference',
+        value: referenceOf('buyer'),
+        as: 'name the buyer persona by their account reference',
+      },
+      { select: 'label:What kind of pattern', option: 'Behaviour' },
+      {
+        fill: 'label:Why (saved to the Trust Trail)',
+        value: 'Staging check: opening a review to prove a reviewer can pause trading and lift it again.',
+      },
+      { click: 'button:Open review' },
+
+      { expectText: 'Risk case', as: 'the review opened and the case is on the screen (OP-18)' },
+      // The handle, not the display name: the risk console identifies a person by `personLabel`,
+      // which is `username ?? publicId`, and `subjectOf` never reads a display name at all. So a
+      // reviewer sees "stagingcheckbuyer · KMT-U-…" and never the name the person is known by.
+      { expectText: BUYER, as: 'it is about the person who was named' },
+      { expectText: referenceOf('buyer'), as: 'the case carries their reference' },
+      // Before, so that the refusal further down cannot be a hold some earlier run left behind. The
+      // panel is only drawn for a restriction in force, so its absence is the assertion.
+      { expectNoText: 'New trades paused', as: 'nothing is already paused on this account' },
+      { shot: 'OP-18-case-opened' },
+
+      // Optional, because `openReview` hands back the person's existing open review rather than
+      // stacking a second one — so on any run after a clean-up that did not finish, the case is
+      // already owned by this reviewer and there is nothing to take. The assertion under it is what
+      // says the decision is really this reviewer's to make: those options are drawn for the owner
+      // and for nobody else.
+      {
+        click: 'button:Take this case',
+        as: 'take it, because only the taker may decide it',
+        optional: true,
+      },
+      { expectText: 'Your action' },
+      { expectText: 'A person decides, always', as: 'the decision pattern is on the screen' },
+      {
+        expectText: 'Pause new trades for 24 hours',
+        as: 'the case is this reviewer’s to decide, so the actions are offered',
+      },
+
+      { click: 'radio:Pause new trades for 24 hours', as: 'choose the hold a single reviewer may apply' },
+      { expectText: 'They cannot send or accept a proposal' },
+      {
+        fill: 'label:Reason (saved to the Trust Trail)',
+        value: 'Staging check: pausing trades for 24 hours to prove the hold reaches the consumer app.',
+      },
+      { click: 'button:Record decision' },
+      { expectText: 'New trades are paused.', as: 'the console says the decision took effect' },
+      { expectText: 'New trades paused', as: 'and the restriction is listed on the person' },
+      { expectText: 'In force' },
+      { expectNoText: 'Waiting for a second approver', as: 'a 24-hour hold needs no second approver' },
+      { shot: 'OP-18-trade-hold-in-force' },
+
+      // The consumer half, which is the half that makes this a feature rather than a console screen.
+      // The whole proposal has to be filled in: `allowedRoles` on the preview is about merchant
+      // capability and never consults a restriction, so nothing warns this buyer until they send.
+      { go: '/trade/new?side=buy', actor: 'buyer', as: 'the restricted buyer starts a trade' },
+      { expectText: 'Tell us what you’re buying', actor: 'buyer' },
+      { fill: 'label:Who’s the seller?', value: SELLER, actor: 'buyer' },
+      { click: 'label:What are you buying?', actor: 'buyer', as: 'leave the field, which runs the lookup' },
+      { expectText: 'Profile found', actor: 'buyer' },
+      // The same item words F-031 uses, and for the same reason: the form will not go past this step
+      // until a category is settled, and the detector matches these. A name it cannot place leaves
+      // "Choose a category to carry on" and Continue does nothing — which is how this walk first
+      // failed four screens later, on a delivery step it had never reached.
+      { fill: 'label:What are you buying?', value: 'Staging check power bank', actor: 'buyer' },
+      { fill: 'label:Agreed price', value: '50000', actor: 'buyer' },
+      {
+        expectText: 'We detected the category: Electronics',
+        actor: 'buyer',
+        as: 'the category is settled, so the form will move on',
+      },
+      { click: 'button:Continue', actor: 'buyer' },
+
+      { expectText: 'Item & delivery', actor: 'buyer' },
+      // Same shape as F-031: the picker shows its form only on an account with no saved address.
+      { fill: 'label:Name for this address', value: 'Staging check address', actor: 'buyer', optional: true },
+      { fill: 'label:Recipient name', value: 'Staging Check Buyer', actor: 'buyer', optional: true },
+      { fill: 'label:Recipient phone', value: '+442079460101', actor: 'buyer', optional: true },
+      { fill: 'label:Street address', value: '1 Staging Check Way', actor: 'buyer', optional: true },
+      { select: 'label:State', option: 'Lagos', actor: 'buyer', optional: true },
+      { select: 'label:City', option: 'Ikeja', actor: 'buyer', optional: true },
+      { click: 'button:Save address', actor: 'buyer', optional: true },
+      { expectText: 'Add a new address', actor: 'buyer', as: 'an address is chosen' },
+      { click: 'button:Continue', actor: 'buyer' },
+
+      { expectText: 'Trade terms', actor: 'buyer' },
+      { click: 'button:Review', actor: 'buyer' },
+      { expectText: 'Before you send', actor: 'buyer' },
+      { click: 'button:Send Trade proposal', actor: 'buyer', as: 'try to send it while the hold is on' },
+
+      // The words a user actually reads — and only half the words the platform wrote. The API refuses
+      // with a message AND a detail ("We cannot take this step on your account right now" / "Please
+      // contact support and we will help."), and the review screen draws the detail alone. M13 D4 asks
+      // for words that say what is true and who to ask; the screen keeps who to ask and drops what is
+      // true, so a person who has just filled in a whole proposal is told only to contact support.
+      // Recorded as a finding. The assertion is on what is on the screen, because that is the feature.
+      {
+        expectText: 'Please contact support and we will help.',
+        actor: 'buyer',
+        as: 'the restricted buyer is refused, in the words a user reads',
+      },
+      {
+        expectNoText: 'We cannot take this step on your account right now',
+        actor: 'buyer',
+        as: 'and the half of the refusal that says what happened is NOT shown (the finding)',
+      },
+      {
+        expectNoText: 'Sent to Staging Check Seller',
+        actor: 'buyer',
+        as: 'and nothing was sent to the seller',
+      },
+      {
+        expectNoText: 'Behaviour',
+        actor: 'buyer',
+        as: 'the refusal names no signal, rule or category (M13 D4)',
+      },
+      { shot: 'F-052-buyer-refused' },
+    ],
+    cleanup: [
+      // The staff page has not navigated since the hold was applied, so the case is still on screen
+      // and the lift needs no id. The lift comes FIRST: everything after it is worth less than
+      // handing staging back untouched.
+      {
+        fill: 'label:Reason to lift (saved to the Trust Trail)',
+        value: 'Staging check: lifting the hold this check applied.',
+        as: 'give the reason the Trust Trail keeps',
+      },
+      { click: 'button:Lift early', as: 'lift the trade hold' },
+      { expectNoText: 'New trades paused', as: 'the hold is no longer in force' },
+      { shot: 'F-052-hold-lifted' },
+
+      // The other half of the proof: the refusal tracked the hold, rather than being a standing
+      // state of the account. The buyer's page is still on "Before you send" with the form filled in.
+      { click: 'button:Send Trade proposal', actor: 'buyer', as: 'send the same proposal again' },
+      {
+        expectText: 'Sent to Staging Check Seller',
+        actor: 'buyer',
+        as: 'with the hold lifted the same proposal goes through',
+      },
+      {
+        expectNoText: 'We cannot take this step on your account right now',
+        actor: 'buyer',
+        as: 'and the refusal is gone',
+      },
+
+      // Put the trade back. Same withdrawal F-031 walks, which is why it is known to work.
+      { go: '/trades', actor: 'buyer' },
+      { click: 'a[href^="/trade/"]', actor: 'buyer', as: 'open the trade this check created' },
+      { click: 'button:Cancel this request', actor: 'buyer', as: 'withdraw it' },
+      { waitFor: 'label:Reason (optional)', actor: 'buyer' },
+      {
+        fill: 'label:Reason (optional)',
+        value: 'Staging check: withdrawing the request this check created.',
+        actor: 'buyer',
+      },
+      { click: 'button:Cancel request', actor: 'buyer', as: 'confirm the withdrawal' },
+      { expectText: 'Your withdrawal is recorded', actor: 'buyer' },
+
+      // And close the review, so the queue does not collect one of these per run.
+      { click: 'radio:No action — clear this case', as: 'clear the review' },
+      {
+        fill: 'label:Reason (saved to the Trust Trail)',
+        value: 'Staging check: the check is finished and the hold is lifted.',
+      },
+      { click: 'button:Record decision' },
+      // NOT the "The case is cleared." banner the code writes: clearing ends the case, `isLive` turns
+      // false, and the panel holding that banner is replaced by "How it ended" in the same render —
+      // so the confirmation is unreachable. What a reviewer actually sees is the outcome.
+      { expectText: 'How it ended', as: 'the review is closed behind the check' },
+      { expectText: 'Cleared', as: 'and it is closed as cleared' },
+    ],
+    findings: [
+      'A paused buyer is told only “Please contact support and we will help.” The platform refuses with two ' +
+        'sentences — what happened, then who to ask — and the review screen draws the second one alone, so the ' +
+        'half that says anything happened to their account never reaches them.',
+      'Nothing warns the buyer until the very last button. The hold stops the send and nothing before it: they ' +
+        'name the seller, describe the item, agree a price, choose a delivery address and read the terms, and ' +
+        'are refused on “Send Trade proposal”. The screen has a banner for an account that may not buy — ' +
+        '`allowedRoles` — but it is about merchant capability and never consults a restriction.',
+      'A reviewer cannot find anybody. Opening a review needs the person’s KMT-U reference typed in by hand, ' +
+        'and no screen in the consumer app shows it — it appears only on the notice a suspended person is ' +
+        'given. The console’s own People section is a different role, and Trades is not built, so a fraud ' +
+        'analyst holding exactly the roles this feature needs has no way to look a person up.',
+      'The risk console never shows a person’s name. A case is headed by the handle and the reference ' +
+        '(`username ?? publicId`); the display name is not among the facts the case reads.',
+      'The confirmation after clearing a case cannot be seen. “The case is cleared.” is written into the ' +
+        'decision panel, and clearing ends the case, which replaces that whole panel with “How it ended” in ' +
+        'the same render.',
+    ],
   },
 
   'F-065': {

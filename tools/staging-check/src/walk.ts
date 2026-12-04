@@ -102,6 +102,17 @@ export interface Walk {
    * assertions went. A result that says PASS while staging is still broken would be a lie.
    */
   cleanup?: readonly Step[];
+  /**
+   * What the walk found that a pass does not say.
+   *
+   * A check that passes is not a check that found nothing. F-052 passes AND the restricted buyer is
+   * told only "Please contact support and we will help." after filling in a whole proposal; F-031
+   * passes AND no history row names the item. Those belong in the record, which is the thing anybody
+   * reads afterwards — a finding left in a code comment is a finding nobody will meet again.
+   *
+   * One sentence each, in a user's words, about the product and not about the harness.
+   */
+  findings?: readonly string[];
   /** For a stub, what remains to be done before it can run. */
   blockedBy?: string;
 }
@@ -217,6 +228,60 @@ export function resolve(page: Page, selector: string): ReturnType<Page['locator'
   }
 }
 
+/**
+ * Clicks a control that may rename itself while it works.
+ *
+ * Every action button in these apps carries a busy label — "Continue" becomes "Checking…",
+ * "Record decision" becomes "Recording…", "Take this case" becomes "Taking…". Playwright's click is
+ * not one atomic act: it resolves the locator, hovers, presses and releases, and re-resolves if the
+ * element changes underneath it. So the press lands, React re-renders the button under its busy
+ * name, the re-resolution finds no button called "Sign in" any more, and the click waits out its
+ * timeout on a control that is doing exactly what was asked of it. That cost this harness a run, and
+ * it reported "the two-step screen could not be completed" about a sign-in that had succeeded —
+ * the screenshot in the failure record showed the signed-in console behind the error.
+ *
+ * So the wait and the press are separated. The wait is strict: a control that is not on the screen
+ * fails here, loudly, as it must — the first version of this helper forgave any click whose target
+ * could not be found, and a run in which the walk never reached the restriction still reported
+ * "lift the trade hold — pass", because there was no such button to find. A pass for an undo that
+ * never ran is the worst thing this harness could print.
+ *
+ * Only once the control has been SEEN is a timeout on the press forgiven, and only when the control
+ * has since gone from the screen under the name the walk used. Still there means the click genuinely
+ * did not happen — a disabled button, something covering it — and the error stands.
+ *
+ * This leans on a rule the registry test enforces: every implemented walk ASSERTS after it clicks.
+ * The claim made here is only "the button was there, and the press made it go", and the step that
+ * follows is what says the right thing happened.
+ */
+export async function click(page: Page, selector: string): Promise<void> {
+  const target = clickTarget(page, selector);
+  await target.waitFor({ state: 'visible', timeout: TIMEOUT });
+  try {
+    await target.click({ timeout: TIMEOUT });
+  } catch (error) {
+    if (!(error instanceof Error) || !/Timeout .* exceeded/.test(error.message)) throw error;
+    if ((await resolve(page, selector).count()) > 0) throw error;
+  }
+}
+
+/**
+ * What a person actually presses, which for a radio is not the radio.
+ *
+ * The ui-kit draws a choice as `OptionCard`: a bordered card with a dot, and the real
+ * `<input type="radio">` inside it as `sr-only` — a one-pixel, clipped element kept for the keyboard
+ * and the screen reader. A user presses the card, which is the `<label>` wrapped around it.
+ * Playwright pressing the input itself waits out its timeout, because the pixel it aims at belongs to
+ * the card drawn over it. So for a radio the press goes to the enclosing label, and the input is
+ * still what every other step resolves — `resolve` is unchanged, and an assertion about the radio is
+ * an assertion about the radio.
+ */
+function clickTarget(page: Page, selector: string): ReturnType<Page['locator']> {
+  const control = resolve(page, selector).first();
+  if (!selector.startsWith('radio:')) return control;
+  return control.locator('xpath=ancestor::label[1]').or(control).first();
+}
+
 /** True when a typed value is something that could be messaged, so it must be a registered persona. */
 export const looksAddressable = (value: string): boolean =>
   value.includes('@') || /^\+?\d[\d\s-]{6,}$/.test(value.trim());
@@ -325,7 +390,7 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
     return;
   }
   if ('click' in step) {
-    await resolve(page, step.click).first().click({ timeout: TIMEOUT });
+    await click(page, step.click);
     await settle(page);
     return;
   }
@@ -361,12 +426,20 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
     return;
   }
   if ('expectNoText' in step) {
-    const found = await page
-      .getByText(textMatcher(step.expectNoText))
-      .first()
-      .isVisible()
-      .catch(() => false);
-    if (found) throw new Error(`“${step.expectNoText}” is on the screen, and a pass means it is not`);
+    // Waits for the words to be gone rather than sampling once. Both readings of a negative
+    // assertion have to work: "this error never appears", where nothing matches and the wait returns
+    // at once, and "this is no longer here", where a panel is on its way out while react-query
+    // refetches behind it. The single sample only served the first, and read a restriction that had
+    // just been lifted as a restriction still in force — a clean-up reported as a failure when
+    // staging had in fact been handed back.
+    try {
+      await page
+        .getByText(textMatcher(step.expectNoText))
+        .first()
+        .waitFor({ state: 'hidden', timeout: TIMEOUT });
+    } catch {
+      throw new Error(`“${step.expectNoText}” is on the screen, and a pass means it is not`);
+    }
     return;
   }
   if ('expectUrl' in step) {
