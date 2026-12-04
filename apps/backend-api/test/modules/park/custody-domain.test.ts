@@ -14,7 +14,9 @@ import {
   canRelease,
   custodyHubId,
   intakeStep,
+  isFinalHub,
   isSameHub,
+  requiresOpenHub,
   sealRaisesException,
   sourceHubId,
   transitionContext,
@@ -171,6 +173,27 @@ describe('the flag each action needs', () => {
   });
 });
 
+describe('the hub a parcel finishes at', () => {
+  it('is any destination arrival, and a one-hub parcel’s only hub', () => {
+    expect(isFinalHub(parcel(), 'DESTINATION')).toBe(true);
+    expect(isFinalHub(parcel(), 'SOURCE')).toBe(false);
+    // A one-hub trade is received on the SOURCE leg and collected from that same hub, so the leg
+    // alone cannot answer this — which is why the receipt carries the flag.
+    expect(isFinalHub(parcel({ originHubId: null }), 'SOURCE')).toBe(true);
+    expect(isFinalHub(parcel({ originHubId: DESTINATION }), 'SOURCE')).toBe(true);
+  });
+});
+
+describe('which actions a closed hub still owes', () => {
+  it('blocks new intake only, so a hub closed to drop-offs still takes its own deliveries', () => {
+    expect(requiresOpenHub('RECEIVE', 'SOURCE')).toBe(true);
+    expect(requiresOpenHub('RECEIVE', 'DESTINATION')).toBe(false);
+    for (const action of ['INSPECT', 'DISPATCH', 'RELEASE', 'EXCEPTION', 'EVIDENCE'] as const) {
+      expect(requiresOpenHub(action, 'SOURCE'), action).toBe(false);
+    }
+  });
+});
+
 describe('the seal verdict', () => {
   it('stops at anything but intact', () => {
     expect(sealRaisesException('INTACT')).toBe(false);
@@ -194,10 +217,28 @@ describe('the four custody events (design §7.5)', () => {
   });
 
   it('refuses a receipt that does not say which leg it was', () => {
-    const payload = { ...base, receivedByUserId: ORIGIN, sealState: null, photoFileId: null };
+    const payload = {
+      ...base,
+      receivedByUserId: ORIGIN,
+      sealState: null,
+      photoFileId: null,
+      finalHub: false,
+    };
     expect(parkParcelReceived.payload.safeParse({ ...payload, leg: 'SOURCE' }).success).toBe(true);
     expect(parkParcelReceived.payload.safeParse(payload).success).toBe(false);
     expect(parkParcelReceived.payload.safeParse({ ...payload, leg: 'MIDDLE' }).success).toBe(false);
+  });
+
+  it('refuses a receipt that leaves a consumer to guess whether collection happens here', () => {
+    // F-062 and F-063 read this field. A receipt without it is a receipt nobody can act on.
+    const payload = { ...base, receivedByUserId: ORIGIN, sealState: null, photoFileId: null, leg: 'SOURCE' };
+    expect(parkParcelReceived.payload.safeParse(payload).success).toBe(false);
+    expect(parkParcelReceived.payload.safeParse({ ...payload, finalHub: true }).success).toBe(true);
+  });
+
+  it('only ever raises an exception for a reason a custody action can produce', () => {
+    // PIN_LOCKED was never published: a locked PIN opens a case without freezing the parcel.
+    expect(parkParcelException.payload.shape.reason.options).toEqual(['SEAL', 'INCIDENT']);
   });
 
   it('carries everything the trade-side delivery signal needs, and no money', () => {

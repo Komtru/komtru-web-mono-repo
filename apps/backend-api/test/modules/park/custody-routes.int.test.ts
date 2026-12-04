@@ -30,6 +30,20 @@ interface Body {
 }
 const json = (res: request.Response) => res.body as Body;
 
+/**
+ * Every key anywhere in a response, nested included.
+ *
+ * A PIN is four digits, so `JSON.stringify(body).not.toContain(pin)` passes by luck as often as by
+ * design — and fails by luck too, the day those digits land inside a uuid. The honest question is
+ * structural: does the response carry a field that holds a PIN at all?
+ */
+const keysDeep = (value: unknown): string[] =>
+  value === null || typeof value !== 'object'
+    ? []
+    : Array.isArray(value)
+      ? value.flatMap(keysDeep)
+      : Object.entries(value as Record<string, unknown>).flatMap(([key, inner]) => [key, ...keysDeep(inner)]);
+
 describe.runIf(infraEnabled)('the park agent routes (T-092)', () => {
   const t = useTestDatabase();
   const db = (): Db => createDb(t.app());
@@ -310,7 +324,7 @@ describe.runIf(infraEnabled)('the park agent routes (T-092)', () => {
   describe('the reads', () => {
     it('shows a parcel with each leg’s PIN state and no PIN', async () => {
       const { agent, parcelId } = await scene('AT_DESTINATION_HUB');
-      const pin = await pinFor(parcelId, 'PICKUP');
+      await pinFor(parcelId, 'PICKUP');
       const res = await request(agent).get(`/v1/park/agent/parcels/${parcelId}`).expect(200);
       const body = json(res);
       expect(body).toMatchObject({
@@ -321,7 +335,45 @@ describe.runIf(infraEnabled)('the park agent routes (T-092)', () => {
           PICKUP: { issued: true, verified: false, locked: false, attemptsRemaining: 3 },
         },
       });
-      expect(JSON.stringify(body)).not.toContain(pin);
+      for (const key of ['pin', 'pinHash', 'pinEnc', 'pin_hash', 'pin_enc']) {
+        expect(keysDeep(body), key).not.toContain(key);
+      }
+      // The PIN state is exactly the four facts the app branches on, and nothing beside them.
+      expect(Object.keys((body.pins as Record<string, Body>).PICKUP as Body).sort()).toEqual([
+        'attemptsRemaining',
+        'issued',
+        'locked',
+        'verified',
+      ]);
+    });
+
+    it('keeps the caller’s own key and the PIN row id off the timeline it hands back', async () => {
+      const { agent, parcelId } = await scene('AT_DESTINATION_HUB');
+      const pin = await pinFor(parcelId, 'PICKUP');
+      const key = randomUUID();
+      await request(agent)
+        .post(`/v1/park/agent/parcels/${parcelId}/release`)
+        .set('Idempotency-Key', key)
+        .send({ pin: pin === '0000' ? '1111' : '0000' })
+        .expect(422);
+
+      const res = await request(agent).get(`/v1/park/agent/parcels/${parcelId}/events`).expect(200);
+      const [attempt] = json(res).items as { kind: string; detail: Body }[];
+      expect(attempt?.kind).toBe('PIN_ATTEMPT');
+      // What the agent is shown: the leg and the verdict. Not the key, which belongs to whoever
+      // sent it, and not the PIN row id, which is bookkeeping.
+      expect(attempt?.detail).toMatchObject({ leg: 'PICKUP', matched: false });
+      expect(Object.keys(attempt?.detail ?? {})).not.toContain('idempotencyKey');
+      expect(Object.keys(attempt?.detail ?? {})).not.toContain('pinId');
+      expect(JSON.stringify(json(res))).not.toContain(key);
+
+      // It is still on the row, because that is what makes a retry cost nothing.
+      const [row] = (
+        await t
+          .owner()
+          .query<Row>(`SELECT detail FROM park.park_custody_events WHERE parcel_id = $1`, [parcelId])
+      ).rows;
+      expect(row?.detail).toMatchObject({ idempotencyKey: key });
     });
 
     it('paginates the custody timeline', async () => {
