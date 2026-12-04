@@ -33,6 +33,8 @@ describe('the park module in the registry', () => {
       'GET /park/agent/parcels/:id',
       'GET /park/agent/parcels/:id/events',
       'GET /park/applications/me',
+      'GET /park/coverage',
+      'GET /park/coverage/cities/:cityId/hubs',
       'POST /admin/park/applications/:id/approve',
       'POST /admin/park/applications/:id/assign',
       'POST /admin/park/applications/:id/confirm-authority',
@@ -121,11 +123,17 @@ describe('the park module in the registry', () => {
     }
   });
 
-  it('does not build the trade integration: T-093 is a separate ticket', () => {
-    const paths = (testModule('park').routes ?? []).map((route) => route.path);
-    // Coverage, the ship step and the parties' PIN reveal are T-093's; nothing here serves them.
-    expect(paths.filter((path) => /coverage/.test(path))).toEqual([]);
-    // And no route anywhere hands a PIN back: an agent checks one, they never read one.
+  it('serves coverage to a consumer, and still hands no PIN to an agent (T-093)', () => {
+    const routes = testModule('park').routes ?? [];
+    // T-093 added the two coverage reads. They are CONSUMER scope: the seller at the ship step is
+    // the reader, and a park agent has no use for them.
+    for (const path of ['/park/coverage', '/park/coverage/cities/:cityId/hubs']) {
+      expect(routes.find((route) => route.path === path)?.scope, path).toBe('CONSUMER');
+    }
+    // The ship step and the parties' own PIN reveal live in the trades module, over the port: there
+    // is no `/park/...` route that creates a parcel or reads a PIN.
+    const paths = routes.map((route) => route.path);
     expect(paths.filter((path) => /\/pins?(\/|$)/.test(path))).toEqual([]);
+    expect(paths.filter((path) => /parcels$/.test(path) && path !== '/park/agent/parcels')).toEqual([]);
   });
 });

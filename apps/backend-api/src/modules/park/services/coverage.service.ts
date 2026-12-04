@@ -29,6 +29,26 @@ const hasAgentWith = (flag: 'canReceive' | 'canRelease') =>
   sql<boolean>`EXISTS (SELECT 1 FROM ${parkHubAgents} WHERE ${parkHubAgents.hubId} = ${parkHubs.id}
          AND ${parkHubAgents.status} = 'ACTIVE' AND ${parkHubAgents[flag]} = true)`;
 
+/**
+ * The same question about one hub, as a row rather than a predicate.
+ *
+ * `hasAgentWith` is an EXISTS inside a WHERE, which is the right shape for "all the hubs covering
+ * these cities" and the wrong shape for reading a flag out: the same expression in a SELECT
+ * projection came back falsy, and the first test to look at it caught that. So the single-hub path
+ * asks with an ordinary query and hands the two answers to the pure `isCovered`, and the test
+ * `both paths agree` keeps this and the EXISTS above in step — which is the only thing that can.
+ */
+async function agentExists(tx: Reader, hubId: string, flag: 'canReceive' | 'canRelease'): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: parkHubAgents.id })
+    .from(parkHubAgents)
+    .where(
+      and(eq(parkHubAgents.hubId, hubId), eq(parkHubAgents.status, 'ACTIVE'), eq(parkHubAgents[flag], true)),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
 /** The hubs of these cities that cover them, with nothing cached. The one source of the truth. */
 async function coveringHubs(tx: Reader, cityIds: readonly string[]): Promise<ParkHub[]> {
   if (cityIds.length === 0) return [];
@@ -192,16 +212,13 @@ export async function hubForParcel(
   tx: Reader,
   hubId: string,
 ): Promise<{ hub: ParkHub; covered: boolean } | undefined> {
-  const [row] = await tx
-    .select({
-      hub: parkHubs,
-      hasReceivingAgent: hasAgentWith('canReceive'),
-      hasReleasingAgent: hasAgentWith('canRelease'),
-    })
-    .from(parkHubs)
-    .where(eq(parkHubs.id, hubId))
-    .limit(1);
-  if (!row) return undefined;
+  const [hub] = await tx.select().from(parkHubs).where(eq(parkHubs.id, hubId)).limit(1);
+  if (!hub) return undefined;
+  const [hasReceivingAgent, hasReleasingAgent] = await Promise.all([
+    agentExists(tx, hubId, 'canReceive'),
+    agentExists(tx, hubId, 'canRelease'),
+  ]);
+  const row = { hub, hasReceivingAgent, hasReleasingAgent };
   return {
     hub: row.hub,
     covered: isCovered({
