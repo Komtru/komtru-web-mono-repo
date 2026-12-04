@@ -10,9 +10,12 @@ import {
   getMyPassport,
   getPassport,
   getRelationship,
+  getTradeRating,
   listMyRatings,
   listPassportRatings,
+  rateTrade,
   reportUser,
+  respondToRating,
   unblockUser,
   type ReportReason,
 } from '../reputation.js';
@@ -113,5 +116,54 @@ export function useReportUser(slug: string) {
   return useMutation({
     mutationFn: (body: { reason: ReportReason; details?: string | null }) =>
       client.call(reportUser, { params: { slug }, body }),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// F-038's writes. `tradeRatingKey` is what makes the entry point on a completed trade appear and
+// disappear: it is invalidated by a rating, so the trade stops offering what has been done.
+// ---------------------------------------------------------------------------
+
+export const tradeRatingKey = (tradeId: string) => ['trades', tradeId, 'rating'] as const;
+
+/**
+ * Whether this completed trade still offers the rating, and until when. Not retried on a refusal: a trade
+ * that is not this person's, or not there, answers the same way on the second ask.
+ */
+export function useTradeRating(tradeId: string) {
+  const client = useApiClient();
+  return useQuery({
+    queryKey: tradeRatingKey(tradeId),
+    queryFn: ({ signal }) => client.call(getTradeRating, { params: { id: tradeId } }, { signal }),
+    retry: false,
+  });
+}
+
+/** AC5 and SR1. The ratings the other party shows, and this trade's own offer, are both stale afterwards. */
+export function useRateTrade(tradeId: string) {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { stars: number; comment?: string | null }) =>
+      client.call(rateTrade, { params: { id: tradeId }, body }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: tradeRatingKey(tradeId) });
+      void queryClient.invalidateQueries({ queryKey: passportKeys.all });
+    },
+  });
+}
+
+/** SR2. One response per rating, and the platform is what enforces it; a second answers 409. */
+export function useRespondToRating(ratingId: string, tradeId?: string) {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { body: string }) => client.call(respondToRating, { params: { id: ratingId }, body }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: passportKeys.myRatings });
+      if (tradeId !== undefined) {
+        void queryClient.invalidateQueries({ queryKey: tradeRatingKey(tradeId) });
+      }
+    },
   });
 }
