@@ -1,6 +1,7 @@
 import { DOCUMENT_TYPES } from '../../../domain/application.js';
 import { HUB_STATUSES, LIFECYCLE_ACTIONS, OPERATING_STATES } from '../../../domain/hub.js';
 import { PARCEL_STATUSES } from '../../../domain/parcel.js';
+import { SEAL_STATES } from '../../../domain/seal.js';
 import { PARK_APPLICATION_STATUSES } from '../../../domain/status.js';
 import { park } from './columns.js';
 
@@ -9,7 +10,7 @@ export const EVENT_ACTOR_TYPES = ['APPLICANT', 'STAFF', 'SYSTEM'] as const;
 export const AGENT_ROLE_LABELS = ['PRIMARY_AGENT', 'STAFF'] as const;
 export const AGENT_STATUSES = ['INVITED', 'ACTIVE', 'SUSPENDED', 'REMOVED'] as const;
 export const PIN_LEGS = ['DROPOFF', 'PICKUP'] as const;
-export const SEAL_STATES = ['INTACT', 'DAMAGED', 'TAMPERED'] as const;
+export { SEAL_STATES };
 export const CUSTODY_EVENT_KINDS = [
   'DROPOFF_RECEIVED',
   'ARRIVAL_LOGGED',

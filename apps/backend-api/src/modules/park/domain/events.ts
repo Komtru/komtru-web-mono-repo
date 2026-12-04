@@ -2,7 +2,10 @@
 // (design §7.5). Nothing here carries a document, a phone number, or the staff-only policy citation.
 import { defineEvent } from '@komtru/shared-types';
 import { z } from 'zod';
+import { CUSTODY_LEGS } from './custody.js';
+import { PARCEL_STATUSES } from './parcel.js';
 import { PARK_APPLICATION_STATUSES } from './status.js';
+import { SEAL_STATES } from './seal.js';
 
 export const parkApplicationSubmitted = defineEvent(
   'park.application.submitted',
@@ -64,5 +67,86 @@ export const parkHubLifecycleChanged = defineEvent(
     cityId: z.uuid(),
     action: z.enum(['REINSTATED', 'REVERIFICATION_REQUESTED', 'PRIMARY_AGENT_CHANGED', 'CLOSED', 'REOPENED']),
     reason: z.string().min(1),
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Custody (T-092, design §7.5)
+//
+// Four events, named exactly as §7.5 names them. None of them carries a price, a fee or a payout:
+// C23 keeps money out of Park entirely, and an event is the easiest place for one to leak into the
+// rest of the platform.
+// ---------------------------------------------------------------------------
+
+/**
+ * The parcel is in a hub's hands. `leg` says which end: `SOURCE` is the seller's drop-off (the
+ * trade moves to SHIPPED), `DESTINATION` is its arrival for collection (the buyer is told, with the
+ * hub address and T-094's cash-fee notice).
+ */
+export const parkParcelReceived = defineEvent(
+  'park.parcel.received',
+  1,
+  z.object({
+    parcelId: z.uuid(),
+    tradeId: z.uuid(),
+    hubId: z.uuid(),
+    leg: z.enum(CUSTODY_LEGS),
+    receivedByUserId: z.uuid(),
+    sealState: z.enum(SEAL_STATES).nullable(),
+    photoFileId: z.uuid().nullable(),
+  }),
+);
+
+/** The agent has looked at the seal and photographed it (U3). An INTACT verdict; a bad one is below. */
+export const parkParcelInspected = defineEvent(
+  'park.parcel.inspected',
+  1,
+  z.object({
+    parcelId: z.uuid(),
+    tradeId: z.uuid(),
+    hubId: z.uuid(),
+    inspectedByUserId: z.uuid(),
+    sealState: z.enum(SEAL_STATES),
+    photoFileId: z.uuid().nullable(),
+  }),
+);
+
+/**
+ * A damaged or tampered seal, or an incident report (PA10, U6). Consumed by T-093, which places a
+ * `PARK_EXCEPTION` hold on the trade; `statusBefore` is the state the parcel resumes to when staff
+ * clear it.
+ */
+export const parkParcelException = defineEvent(
+  'park.parcel.exception',
+  1,
+  z.object({
+    parcelId: z.uuid(),
+    tradeId: z.uuid(),
+    hubId: z.uuid(),
+    reason: z.enum(['SEAL', 'INCIDENT', 'PIN_LOCKED']),
+    sealState: z.enum(SEAL_STATES).nullable(),
+    statusBefore: z.enum(PARCEL_STATUSES),
+    caseId: z.uuid().nullable(),
+    note: z.string().min(1),
+    /** Null when the system raised it rather than an agent (the ageing job, T-093). */
+    raisedByUserId: z.uuid().nullable(),
+  }),
+);
+
+/**
+ * The buyer has their parcel (U4). Park's equivalent of `logistics.package.delivered`: T-093 turns
+ * this into the one `DeliverySignalPayload` with `source: 'PARK_CUSTODY'`, which is why every field
+ * that payload needs is here. The agent collects the cash handling fee at this moment and Komtru
+ * records nothing about it (C23).
+ */
+export const parkParcelReleased = defineEvent(
+  'park.parcel.released',
+  1,
+  z.object({
+    parcelId: z.uuid(),
+    tradeId: z.uuid(),
+    hubId: z.uuid(),
+    releasedByUserId: z.uuid(),
+    releasedAt: z.iso.datetime(),
   }),
 );

@@ -18,6 +18,12 @@ import {
   transitionContext,
   type ParcelFacts,
 } from '../../../src/modules/park/domain/custody.js';
+import {
+  parkParcelException,
+  parkParcelInspected,
+  parkParcelReceived,
+  parkParcelReleased,
+} from '../../../src/modules/park/domain/events.js';
 import { PARCEL_STATUSES, type ParcelStatus } from '../../../src/modules/park/domain/parcel.js';
 
 const ORIGIN = '11111111-1111-4111-8111-111111111111';
@@ -160,5 +166,69 @@ describe('the seal verdict', () => {
     expect(sealRaisesException('INTACT')).toBe(false);
     expect(sealRaisesException('DAMAGED')).toBe(true);
     expect(sealRaisesException('TAMPERED')).toBe(true);
+  });
+});
+
+describe('the four custody events (design §7.5)', () => {
+  const base = {
+    parcelId: '33333333-3333-4333-8333-333333333333',
+    tradeId: '44444444-4444-4444-8444-444444444444',
+    hubId: DESTINATION,
+  };
+
+  it('are named exactly as the design names them', () => {
+    expect(parkParcelReceived.eventType).toBe('park.parcel.received');
+    expect(parkParcelInspected.eventType).toBe('park.parcel.inspected');
+    expect(parkParcelException.eventType).toBe('park.parcel.exception');
+    expect(parkParcelReleased.eventType).toBe('park.parcel.released');
+  });
+
+  it('refuses a receipt that does not say which leg it was', () => {
+    const payload = { ...base, receivedByUserId: ORIGIN, sealState: null, photoFileId: null };
+    expect(parkParcelReceived.payload.safeParse({ ...payload, leg: 'SOURCE' }).success).toBe(true);
+    expect(parkParcelReceived.payload.safeParse(payload).success).toBe(false);
+    expect(parkParcelReceived.payload.safeParse({ ...payload, leg: 'MIDDLE' }).success).toBe(false);
+  });
+
+  it('carries everything the trade-side delivery signal needs, and no money', () => {
+    const parsed = parkParcelReleased.payload.parse({
+      ...base,
+      releasedByUserId: ORIGIN,
+      releasedAt: new Date().toISOString(),
+    });
+    expect(Object.keys(parsed).sort()).toEqual([
+      'hubId',
+      'parcelId',
+      'releasedAt',
+      'releasedByUserId',
+      'tradeId',
+    ]);
+  });
+
+  it('records the state an exception will resume to', () => {
+    const payload = {
+      ...base,
+      reason: 'SEAL' as const,
+      sealState: 'TAMPERED' as const,
+      statusBefore: 'AT_DESTINATION_HUB' as const,
+      caseId: null,
+      note: 'Seal broken, contents loose',
+      raisedByUserId: ORIGIN,
+    };
+    expect(parkParcelException.payload.safeParse(payload).success).toBe(true);
+    expect(parkParcelException.payload.safeParse({ ...payload, statusBefore: 'NOWHERE' }).success).toBe(
+      false,
+    );
+    // An empty note is a report nobody can act on.
+    expect(parkParcelException.payload.safeParse({ ...payload, note: '' }).success).toBe(false);
+  });
+
+  it('keeps every custody payload free of a price, a fee or a payout (C23)', () => {
+    const money = /price|amount|fee|payout|kobo|naira|balance/i;
+    for (const event of [parkParcelReceived, parkParcelInspected, parkParcelException, parkParcelReleased]) {
+      for (const key of Object.keys(event.payload.shape)) {
+        expect(key, `${event.eventType}.${key}`).not.toMatch(money);
+      }
+    }
   });
 });
