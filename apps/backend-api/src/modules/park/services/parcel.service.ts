@@ -4,11 +4,12 @@
 //
 // Money appears nowhere. The cash handling fee is informational and T-094's to expose (C23); nothing
 // here reads a fee, and `park_parcels` has no column for one.
-import { and, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, lt, sql } from 'drizzle-orm';
 import { ApiError } from '../../../platform/errors.js';
 import type { Tx } from '../../../platform/events/publish.js';
 import type { Db } from '../../../db/index.js';
 import { isSameHub } from '../domain/custody.js';
+import type { ParcelStatus } from '../domain/parcel.js';
 import type { PinLeg } from '../domain/pin.js';
 import { parkHubs, type ParkHub } from '../infrastructure/postgres/schema/hubs.js';
 import { parkParcels, type ParkParcel } from '../infrastructure/postgres/schema/parcels.js';
@@ -252,12 +253,12 @@ export async function handoverForLeg(
 
   const hubs = await hubsOf(tx, parcel);
   const facts = await livePinFacts(tx, { parcelId: parcel.id, leg: input.leg });
-  // A locked PIN is not shown: there is nothing to do with it until TrustOps clears the case, and
-  // reading it back would suggest there is.
-  const pin =
-    facts && facts.lockedAt === null
-      ? ((await revealPin(tx, deps, { parcelId: parcel.id, leg: input.leg })) ?? null)
-      : null;
+  // A PIN is shown only while it is still good for something. A locked one has nothing to do until
+  // TrustOps clears the case, and a VERIFIED one is spent — the handover it opened has happened, and
+  // the screen that hides it is not the thing that should be deciding that. The four digits stay
+  // readable in `pin_enc` for an investigation; they just stop being handed to a party's screen.
+  const spent = facts === undefined || facts.lockedAt !== null || facts.verifiedAt !== null;
+  const pin = spent ? null : ((await revealPin(tx, deps, { parcelId: parcel.id, leg: input.leg })) ?? null);
 
   return {
     parcelId: parcel.id,
@@ -275,17 +276,47 @@ export async function handoverForLeg(
   };
 }
 
+/**
+ * The parcel a trade already has, if any — the ship step's "is there anything here yet?".
+ *
+ * Deliberately not `handoverForLeg`: that decrypts a PIN, and the two callers (the X1 guard before
+ * anything is created, and the self-arranged branch refusing to ship the same item twice) have no
+ * business reading one.
+ */
+export async function parcelForTrade(
+  tx: Pick<Tx, 'select'>,
+  tradeId: string,
+): Promise<{ parcelId: string; status: ParcelStatus; live: boolean } | undefined> {
+  const [parcel] = await tx
+    .select({ id: parkParcels.id, status: parkParcels.status })
+    .from(parkParcels)
+    .where(eq(parkParcels.tradeId, tradeId))
+    .limit(1);
+  if (!parcel) return undefined;
+  // RELEASED is the only end of the line. EXCEPTION is live: the item is sitting at a hub under a
+  // custody case, which is the strongest reason of all not to let a second shipment be arranged.
+  return { parcelId: parcel.id, status: parcel.status, live: parcel.status !== 'RELEASED' };
+}
+
 // ---------------------------------------------------------------------------
 // Ageing (T-093's job)
 // ---------------------------------------------------------------------------
 
-/** The states in which a hub, or a lorry between two hubs, is holding somebody's item. */
-const AGEING_STATUSES = [
-  'AWAITING_SOURCE_DROPOFF',
-  'AT_SOURCE_HUB',
-  'IN_TRANSIT',
-  'AT_DESTINATION_HUB',
-] as const;
+/**
+ * The states in which a hub, or a lorry between two hubs, is holding somebody's item.
+ *
+ * `AWAITING_SOURCE_DROPOFF` is deliberately NOT one of them: the seller still has the item, Park is
+ * holding nothing, and a seller who takes a week to reach the counter is not a custody incident for
+ * TrustOps to work. (The trade's own dispatch clock is what chases that.)
+ */
+const IN_CUSTODY_STATUSES = ['AT_SOURCE_HUB', 'IN_TRANSIT', 'AT_DESTINATION_HUB'] as const;
+
+/**
+ * Every state a hub becoming unavailable affects: custody, plus a parcel still on its way to the
+ * counter — that seller must not be sent to a hub that has closed, so their parcel needs redirecting
+ * exactly like one already inside the network.
+ */
+const LIVE_STATUSES = ['AWAITING_SOURCE_DROPOFF', ...IN_CUSTODY_STATUSES] as const;
 
 /**
  * The bucket an aged parcel falls in, for P0-04's ageing columns.
@@ -307,7 +338,11 @@ export const ageingBucket = (hoursHeld: number): '24h' | '48h' | '72h' | '7d' | 
 export interface AgeingResult {
   /** Parcels found past the threshold. */
   found: number;
-  /** Cases opened or joined. One per parcel; `registerCase` makes a repeat run a no-op. */
+  /**
+   * Cases this run OPENED. A parcel already flagged in its bucket joins the case it has, so it
+   * counts in `found` and not here: the second run of the hour reports `flagged: 0`, which is the
+   * honest answer and the one worth alerting on.
+   */
   flagged: number;
 }
 
@@ -332,7 +367,7 @@ export async function sweepAgeingParcels(
   const stale = await db
     .select()
     .from(parkParcels)
-    .where(and(inArray(parkParcels.status, [...AGEING_STATUSES]), lt(parkParcels.updatedAt, cutoff)))
+    .where(and(inArray(parkParcels.status, [...IN_CUSTODY_STATUSES]), lt(parkParcels.updatedAt, cutoff)))
     .orderBy(parkParcels.updatedAt)
     .limit(200);
 
@@ -344,8 +379,8 @@ export async function sweepAgeingParcels(
     // agent, and writing `EXCEPTION_RAISED` for the passage of time would put a hold on the
     // accountability panel (P0-05) that no one raised and the parcel is not under. The case IS the
     // record, and `registerCase` keys it so a parcel is work once per bucket rather than once an hour.
-    await db.transaction(async (tx) => {
-      await openCustodyCase(tx, {
+    const { opened } = await db.transaction(async (tx) =>
+      openCustodyCase(tx, {
         parcelId: parcel.id,
         incidentId: `ageing-${bucket}`,
         title: 'Parcel ageing in Park custody',
@@ -356,9 +391,9 @@ export async function sweepAgeingParcels(
           status: parcel.status,
           tradeId: parcel.tradeId,
         },
-      });
-    });
-    flagged += 1;
+      }),
+    );
+    if (opened) flagged += 1;
   }
   return { found: stale.length, flagged };
 }
@@ -366,6 +401,9 @@ export async function sweepAgeingParcels(
 // ---------------------------------------------------------------------------
 // A hub that stops serving, with parcels on the way to it (T-093)
 // ---------------------------------------------------------------------------
+
+/** How many of a suspended hub's parcels are read at a time. */
+const REDIRECTION_BATCH = 200;
 
 /**
  * Opens a redirection case for every live parcel headed to a hub that has just been suspended or
@@ -379,30 +417,44 @@ export async function openRedirectionCases(
   tx: Tx,
   input: { hubId: string; reason: string },
 ): Promise<number> {
-  const affected = await tx
-    .select()
-    .from(parkParcels)
-    .where(
-      and(
-        inArray(parkParcels.status, [...AGEING_STATUSES]),
-        sql`(${parkParcels.destinationHubId} = ${input.hubId} OR ${parkParcels.originHubId} = ${input.hubId})`,
-      ),
-    );
+  let affected = 0;
+  let after = '00000000-0000-0000-0000-000000000000';
+  // Read in batches on a keyset, never "every live parcel at this hub" in one array: a busy terminal
+  // is suspended with hundreds of parcels against it, and this runs inside an event handler's
+  // transaction. The statuses do not change underneath the loop (nothing else is holding this hub's
+  // parcels open), so a plain `id >` walk sees each parcel exactly once.
+  for (;;) {
+    const batch = await tx
+      .select({ id: parkParcels.id, status: parkParcels.status, tradeId: parkParcels.tradeId })
+      .from(parkParcels)
+      .where(
+        and(
+          inArray(parkParcels.status, [...LIVE_STATUSES]),
+          sql`(${parkParcels.destinationHubId} = ${input.hubId} OR ${parkParcels.originHubId} = ${input.hubId})`,
+          gt(parkParcels.id, after),
+        ),
+      )
+      .orderBy(parkParcels.id)
+      .limit(REDIRECTION_BATCH);
+    if (batch.length === 0) return affected;
 
-  for (const parcel of affected) {
-    // As with ageing: nobody did this to the parcel, so it gets a case and not a custody event.
-    await openCustodyCase(tx, {
-      parcelId: parcel.id,
-      incidentId: 'hub-unavailable',
-      title: 'Parcel needs redirecting: its hub is unavailable',
-      facts: {
-        reason: 'HUB_UNAVAILABLE',
-        hubId: input.hubId,
-        note: input.reason,
-        status: parcel.status,
-        tradeId: parcel.tradeId,
-      },
-    });
+    for (const parcel of batch) {
+      // As with ageing: nobody did this to the parcel, so it gets a case and not a custody event.
+      await openCustodyCase(tx, {
+        parcelId: parcel.id,
+        incidentId: 'hub-unavailable',
+        title: 'Parcel needs redirecting: its hub is unavailable',
+        facts: {
+          reason: 'HUB_UNAVAILABLE',
+          hubId: input.hubId,
+          note: input.reason,
+          status: parcel.status,
+          tradeId: parcel.tradeId,
+        },
+      });
+    }
+    affected += batch.length;
+    after = batch[batch.length - 1]?.id ?? after;
+    if (batch.length < REDIRECTION_BATCH) return affected;
   }
-  return affected.length;
 }
