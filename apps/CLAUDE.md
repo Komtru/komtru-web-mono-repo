@@ -3,13 +3,13 @@
 Six deployables. `backend-api` has its own `CLAUDE.md`; everything below describes the five
 frontends.
 
-| App              | What it is                                      | Shipped?                                     |
-| ---------------- | ----------------------------------------------- | -------------------------------------------- |
-| `web-app-ui`     | consumer app — buy, sell, Park hub applications | yes, staging.komtru.com                      |
-| `operations-app` | TrustOps console                                | yes                                          |
-| `web-site`       | public marketing site, komtru.com               | yes                                          |
-| `logistics-ops`  | courier company portal                          | yes, staging-logistics.komtru.com            |
-| `park-agent-app` | Park Agent custody app                          | host built (F-060), port 3004, no deploy yet |
+| App              | What it is                                      | Shipped?                          |
+| ---------------- | ----------------------------------------------- | --------------------------------- |
+| `web-app-ui`     | consumer app — buy, sell, Park hub applications | yes, staging.komtru.com           |
+| `operations-app` | TrustOps console                                | yes                               |
+| `web-site`       | public marketing site, komtru.com               | yes                               |
+| `logistics-ops`  | courier company portal                          | yes, staging-logistics.komtru.com |
+| `park-agent-app` | Park Agent custody app                          | yes, staging-park.komtru.com      |
 
 ## Shared conventions
 
