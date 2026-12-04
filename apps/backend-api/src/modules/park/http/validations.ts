@@ -451,6 +451,14 @@ export const arrivalResponse = z.object({
   leg: z.enum(['SOURCE', 'DESTINATION']),
   hubId: z.uuid(),
   replayed: z.boolean(),
+  /**
+   * True when this hub is where the buyer collects, so the app knows to expect a PICKUP next
+   * instead of a dispatch. A same-hub trade arrives on the SOURCE leg and is still final, so the
+   * leg alone cannot answer this.
+   */
+  finalHub: z.boolean(),
+  /** Set when the arrival opened a custody case — a damaged or tampered seal. */
+  caseId: z.uuid().nullable(),
 });
 
 export const custodyActionResponse = z.object({

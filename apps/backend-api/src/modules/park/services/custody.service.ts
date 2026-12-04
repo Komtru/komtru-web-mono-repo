@@ -25,9 +25,12 @@ import {
   canRelease,
   custodyHubId,
   intakeStep,
+  isFinalHub,
+  requiresOpenHub,
   sealRaisesException,
   type CustodyAction,
   type CustodyFlag,
+  type CustodyLeg,
 } from '../domain/custody.js';
 import { parkParcelInspected, parkParcelReceived, parkParcelReleased } from '../domain/events.js';
 import type { ParcelStatus } from '../domain/parcel.js';
@@ -106,7 +109,7 @@ export interface Assignment {
  */
 export async function requireAssignment(
   tx: Pick<Tx, 'select'>,
-  input: { userId: string; hubId: string; action: CustodyAction },
+  input: { userId: string; hubId: string; action: CustodyAction; leg?: CustodyLeg },
 ): Promise<Assignment> {
   const memberId = await parkMembership(tx, input.userId);
   if (!memberId) throw notYourHub('This account is not an active Park agent.');
@@ -126,21 +129,27 @@ export async function requireAssignment(
     .limit(1);
   if (!row) throw notYourHub('You are not an active agent at the hub holding this parcel.');
 
-  const needed: readonly CustodyFlag[] = FLAGS_FOR_ACTION[input.action];
-  if (needed.length > 0 && !needed.some((flag) => row.agent[flag])) {
+  assertMayAct(row, input.action, input.leg);
+  return row;
+}
+
+/**
+ * The flag and hub-state half of the check, over an assignment already loaded.
+ *
+ * Split out because the arrivals route resolves the caller's assignments BEFORE it looks a parcel up
+ * (see `logArrival`), so it holds the row already and must not query for it a second time.
+ */
+export function assertMayAct(assignment: Assignment, action: CustodyAction, leg?: CustodyLeg): void {
+  const needed: readonly CustodyFlag[] = FLAGS_FOR_ACTION[action];
+  if (needed.length > 0 && !needed.some((flag) => assignment.agent[flag])) {
     throw notYourHub('Your hub permissions do not cover this action.');
   }
-
-  if (row.hub.status !== 'ACTIVE') {
+  if (assignment.hub.status !== 'ACTIVE') {
     throw notYourHub('This hub is not active, so custody actions are paused.');
   }
-  // Operating state gates INTAKE only. A temporarily closed or full hub still holds parcels, and
-  // they must still be inspectable and releasable — refusing those would strand the parcels.
-  if (input.action === 'RECEIVE' && row.hub.operatingState !== 'OPEN') {
+  if (requiresOpenHub(action, leg) && assignment.hub.operatingState !== 'OPEN') {
     throw notYourHub('This hub is not open for parcels right now.');
   }
-
-  return row;
 }
 
 /** Every hub the caller is an ACTIVE agent at (U1's hub picker, and the parcel list's scope). */
@@ -180,18 +189,31 @@ const ambiguousWaybill = (): ApiError =>
     'Use the trade code instead, so we log the arrival against the right parcel.',
   );
 
+/** Parcels whose origin or destination is one of these hubs. */
+const atAnyOf = (hubIds: readonly string[]) =>
+  or(inArray(parkParcels.destinationHubId, [...hubIds]), inArray(parkParcels.originHubId, [...hubIds]));
+
 /**
- * A parcel by trade code or waybill (U2), locked for the transaction that is about to move it.
+ * A parcel by trade code or waybill (U2), locked for the transaction that is about to move it, and
+ * **scoped to the caller's own hubs**.
  *
- * Waybills come off a courier's own sticker and are not unique in this schema, so two matches are a
- * refusal that names the way out rather than a coin toss on somebody's parcel.
+ * The scoping is the security control, not a filter for convenience. A trade code is five to eight
+ * digits and guessable, so an unscoped lookup let any `LOGISTICS` session tell a real code from an
+ * invented one by the status it got back — 404 for nothing, 409 for a real parcel at the wrong step.
+ * Restricted to the hubs the caller actually works at, "not yours" and "not a parcel" are the same
+ * answer because they reach the same empty result.
+ *
+ * Waybills come off a courier's own sticker and are not unique in this schema, so two matches at the
+ * caller's own hubs are a refusal that names the way out rather than a coin toss on somebody's parcel.
  */
 export async function findParcelByReference(
   tx: Tx,
   ports: ParkPorts,
   reference: string,
+  hubIds: readonly string[],
 ): Promise<ParkParcel> {
   const trimmed = reference.trim();
+  if (hubIds.length === 0) throw parcelNotFound();
 
   if (TRADE_CODE.test(trimmed)) {
     const tradeId = await ports.findTradeIdByCode(trimmed.toUpperCase());
@@ -199,7 +221,7 @@ export async function findParcelByReference(
     const [parcel] = await tx
       .select()
       .from(parkParcels)
-      .where(eq(parkParcels.tradeId, tradeId))
+      .where(and(eq(parkParcels.tradeId, tradeId), atAnyOf(hubIds)))
       .for('update');
     if (!parcel) throw parcelNotFound();
     return parcel;
@@ -208,7 +230,7 @@ export async function findParcelByReference(
   const matches = await tx
     .select()
     .from(parkParcels)
-    .where(eq(parkParcels.waybill, trimmed))
+    .where(and(eq(parkParcels.waybill, trimmed), atAnyOf(hubIds)))
     .limit(2)
     .for('update');
   if (matches.length > 1) throw ambiguousWaybill();
@@ -254,7 +276,14 @@ export interface ArrivalInput {
 }
 
 export type ArrivalResult =
-  | ({ outcome: 'RECEIVED'; leg: 'SOURCE' | 'DESTINATION' } & CustodyResult)
+  | ({
+      outcome: 'RECEIVED';
+      leg: CustodyLeg;
+      /** True when this is the hub the buyer collects from (T-094's cash-fee notice fires on it). */
+      finalHub: boolean;
+      /** Set when the seal was not intact: the parcel was received and then frozen. */
+      caseId: string | null;
+    } & CustodyResult)
   | { outcome: 'PIN_WRONG'; attemptsRemaining: number; locked: boolean; caseId: string | null }
   | { outcome: 'PIN_LOCKED' }
   | { outcome: 'PIN_MISSING' }
@@ -264,9 +293,20 @@ export type ArrivalResult =
  * Logs an arrival (U2), with the leg worked out from the parcel's own state and the hub from the
  * caller's assignment at it.
  *
+ * The order of the first two steps is deliberate: the caller's assignments are resolved BEFORE the
+ * parcel is looked up, and the lookup is scoped to those hubs. A `LOGISTICS` session with no Park
+ * assignment therefore cannot learn anything about any parcel — it is refused before a trade code is
+ * read, and nothing takes a row lock on its behalf. An agent asking about a parcel that is not
+ * theirs gets the same 404 as one asking about a parcel that does not exist.
+ *
  * On the source leg this is the drop-off: the seller's `DROPOFF` PIN is validated first, and a wrong
  * one commits the spent attempt and returns an outcome the controller turns into a 422 — the
  * transaction must COMMIT, or the attempt would be free.
+ *
+ * A seal that is not `INTACT` is received and then frozen, in the same transaction: the hub really
+ * does have the parcel, so the receipt is true and the trade must still learn the parcel moved, but
+ * §7.4.7's hold has to be on the trade before anyone acts on that. Receiving a tampered box with no
+ * hold is the one outcome this feature exists to prevent.
  */
 export async function logArrival(
   deps: CustodyDeps,
@@ -274,16 +314,31 @@ export async function logArrival(
   input: ArrivalInput,
 ): Promise<ArrivalResult> {
   return deps.db.transaction(async (tx) => {
-    const parcel = await findParcelByReference(tx, deps.ports, input.reference);
+    // 1. Who is calling, before anything is read about any parcel.
+    const assignments = await agentAssignments(tx, caller.userId);
+    if (assignments.length === 0) throw notYourHub('This account is not an active Park agent.');
+
+    // 2. The parcel, among this caller's own hubs only.
+    const parcel = await findParcelByReference(
+      tx,
+      deps.ports,
+      input.reference,
+      assignments.map((assignment) => assignment.hub.id),
+    );
     const step = intakeStep(parcel);
     if (!step) throw invalidTransition(parcel.status, 'received');
 
-    const { agent } = await requireAssignment(tx, {
-      userId: caller.userId,
-      hubId: step.hubId,
-      action: 'RECEIVE',
-    });
+    // 3. The assignment at the hub whose step this is. A parcel at the caller's OTHER hub answers
+    //    exactly as an unknown reference does, so the status code reveals nothing either way.
+    const assignment = assignments.find(({ hub }) => hub.id === step.hubId);
+    if (!assignment) throw parcelNotFound();
+    assertMayAct(assignment, 'RECEIVE', step.leg);
     if (!canMove(parcel, step.to)) throw invalidTransition(parcel.status, 'received');
+
+    // 4. The photo, before a PIN attempt is charged: a file id the client made up must not cost the
+    //    seller one of their three attempts, and an unchecked id would put another hub's photo of an
+    //    intact seal on this parcel's timeline.
+    if (input.photoFileId) await deps.ports.assertCustodyPhoto(input.photoFileId, step.hubId);
 
     if (step.pinLeg) {
       if (!input.pin) {
@@ -305,7 +360,7 @@ export async function logArrival(
         leg: step.pinLeg,
         pin: input.pin,
         hubId: step.hubId,
-        actorAgentId: agent.id,
+        actorAgentId: assignment.agent.id,
         alreadyDone: false,
         idempotencyKey: input.idempotencyKey,
       });
@@ -338,11 +393,11 @@ export async function logArrival(
     await recordCustody(tx, {
       parcelId: parcel.id,
       hubId: step.hubId,
-      actorAgentId: agent.id,
+      actorAgentId: assignment.agent.id,
       kind: step.kind,
       sealState: input.sealState ?? null,
       photoFileId: input.photoFileId ?? null,
-      detail: { leg: step.leg },
+      detail: { leg: step.leg, finalHub: isFinalHub(parcel, step.leg) },
     });
 
     await publish(tx, parkParcelReceived, {
@@ -351,6 +406,7 @@ export async function logArrival(
         tradeId: parcel.tradeId,
         hubId: step.hubId,
         leg: step.leg,
+        finalHub: isFinalHub(parcel, step.leg),
         receivedByUserId: caller.userId,
         sealState: input.sealState ?? null,
         photoFileId: input.photoFileId ?? null,
@@ -360,7 +416,28 @@ export async function logArrival(
       actor: { type: 'LOGISTICS', id: caller.userId },
     });
 
-    return { outcome: 'RECEIVED', leg: step.leg, parcel: moved, hubId: step.hubId, replayed: false };
+    const exception =
+      input.sealState !== undefined && sealRaisesException(input.sealState)
+        ? await raiseException(tx, {
+            parcel: moved,
+            reason: 'SEAL',
+            note: `Seal ${input.sealState.toLowerCase()} when the parcel was received`,
+            sealState: input.sealState,
+            photoFileId: input.photoFileId ?? null,
+            actorAgentId: assignment.agent.id,
+            actorUserId: caller.userId,
+          })
+        : undefined;
+
+    return {
+      outcome: 'RECEIVED',
+      leg: step.leg,
+      finalHub: isFinalHub(parcel, step.leg),
+      caseId: exception?.caseId ?? null,
+      parcel: exception?.parcel ?? moved,
+      hubId: step.hubId,
+      replayed: false,
+    };
   });
 }
 

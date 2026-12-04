@@ -91,6 +91,12 @@ export const parkParcelReceived = defineEvent(
     tradeId: z.uuid(),
     hubId: z.uuid(),
     leg: z.enum(CUSTODY_LEGS),
+    /**
+     * True when this is the hub the buyer collects from. A one-hub parcel never has a `DESTINATION`
+     * leg, so without this a consumer would have to re-derive the route to know whether the parcel
+     * is ready for collection — and T-094's cash-fee notice would never reach that buyer.
+     */
+    finalHub: z.boolean(),
     receivedByUserId: z.uuid(),
     sealState: z.enum(SEAL_STATES).nullable(),
     photoFileId: z.uuid().nullable(),
@@ -123,7 +129,7 @@ export const parkParcelException = defineEvent(
     parcelId: z.uuid(),
     tradeId: z.uuid(),
     hubId: z.uuid(),
-    reason: z.enum(['SEAL', 'INCIDENT', 'PIN_LOCKED']),
+    reason: z.enum(['SEAL', 'INCIDENT']),
     sealState: z.enum(SEAL_STATES).nullable(),
     statusBefore: z.enum(PARCEL_STATUSES),
     caseId: z.uuid().nullable(),

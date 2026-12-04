@@ -34,14 +34,6 @@ export interface ExceptionResult {
   moved: boolean;
 }
 
-export const alreadyFrozen = (): ApiError =>
-  new ApiError(
-    409,
-    'CONFLICT',
-    'This parcel is already on hold',
-    'Komtru is already looking into this parcel. Add anything new to the open case.',
-  );
-
 /**
  * Freezes the parcel and opens the case, in the caller's transaction.
  *

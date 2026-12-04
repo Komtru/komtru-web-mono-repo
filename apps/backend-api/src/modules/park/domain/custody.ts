@@ -132,6 +132,30 @@ export function intakeStep(parcel: ParcelFacts): IntakeStep | undefined {
   return undefined;
 }
 
+/**
+ * True when this receipt happens at the hub the buyer collects from.
+ *
+ * A two-hub parcel reaches it on the `DESTINATION` leg. A one-hub parcel (origin = destination, or
+ * no origin hub at all) never has a `DESTINATION` leg — its single `SOURCE` receipt IS the arrival
+ * the buyer is waiting for. Without this flag a consumer of `park.parcel.received` would have to
+ * re-derive the route to know whether to tell the buyer their parcel is ready, and T-094's "collect
+ * it, and the agent takes the cash fee" notice would never fire for a one-hub parcel.
+ */
+export const isFinalHub = (parcel: ParcelFacts, leg: CustodyLeg): boolean =>
+  leg === 'DESTINATION' || isSameHub(parcel);
+
+/**
+ * Whether a hub's operating state gates this step.
+ *
+ * Only the SOURCE intake. `CLOSED`, `FULL` and `UNABLE_TO_RECEIVE` mean "do not send me anything
+ * new", and §7.8 keeps such a hub out of the ship step's choices in the first place — but a parcel
+ * already `IN_TRANSIT` to it has a courier standing at the counter, and refusing that arrival strands
+ * the parcel in a lorry rather than protecting anything. Releasing and inspecting what the hub
+ * already holds are gated by `status` alone, for the same reason.
+ */
+export const requiresOpenHub = (action: CustodyAction, leg?: CustodyLeg): boolean =>
+  action === 'RECEIVE' && leg === 'SOURCE';
+
 /** A seal an agent cannot sign off: §7.4.7's damaged or tampered box. */
 export const sealRaisesException = (seal: 'INTACT' | 'DAMAGED' | 'TAMPERED'): boolean => seal !== 'INTACT';
 
