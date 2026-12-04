@@ -8,6 +8,7 @@ import { ScreenFooter } from '../components/ScreenFooter';
 import { BarcodeScanner, type DetectorFactory } from '../components/BarcodeScanner';
 import { findByReference } from '../hubs/dashboard';
 import { parcelsOf, useAgentParcels, useHub } from '../hubs/HubProvider';
+import { attemptsWarning } from '../hubs/pin';
 import { useAction, useActionSnapshot, useActions } from '../queue/ActionProvider';
 
 const PIN = /^[0-9]{4}$/;
@@ -206,11 +207,7 @@ export function ArrivalScreen({ detectorFactory }: { detectorFactory?: DetectorF
         <>
           <ActionStatus action={action} what="The arrival" />
           {action.failure?.attemptsRemaining !== undefined && (
-            <Banner tone="warning">
-              {action.failure.attemptsRemaining === 1
-                ? 'One more attempt before this gets flagged for TrustOps review.'
-                : `${String(action.failure.attemptsRemaining)} more attempts before this gets flagged for TrustOps review.`}
-            </Banner>
+            <Banner tone="warning">{`${attemptsWarning(action.failure.attemptsRemaining)}.`}</Banner>
           )}
         </>
       )}
