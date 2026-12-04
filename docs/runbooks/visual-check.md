@@ -232,7 +232,7 @@ The shots are deterministic on one machine, not across machines (Chromium's text
 
 Be specific before you claim a screen. These were checked by loading the app against the stand-in:
 
-- **Writes.** Every route above is a read. A screen that submits (open a dispute, answer a proposal, pay, submit
+- **Writes.** Every route above is a read, except `POST /park/agent/arrivals`, which answers every body as a frozen parcel so U6 can be walked (F-061). A screen that submits (open a dispute, answer a proposal, pay, submit
   evidence, apply for verification) can be drawn, but a submit answers 404 and the screen shows its failure.
 - **Trade states and dispute states not fixtured.** The fixtures cover the proposal awaiting an answer, the trade
   awaiting funding, funded and shipped, in inspection, and disputed in evidence collection. A cancelled, expired,
