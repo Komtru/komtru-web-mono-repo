@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { destinationFor } from '../src/auth/destination.js';
-import { summarise } from '../src/hub/summary.js';
 
 const me = (isDefault: boolean, role: 'ADMIN' | 'OPERATOR' = 'OPERATOR') => ({
   company: {
@@ -28,12 +27,5 @@ describe('destinationFor', () => {
       kind: 'logistics',
       url: 'https://logistics.komtru.com',
     });
-  });
-});
-
-describe('summarise', () => {
-  it('names the company and the role in an agent s words', () => {
-    expect(summarise(me(true, 'ADMIN'))).toEqual({ heading: 'Park', role: 'Primary agent', isPark: true });
-    expect(summarise(me(true)).role).toBe('Agent');
   });
 });

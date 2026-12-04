@@ -20,7 +20,7 @@ function setup(replies: (() => Response | Promise<Response>)[], options: { onlin
   });
   const client = createApiClient({
     baseUrl: 'https://api.test',
-    fetch: fetchMock as unknown as typeof fetch,
+    fetch: fetchMock,
     retry: { maxAttempts: 1 },
   });
   const timers: (() => void)[] = [];

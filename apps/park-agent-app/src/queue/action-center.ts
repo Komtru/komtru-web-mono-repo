@@ -56,6 +56,8 @@ export interface ActionCenter {
   /** Loads what an earlier visit left queued, so the indicator is honest after a reload. */
   restore: () => Promise<void>;
   flush: () => Promise<void>;
+  /** Forgets everything queued and tracked: for sign-out, so one agent's unsent work never goes out as the next one's. */
+  clear: () => Promise<void>;
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => ActionSnapshot;
   close: () => Promise<void>;
@@ -187,6 +189,11 @@ export function createActionCenter({
       void flush();
     },
     flush,
+    clear: async () => {
+      cancelRetry?.();
+      await queue.clear();
+      publish({});
+    },
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {

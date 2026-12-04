@@ -71,9 +71,16 @@ describe('LOGISTICS scope', () => {
     expect((await middleware(request('/', forged))).status).toBe(307);
   });
 
-  it('gates every section the rail names', async () => {
-    const { SECTIONS } = await import('../src/shell/nav.js');
-    for (const section of SECTIONS) expect((await middleware(request(section.href))).status).toBe(307);
+  it('gates every custody screen', async () => {
+    for (const path of [
+      '/',
+      '/arrival',
+      '/incident',
+      '/parcels/0190b0a0-0000-7000-8000-000000000001',
+      '/parcels/0190b0a0-0000-7000-8000-000000000001/inspect',
+    ]) {
+      expect((await middleware(request(path))).status).toBe(307);
+    }
   });
 
   it('leaves sign-in and the auth handlers open, and nothing else', async () => {

@@ -1,37 +1,48 @@
 'use client';
 
-import { Button, ConsoleShell, EmptyState, type NavItem } from '@komtru/ui-kit';
+import {
+  Button,
+  EmptyState,
+  MobileShell,
+  Skeleton,
+  StickyFooter,
+  TopBar,
+  type TopBarAction,
+} from '@komtru/ui-kit';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { appSpec } from '../app-config';
 import { destinationFor, logisticsUrl } from '../auth/destination';
-import { HUB_ICON, SIGN_OUT_ICON } from './icons';
-import { SECTIONS, type SectionId } from './nav';
+import { HubProvider, useAgentHubs, useHub } from '../hubs/HubProvider';
+import { useActionSnapshot, useActions } from '../queue/ActionProvider';
+import { ConnectionBanner } from './ConnectionBanner';
+import { HubBar } from './HubBar';
 import { signOut } from './sign-out';
-import { useLogisticsViewer, type LogisticsViewer } from './viewer';
-
-const ICONS: Record<SectionId, React.ReactNode> = { hub: HUB_ICON };
-
-const FOOTER_ITEM =
-  'flex min-h-[36px] w-full items-center justify-center gap-[10px] rounded-[7px] border-none bg-transparent px-0 py-0 text-[10px] whitespace-nowrap text-slate hover:bg-surface-secondary lg:justify-start lg:px-[10px]';
+import { useLogisticsViewer } from './viewer';
 
 export interface AgentFrameProps {
-  current: SectionId;
-  title: string;
-  description?: string;
-  children: (viewer: LogisticsViewer & { me: NonNullable<LogisticsViewer['me']> }) => React.ReactNode;
+  /** A screen inside a flow carries a title and a way back; the dashboard, the root, carries neither. */
+  title?: string;
+  back?: Omit<TopBarAction, 'badge'>;
+  /** The screen's real actions, pinned to the foot of the viewport. */
+  footer?: React.ReactNode;
+  children: React.ReactNode;
 }
 
 /**
- * The agent app's chrome. The body is drawn only once the platform has said who this is, and only for a
- * member of Park: an operator of any other company who already held a session is sent to the logistics
- * portal here, as at sign-in. Never the client's choice of company: `GET /logistics/me` resolves it.
+ * The agent app's chrome, drawn only once the platform has said who this is. A member of any other company is
+ * sent to the logistics portal (`GET /logistics/me` is what tells the two apart), a Park member with no active
+ * hub assignment is told so, and an agent with one sees their hub named at the top of every screen. Never the
+ * client's choice of company or hub: the server resolves both on every call.
  */
-export function AgentFrame({ current, title, description, children }: AgentFrameProps): React.JSX.Element {
+export function AgentFrame(props: AgentFrameProps): React.JSX.Element {
   const viewer = useLogisticsViewer();
   const router = useRouter();
   const queries = useQueryClient();
+  const hubs = useAgentHubs();
+  const actions = useActions();
+  const { pending } = useActionSnapshot();
 
   const operator = viewer.me !== undefined && !viewer.me.company.isDefault;
   useEffect(() => {
@@ -42,39 +53,39 @@ export function AgentFrame({ current, title, description, children }: AgentFrame
     }
   }, [operator, viewer.me]);
 
-  const nav = SECTIONS.map<NavItem>((section) => ({
-    label: section.label,
-    href: section.href,
-    icon: ICONS[section.id],
-    ...(section.id === current ? { current: true } : {}),
-  }));
-
   const leave = (): void => {
-    void signOut().finally(() => {
-      // Everything cached belonged to the person who just left.
-      queries.clear();
-      router.replace(appSpec.signInPath);
+    // Unsent work belongs to this agent's session. Say so rather than send it out as the next person's.
+    if (
+      pending > 0 &&
+      !window.confirm(
+        `${String(pending)} ${pending === 1 ? 'action has' : 'actions have'} not reached Komtru. Signing out discards ${pending === 1 ? 'it' : 'them'}. Sign out anyway?`,
+      )
+    ) {
+      return;
+    }
+    void actions.clear().finally(() => {
+      void signOut().finally(() => {
+        queries.clear();
+        router.replace(appSpec.signInPath);
+      });
     });
   };
 
-  const footer = (
-    <button type="button" title="Sign out" aria-label="Sign out" onClick={leave} className={FOOTER_ITEM}>
-      <span aria-hidden className="inline-flex h-[16px] w-[16px] min-w-[16px] stroke-current">
-        {SIGN_OUT_ICON}
-      </span>
-      <span className="hidden lg:inline">Sign out</span>
-    </button>
+  const bare = (body: React.ReactNode): React.JSX.Element => (
+    <MobileShell>
+      <Column>{body}</Column>
+    </MobileShell>
   );
 
-  let body: React.ReactNode;
   if (viewer.loading || operator) {
-    body = (
+    return bare(
       <p role="status" className="text-[12px] text-slate">
         {operator ? 'Taking you to the logistics portal…' : 'Checking your access…'}
-      </p>
+      </p>,
     );
-  } else if (viewer.me === undefined) {
-    body = (
+  }
+  if (viewer.me === undefined) {
+    return bare(
       <EmptyState
         tone="error"
         title="This account isn't a Park Agent"
@@ -84,22 +95,91 @@ export function AgentFrame({ current, title, description, children }: AgentFrame
             Sign in again
           </Button>
         }
-      />
+      />,
     );
-  } else {
-    body = children({ ...viewer, me: viewer.me });
+  }
+  if (hubs.isPending) {
+    return bare(
+      <div role="status" aria-label="Loading your hub">
+        <Skeleton width="w60" />
+        <Skeleton lines={3} />
+      </div>,
+    );
+  }
+  if (hubs.isError) {
+    return bare(
+      <EmptyState
+        tone="error"
+        title="We couldn't load your hub"
+        body="Check your connection and try again. Nothing you have logged is lost."
+        action={
+          <Button
+            type="button"
+            onClick={() => {
+              void hubs.refetch();
+            }}
+          >
+            Try again
+          </Button>
+        }
+      />,
+    );
+  }
+  if (hubs.data.length === 0) {
+    return bare(
+      <EmptyState
+        tone="error"
+        title="You are not assigned to a hub"
+        body="Your hub's primary agent assigns you, and Komtru approves release rights. Ask them, or contact Komtru support."
+        action={
+          <Button type="button" onClick={leave}>
+            Sign out
+          </Button>
+        }
+      />,
+    );
   }
 
   return (
-    <ConsoleShell
-      brandLabel="Komtru Park"
-      nav={nav}
-      navLabel="Agent"
-      navFooter={footer}
-      title={title}
-      {...(description === undefined ? {} : { description })}
+    <HubProvider assignments={hubs.data}>
+      <Framed {...props} onSignOut={leave} pending={pending} />
+    </HubProvider>
+  );
+}
+
+function Column({ children }: { children: React.ReactNode }): React.JSX.Element {
+  return <div className="mx-auto w-full max-w-[480px]">{children}</div>;
+}
+
+function Framed({
+  title,
+  back,
+  footer,
+  children,
+  onSignOut,
+  pending,
+}: AgentFrameProps & { onSignOut: () => void; pending: number }): React.JSX.Element {
+  const { assignment, assignments, select } = useHub();
+  return (
+    <MobileShell
+      header={
+        <>
+          <HubBar
+            assignment={assignment}
+            assignments={assignments}
+            onSelect={select}
+            onSignOut={onSignOut}
+            pending={pending}
+          />
+          {title !== undefined && <TopBar title={title} {...(back === undefined ? {} : { back })} />}
+        </>
+      }
+      {...(footer === undefined ? {} : { footer: <StickyFooter>{footer}</StickyFooter> })}
     >
-      {body}
-    </ConsoleShell>
+      <Column>
+        <ConnectionBanner />
+        {children}
+      </Column>
+    </MobileShell>
   );
 }
