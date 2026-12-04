@@ -221,7 +221,7 @@ Hosting, end-to-end paths, security review and the first push. F-079 (load and r
 | F-077   | Security review                         | Not started | T-182   |
 | F-078   | Definition-of-done audit and first push | Not started | T-183   |
 
-## Included — 105 tickets
+## Included — 106 tickets
 
 The same cut as tickets, the secondary mapping. `tools/tickets/progress.py` reads this listing for the ticket-layer view (`pnpm progress --tickets`) and fails if it disagrees with the counts stated here.
 
@@ -353,6 +353,15 @@ T-142 trade proposals
 T-005 hosting and deploy jobs · T-180 end-to-end critical paths · T-182 security review ·
 T-183 definition-of-done audit and first push
 
+### Reviews at the end of a trade (1, added 2026-12-04 by the owner)
+
+The owner brought the end-of-trade review into the MVP on 2026-12-04. The engine was never the
+gap: T-102 shipped the rating window and both write endpoints, and F-016's staging check passed
+with a buyer reading a seller's reviews. What was deferred was the only part a user touches.
+
+- **T-127** reviews: AC5, SR1 and SR2, the `api-client` bindings for the two write endpoints, and
+  the prompt that asks a buyer to rate a seller once their trade completes.
+
 ## Dependency edits the MVP requires
 
 Since 2026-11-19 Park, logistics and the risk hold are in the MVP, so the edits that dropped T-093, T-087, T-062, T-173, T-162 and T-148 no longer apply and are gone from this table.
@@ -372,14 +381,14 @@ The owner brought three surfaces into the MVP that were deferred as blocks: the 
 
 Two consequences. F-076's end-to-end paths now include the Park handover, ship-to-company and network console paths. And `logistics-ops` and `park-agent-app` need hosts, which F-075 left for this wave: F-065 and F-060 each bring theirs up.
 
-## Deferred — 31 tickets
+## Deferred — 30 tickets
 
 - **Catalogue and storefront, 5 (deferred 2026-11-15 by the owner):** T-056 listings lifecycle,
   images and stock · T-057 search and discovery (the M19 listing index) · T-063 orders and
   multi-item trades · T-122 shop and listings · T-202 shop settings and catalogue import.
   Trades are proposed party to party, so none of the MVP journeys needs a catalogue.
 
-- **Risk, trust and growth, 5:** T-067, T-106, T-127, T-128, T-108.
+- **Risk, trust and growth, 4:** T-067, T-106, T-128, T-108.
 - **Money extensions, 2:** T-077 and T-131 wallet.
 - **Support and admin, 7:** T-034, T-041, T-100, T-105, T-125, T-129, T-151.
 - **Console and misc, 2:** T-153, T-155.

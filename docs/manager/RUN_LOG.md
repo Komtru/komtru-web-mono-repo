@@ -1116,3 +1116,27 @@ not a Done feature.
 - **Five defects the tests did not catch, each found by a different means.** Worth recording because the pattern repeats: (1) a damaged or tampered seal was logged and then the parcel moved on anyway, with no hold on the trade — found by the reviewer reading criteria against code; (2) the arrival route authorised _after_ it looked up, letting any logistics session probe which 5–8 digit trade codes have live parcels — reviewer; (3) the custody timeline had no deterministic order, because two rows written in one transaction share `now()` — found by the orchestrator actually running the suites the implementer could not; (4) `livePin` handed rows containing `pin_hash` and `pin_enc` to the agent surface, saved only by a controller projection — implementer, during the fix round; (5) **a park agent could never finalize a custody photo**, because the repo's only finalize route is `CONSUMER` scope against a strict-equality check, so every inspection would have 422'd — found by the frontend agent trying to use the API, and invisible to every backend test because they stub that port.
 - **The lesson for the next cycle: a stubbed port agrees with itself.** Three of the five above were only visible from outside the module that owned them. The integration suites the implementer wrote but could not run had 7 of 44 failing on first execution, including the replay test the "a double release is impossible" claim rested on.
 - Next: F-062 (T-093 trade integration, T-173 safe handover). T-093 must match two F-061 decisions — a null `origin_hub_id` means one hub at both ends, and `park.parcel.received` now carries `finalHub`, which is what tells T-094 when to send the buyer the cash-fee notice. Then F-063. The park chain's staging check needs a provisioned park-agent persona and a real device for the barcode scanner.
+
+## 2026-12-04 — owner decision: the end-of-trade review joins the MVP
+
+- **F-038 "Leave a review" is in the MVP as of today**, by the owner, and `T-127` moves from
+  `MVP.md`'s deferred list to a new `### Reviews at the end of a trade (1, added 2026-12-04 by the
+owner)` section. MVP features go 66 → 67; the headline reads **MVP 33/67 (49%)** on the same 33
+  done, which is the arithmetic of widening the cut, not a regression.
+- **There is no survey in the plan and never was** — the owner asked for "the survey/review step"
+  and the only end-of-trade feedback artefact anywhere in the tickets or the screen index is the
+  star rating, its comment, and the rated party's one public response. If a satisfaction survey is
+  wanted it is a new feature, not this one.
+- **The engine was never the gap.** T-102 shipped `POST /trades/:id/rate` behind a configurable
+  rating window and a pure `checkRatable`, `POST /ratings/:id/respond`, and the passport reads —
+  and F-016's staging check passed with a buyer reading a seller's reviews. What is missing is
+  everything that makes it a step: the three screens, the `api-client` bindings for the two write
+  endpoints, and a prompt, because no notify template mentions a rating and so nobody is ever
+  asked. That last one is the whole of the owner's "make sure it's reachable".
+- F-038's note now carries an explicit done-bar — a buyer who has just completed a trade is asked
+  to rate the seller and can do it from the trade itself — and cites **F-037** as the precedent to
+  avoid: both layers built and merged, and the feature still not Done because no user could reach
+  the screens.
+- **Not started, and deliberately not started yet.** Two agents are already running (the staging
+  check and F-062), and `parallel-work.md` records that three parallel tickets ran the budget out.
+  F-038 takes the next free slot.
