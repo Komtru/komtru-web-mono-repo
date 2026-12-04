@@ -48,8 +48,8 @@ const caller = (actor: Actor) => ({ userId: requireUserId(actor, SIGN_IN_AGENT) 
 /** Design §7.3: a PIN is never shown to an agent, so only its usability travels. */
 const pinStateOf = (pin: Awaited<ReturnType<typeof livePin>>) => ({
   issued: pin !== undefined,
-  verified: pin?.verifiedAt != null,
-  locked: pin?.lockedAt != null,
+  verified: pin?.verifiedAt !== undefined && pin.verifiedAt !== null,
+  locked: pin?.lockedAt !== undefined && pin.lockedAt !== null,
   attemptsRemaining: pin ? Math.max(0, pin.maxAttempts - pin.attemptsCount) : PIN_MAX_ATTEMPTS,
 });
 
