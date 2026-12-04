@@ -6,6 +6,7 @@ import path from 'node:path';
 
 import { chromium, type Browser, type BrowserContext } from '@playwright/test';
 
+import { guardFunding, type FundingGuardReport } from './payments.ts';
 import { personaFor, type Persona } from './personas.ts';
 import { renderRecord, renderSummary, type RecordInput } from './record.ts';
 import { signIn } from './signin.ts';
@@ -84,6 +85,14 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
   try {
     const actors: Record<string, Actor> = {};
     const contexts: BrowserContext[] = [];
+    /**
+     * One money guard per page, installed for EVERY actor whether or not its walk funds anything.
+     *
+     * The same posture as `fixturePath`: the check sits where it cannot be forgotten rather than in
+     * the review of each walk, because the walk that starts funding a trade without anybody having
+     * thought about it is exactly the walk it has to catch.
+     */
+    const guards: FundingGuardReport[] = [];
     let shotIndex = 0;
     const shoot = async (name: string, actor: Actor): Promise<string> => {
       shotIndex += 1;
@@ -117,6 +126,7 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
       });
       contexts.push(context);
       const page = await context.newPage();
+      guards.push(guardFunding(page));
       const refused = await signIn(page, member.origin, member.persona, member.targetId);
       if (refused !== null) {
         input.abortedBy = refused;
@@ -137,7 +147,9 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
     if (cast.length === 0) {
       const context = await browser.newContext({ viewport: target.id === 'app' ? PHONE : DESKTOP });
       contexts.push(context);
-      actors['anonymous'] = { id: 'anonymous', origin, page: await context.newPage() };
+      const page = await context.newPage();
+      guards.push(guardFunding(page));
+      actors['anonymous'] = { id: 'anonymous', origin, page };
     }
 
     const deps: RunDeps = {
@@ -163,11 +175,32 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
 
     input.steps = outcome.steps;
     input.shots = outcome.shots;
-    input.pass = walkPassed && outcome.steps.every((step) => step.ok);
+    // Said in the record whenever money was in play: either the deployment issued a checkout, or the
+    // walk meant to pay and never got one. A walk that neither funds nor could fund says nothing.
+    const funding = summariseFunding(guards);
+    if (funding.seen || funding.declined !== undefined || walk.steps.some((step) => 'pay' in step)) {
+      input.funding = funding;
+    }
+    // A refused key is a failed run however the assertions went, for the same reason a failed
+    // clean-up is: the record must not say PASS about a run that was pointed at real money.
+    input.pass = walkPassed && outcome.steps.every((step) => step.ok) && funding.refusal === undefined;
     return await finish(input, outDir);
   } finally {
     await browser.close();
   }
+}
+
+/** Every actor's guard as one answer: any checkout seen, and the first refusal if there was one. */
+export function summariseFunding(guards: readonly FundingGuardReport[]): NonNullable<RecordInput['funding']> {
+  const refusal = guards.find((guard) => guard.refusal !== undefined)?.refusal;
+  const declined = guards.find((guard) => guard.declined !== undefined)?.declined;
+  const seen = guards.some((guard) => guard.seen);
+  return {
+    seen,
+    mode: guards.find((guard) => guard.mode === 'test') === undefined ? 'unknown' : 'test',
+    ...(refusal === undefined ? {} : { refusal }),
+    ...(declined === undefined ? {} : { declined }),
+  };
 }
 
 const describe = (persona: Persona | undefined): RecordInput['persona'] =>
