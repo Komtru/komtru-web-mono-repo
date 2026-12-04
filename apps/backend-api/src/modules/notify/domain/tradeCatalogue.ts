@@ -104,6 +104,12 @@ export const TRADE_COPY: Record<string, TradeCopy> = {
     },
     variables: [...BASE, 'nextStep'],
   },
+  // F-038: the invitation to rate, sent the moment a trade completes. IN_APP and PUSH only — no money
+  // moved and no money clock is running, which is this file's rule for adding EMAIL.
+  'trades.rating.invited': {
+    short: 'Trade {{tradeCode}} is complete. {{nextStep}} Leave a review: {{link}}',
+    variables: [...BASE, 'nextStep'],
+  },
   'trades.settled': {
     short: 'Payment for trade {{tradeCode}} has been released to you. {{link}}',
     email: {

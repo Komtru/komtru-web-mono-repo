@@ -88,6 +88,15 @@ export interface TradeNotificationPlan<S extends z.ZodType = z.ZodType> {
   audience: Audience | ((payload: z.output<S>) => Audience);
   /** Template variables beyond `tradeCode` and `link`, per recipient. */
   extra?: (payload: z.output<S>, role: TradeRole) => Record<string, string>;
+  /**
+   * Appended to the trade's deep link, so `{{link}}` lands on the screen the message is about rather
+   * than on the trade's front page. F-038's rating invitation is the first: being asked to rate and
+   * then having to find the form is the gap that made the whole feature unreachable.
+   *
+   * It stays one `link` variable rather than a second one, because every trade template is checked to
+   * carry the deep link and a message with two links is a message with one too many.
+   */
+  linkSuffix?: string;
 }
 
 const plan = <S extends z.ZodType>(p: TradeNotificationPlan<S>): TradeNotificationPlan => p;
@@ -298,6 +307,27 @@ export const TRADE_NOTIFICATION_PLANS: TradeNotificationPlan[] = [
       'The inspection window ended with no issue raised, so your payment is being released.',
     ),
   }),
+  // F-038 (owner, 2026-12-04): the ask. A rating window opens the moment a trade completes and nothing
+  // used to say so, which is why nobody was ever rated. One invitation per party per completion, on the
+  // same `trades.trade.completed` event the two completion messages ride, so it covers both routes out of
+  // inspection. The link goes to the review form itself, not to the trade.
+  //
+  // Not re-sent on a replay: notify's notification id is derived from the event id, the template key, the
+  // channel and the user (`domain/identity.ts`), and the insert is `onConflictDoNothing` — a redelivery of
+  // the same completion lands on the same row and sends nothing. A SECOND completion of the same trade
+  // cannot happen: `completedAt` is stamped once, by the one transition that publishes this event.
+  plan({
+    subscriber: 'notify.on-trade-rating-invited',
+    event: tradeCompletedEvent,
+    templateKey: 'trades.rating.invited',
+    applies: () => true,
+    audience: 'BOTH',
+    linkSuffix: '/review',
+    extra: byRole(
+      'How did the seller do? Tell other buyers.',
+      'How was the buyer to deal with? Tell other sellers.',
+    ),
+  }),
   plan({
     subscriber: 'notify.on-trade-settled',
     event: tradeStateChangedEvent,
@@ -419,7 +449,11 @@ export function audienceFor(
     if (!userId) continue;
     recipients.push({
       userId,
-      variables: { tradeCode, link: tradeDeepLink(tradeCode, links?.appUrl), ...p.extra?.(payload, role) },
+      variables: {
+        tradeCode,
+        link: `${tradeDeepLink(tradeCode, links?.appUrl)}${p.linkSuffix ?? ''}`,
+        ...p.extra?.(payload, role),
+      },
     });
   }
   return recipients;
