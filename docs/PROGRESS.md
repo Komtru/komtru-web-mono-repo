@@ -7,11 +7,11 @@ behind it is [`BUILD_PLAN.md`](BUILD_PLAN.md). The unit of work is the feature, 
 thing in an app.
 
 ```
-MVP   █████████████████·················  33/66   (50%)
+MVP   █████████████████·················  33/67   (49%)
 Total █████████████·····················  33/84   (39%)
 ```
 
-33 MVP features left, 18 deferred past it.
+34 MVP features left, 17 deferred past it.
 
 ## Backend done, UI outstanding
 
@@ -32,7 +32,7 @@ None.
 | Fulfil & dispatch                       | 1    | 1     | 1        | 1         |
 | Deliver & inspect                       | 3    | 3     | 3        | 3         |
 | Issues & resolution                     | 2    | 7     | 2        | 7         |
-| Complete & grow                         | 1    | 3     | 1        | 1         |
+| Complete & grow                         | 1    | 3     | 1        | 2         |
 | Sell on Komtru                          | 0    | 4     | 0        | 1         |
 | Account, trust & support                | 2    | 5     | 2        | 3         |
 | TrustOps console                        | 3    | 11    | 3        | 7         |
@@ -78,6 +78,7 @@ None.
 | F-034   | Resolution execution: replacement and mutual settlement         | Issues & resolution                     | yes |
 | F-035   | Decide a dispute in TrustOps                                    | Issues & resolution                     | yes |
 | F-036   | Return custody at a Park hub                                    | Issues & resolution                     | yes |
+| F-038   | Leave a review                                                  | Complete & grow                         | yes |
 | F-040   | Apply for merchant certification and have it reviewed           | Sell on Komtru                          | yes |
 | F-046   | Trust history, account and notification settings                | Account, trust & support                | yes |
 | F-052   | Fraud signals and restrictions                                  | TrustOps console                        | yes |
@@ -110,11 +111,11 @@ The same work counted per ticket. Useful for the detail in `docs/tickets/`, not 
 it counts backend and frontend layers separately, which is how the build drifted.
 
 ```
-MVP   █████████████████████·············  84/137  (61%)
+MVP   █████████████████████·············  84/138  (61%)
 Total █████████████████·················  84/168  (50%)
 ```
 
-53 MVP tickets left, 31 deferred past it.
+54 MVP tickets left, 30 deferred past it.
 
 ### Tickets in progress
 
@@ -179,6 +180,7 @@ Total █████████████████···········�
 | T-120  | Disputes (buyer and seller)                                        | yes |
 | T-121  | Apply for merchant certification                                   | yes |
 | T-126  | Trust, account and settings                                        | yes |
+| T-127  | Reviews                                                            | yes |
 | T-130  | Park Hub application                                               | yes |
 | T-142  | Trade proposals                                                    | yes |
 | T-143  | Disputes                                                           | yes |

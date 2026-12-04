@@ -152,6 +152,14 @@ One app for every consumer with no buyer or seller views (design C22, §6.3), pl
 
 - **Screens (v2):** AC5, SR1, SR2
 - **Depends on:** T-102, T-110, T-190
+- **In the MVP since 2026-12-04** (owner). The backend is already built and deployed: T-102 shipped the rating window, `POST /trades/:id/rate` and `POST /ratings/:id/respond`. Build no backend unless something below is genuinely missing.
+- **Acceptance criteria:**
+  - `api-client` binds both write endpoints. `packages/api-client/src/reputation.ts` currently binds the passport reads, block and report, and neither write; the React hooks in `react/reputation.ts` follow the same shape.
+  - AC5 rates the other party of a completed trade, inside the window the server enforces, and shows what the server refuses rather than guessing: already rated, window closed, not a party to the trade, trade not complete. The window comes from the API; the client never computes it.
+  - SR1 is the seller's side of the same thing, rating the buyer. SR2 posts the one public response to a rating received, and the one-response rule is the server's, surfaced honestly.
+  - **It is reachable from the trade.** A completed trade offers the rating where the trade ends, not only from Account, and the entry point disappears once rated or once the window closes.
+  - **The user is asked.** A notification when a trade completes invites the rating and deep-links to it — no notify template mentions a rating today, so nobody is ever prompted. It respects the existing notification preferences and is not re-sent on a replay.
+  - Ratings already received are readable on the Trust Passport (F-016, shipped) — do not rebuild that view; link to it.
 
 ### T-128 — Messaging
 

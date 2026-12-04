@@ -554,12 +554,12 @@ list a trade.
 - **Journey:** Complete & grow
 - **Actor:** buyer, seller
 - **Absorbs:** T-127 (todo)
-- **Backend scope:** Served by F-016.
+- **Backend scope:** Served by F-016 — already built. T-102 shipped the rating window, `POST /trades/:id/rate` and `POST /ratings/:id/respond`.
 - **Frontend scope:** Leave a Review (AC5, SR1, SR2). _3 v2 screens._
 - **Status:** Not started
 - **Depends on:** F-016
-- **MVP:** no
-- **Note:** Deferred.
+- **MVP:** yes
+- **Note:** **Brought into the MVP 2026-12-04 by the owner.** The engine is already on staging and proven: F-016's staging check passed with a buyer reading a seller's reviews on the Trust Passport. Three things are missing, and all three are what make it a step rather than an endpoint. The screens. The `api-client` bindings — `packages/api-client/src/reputation.ts` binds the passport reads, block and report, and neither write endpoint. And the prompt: no notify template mentions a rating, so nobody is ever asked. **Not Done until a buyer who has just completed a trade is asked to rate the seller and can do it from the trade itself**, and the seller can answer. F-037 is the precedent to avoid — both layers were built and merged and the feature still was not Done, because no user could reach the screens.
 
 #### F-039 — Seller insights, reporting and referrals
 
