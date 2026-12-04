@@ -14,6 +14,10 @@ import {
   onParcelReceived,
   onParcelReleased,
 } from '../../../src/modules/park/services/tradeLink.js';
+import {
+  activeTradeHolds,
+  lockTradeForRelease,
+} from '../../../src/modules/ledger/infrastructure/postgres/tradeRelease.js';
 import { infraEnabled } from '../../support/db-urls.js';
 import { useTestDatabase } from '../../support/db.js';
 import { seedUser } from '../identity/support.js';
@@ -383,5 +387,106 @@ describe.runIf(infraEnabled)('park and the trade (T-093)', () => {
       const live = (await holds(s.tradeId)).filter((row) => row.released_at === null);
       expect(live.map((row) => row.source)).toEqual(['RISK']);
     });
+  });
+
+  // The contract `lockTradeForRelease` states for anyone writing `trade_holds`, as a test rather than a
+  // comment. Delete the `FOR UPDATE` in `hold.service.ts` (or in the two handlers above) and this goes red:
+  // the hold commits while a release is already reading the trade, and the escrow pays out on a held trade.
+  describe('a hold and a release cannot cross', () => {
+    const gate = () => {
+      let open!: () => void;
+      const waited = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      return { waited, open };
+    };
+    const settled = <T>(promise: Promise<T>) => {
+      let done = false;
+      const tracked = promise.then(
+        (value) => {
+          done = true;
+          return value;
+        },
+        (error: unknown) => {
+          done = true;
+          throw error;
+        },
+      );
+      return { tracked, isDone: () => done };
+    };
+
+    it('makes the hold wait for a release that is already reading the trade', async () => {
+      const s = await scene('SHIPPED', { status: 'AT_DESTINATION_HUB' });
+      const reading = gate();
+      const finish = gate();
+      let sawHolds: string[] = ['not read yet'];
+
+      // A release in flight: the ledger's own two steps, with the transaction held open in between.
+      const release = db().transaction(async (tx) => {
+        await lockTradeForRelease(tx, s.tradeId);
+        sawHolds = await activeTradeHolds(tx, s.tradeId);
+        reading.open();
+        await finish.waited;
+      });
+
+      await reading.waited;
+      const hold = settled(
+        db().transaction((tx) =>
+          onParcelException(tx, {
+            tradeId: s.tradeId,
+            parcelId: s.parcelId,
+            reason: 'SEAL',
+            note: 'Seal tampered',
+            raisedByUserId: s.agent,
+          }),
+        ),
+      );
+
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      // The release read no hold, and the hold must not have landed behind its back.
+      expect(sawHolds).toEqual([]);
+      expect(hold.isDone()).toBe(false);
+
+      finish.open();
+      await release;
+      expect(await hold.tracked).toBe('PLACED');
+      expect(await activeTradeHolds(db(), s.tradeId)).toEqual(['PARK_EXCEPTION']);
+    }, 20_000);
+
+    it('makes lifting a hold wait for the same read', async () => {
+      const s = await scene('SHIPPED', { status: 'AT_DESTINATION_HUB' });
+      await db().transaction((tx) =>
+        onParcelException(tx, {
+          tradeId: s.tradeId,
+          parcelId: s.parcelId,
+          reason: 'SEAL',
+          note: 'Seal tampered',
+          raisedByUserId: s.agent,
+        }),
+      );
+      const reading = gate();
+      const finish = gate();
+
+      const release = db().transaction(async (tx) => {
+        await lockTradeForRelease(tx, s.tradeId);
+        expect(await activeTradeHolds(tx, s.tradeId)).toEqual(['PARK_EXCEPTION']);
+        reading.open();
+        await finish.waited;
+      });
+
+      await reading.waited;
+      const lift = settled(
+        db().transaction((tx) =>
+          onParcelExceptionCleared(tx, { tradeId: s.tradeId, reason: 'Cleared', clearedByUserId: null }),
+        ),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(lift.isDone()).toBe(false);
+
+      finish.open();
+      await release;
+      expect(await lift.tracked).toBe('RELEASED');
+      expect(await activeTradeHolds(db(), s.tradeId)).toEqual([]);
+    }, 20_000);
   });
 });

@@ -14,14 +14,34 @@
 // A hold is never placed or lifted by whoever happens to touch the trade next. It is placed by the
 // event that made it true and lifted by the event that made it false, which is why both functions
 // take the caller's transaction.
+//
+// **Both functions lock the trade row `FOR UPDATE` first.** That is the contract
+// `ledger/infrastructure/postgres/tradeRelease.ts` states for whoever writes this table: a release
+// holds the trade `FOR SHARE` and then reads `trade_holds`, and a share lock does not block an
+// INSERT — so under READ COMMITTED a hold committed in the same instant is invisible and the escrow
+// settles to the seller on a trade that is also frozen. The lock lives here rather than in each
+// caller so the next writer (T-062's RISK holds, admin tooling) inherits it instead of remembering
+// it; callers that need the row anyway take the same lock themselves, and re-locking a row this
+// transaction already holds costs nothing.
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Tx } from '../../../platform/events/publish.js';
 import { tradeHolds } from '../infrastructure/postgres/schema/escrow.js';
+import { trades } from '../infrastructure/postgres/schema/trades.js';
 import type { tradeActorType, tradeHoldSource } from '../infrastructure/postgres/schema/enums.js';
 import { recordActivity } from './trade.service.js';
 
 type HoldSource = (typeof tradeHoldSource.enumValues)[number];
 type ActorType = (typeof tradeActorType.enumValues)[number];
+
+/**
+ * Serialises this writer against any release in flight, per the contract in the header.
+ *
+ * A missing trade is not an error here: the id is a soft reference and the only caller that cares
+ * about existence checks it itself. The lock is what matters, and there is nothing to lock.
+ */
+async function lockTrade(tx: Tx, tradeId: string): Promise<void> {
+  await tx.select({ id: trades.id }).from(trades).where(eq(trades.id, tradeId)).for('update');
+}
 
 export interface PlaceHoldInput {
   tradeId: string;
@@ -40,6 +60,7 @@ export type HoldOutcome = 'PLACED' | 'ALREADY_HELD';
  * hold on the trade's timeline too.
  */
 export async function placeHold(tx: Tx, input: PlaceHoldInput): Promise<HoldOutcome> {
+  await lockTrade(tx, input.tradeId);
   const [row] = await tx
     .insert(tradeHolds)
     .values({
@@ -81,6 +102,7 @@ export type ReleaseOutcome = 'RELEASED' | 'NO_ACTIVE_HOLD';
  * was never held.
  */
 export async function releaseHold(tx: Tx, input: ReleaseHoldInput): Promise<ReleaseOutcome> {
+  await lockTrade(tx, input.tradeId);
   const [row] = await tx
     .update(tradeHolds)
     .set({

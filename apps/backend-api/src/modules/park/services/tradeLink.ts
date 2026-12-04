@@ -123,6 +123,11 @@ export async function onParcelReleased(
  * The reason carried over is the agent's own note, because that is the sentence TrustOps and the
  * parties will read. The custody case is already open (the exception opened it) and is where the
  * decision is taken; this hold is what stops money moving in the meantime.
+ *
+ * The trade is read **FOR UPDATE**, which is the contract `lockTradeForRelease` states for anyone
+ * writing `trade_holds`: the release path takes only `FOR SHARE`, so without this a hold inserted in
+ * the same instant is invisible to a release already in flight and the escrow pays out to the seller
+ * on a trade that is also held. `placeHold` takes the same lock for a caller that forgets.
  */
 export async function onParcelException(
   tx: Tx,
@@ -138,7 +143,7 @@ export async function onParcelException(
     .select({ id: trades.id })
     .from(trades)
     .where(eq(trades.id, payload.tradeId))
-    .limit(1);
+    .for('update');
   if (!trade) return 'UNKNOWN_TRADE';
 
   return placeHold(tx, {
@@ -151,11 +156,24 @@ export async function onParcelException(
   });
 }
 
-/** Staff cleared the incident: the hold goes, and nothing else about the trade changes. */
+/**
+ * Staff cleared the incident: the hold goes, and nothing else about the trade changes.
+ *
+ * Locks the trade the same way the hold above does, and for the same reason: lifting a hold is as
+ * much a change to what the release path may do as placing one, and a release reading `trade_holds`
+ * between this UPDATE and its COMMIT must wait rather than see a half-lifted freeze.
+ */
 export async function onParcelExceptionCleared(
   tx: Tx,
   payload: { tradeId: string; reason: string; clearedByUserId: string | null },
-): Promise<'RELEASED' | 'NO_ACTIVE_HOLD'> {
+): Promise<'RELEASED' | 'NO_ACTIVE_HOLD' | 'UNKNOWN_TRADE'> {
+  const [trade] = await tx
+    .select({ id: trades.id })
+    .from(trades)
+    .where(eq(trades.id, payload.tradeId))
+    .for('update');
+  if (!trade) return 'UNKNOWN_TRADE';
+
   return releaseHold(tx, {
     tradeId: payload.tradeId,
     source: 'PARK_EXCEPTION',
