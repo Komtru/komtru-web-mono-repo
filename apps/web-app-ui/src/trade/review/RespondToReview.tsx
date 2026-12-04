@@ -11,10 +11,10 @@ import type { TradeRatingState } from '@komtru/api-client';
 import { useRespondToRating, useTradeRating } from '@komtru/api-client/react';
 import { ActionStack, Avatar, Button, LoadingScreen, ReadyBanner, TextArea } from '@komtru/ui-kit';
 import { useState } from 'react';
-import { Frame, ReadFailed, Refusal, TradeGate } from '../delivery/parts';
-import { platformWords } from '../format';
+import { Frame, ReadFailed, Refusal, tradeHref, TradeGate } from '../delivery/parts';
 import { ago, initialsOf } from '../../passport/format';
-import { reviewHref } from './routes';
+import { myPassportHref } from '../../passport/links';
+import { reviewWords } from './parts';
 
 const TITLE = 'Respond to Review';
 const BODY_MAX = 500;
@@ -70,11 +70,15 @@ function Form({
     return (
       <Frame title={TITLE} id={id}>
         <ReadyBanner title="Response posted">
-          It sits under their review on your Trust Passport. It can’t be changed.
+          It sits under their review on{' '}
+          <a href={myPassportHref} className="underline">
+            your Trust Passport
+          </a>
+          . It can’t be changed.
         </ReadyBanner>
         <ActionStack>
           <Button asChild variant="secondary">
-            <a href={`/trade/${id}`}>Back to the trade</a>
+            <a href={tradeHref(id)}>Back to the trade</a>
           </Button>
         </ActionStack>
       </Frame>
@@ -95,12 +99,24 @@ function Form({
         onChange={(event) => {
           setBody(event.target.value);
         }}
-        helper="Visible to anyone reading this review on your Trust Passport. You get one response, and it can’t be changed."
+        helper={
+          <>
+            Visible to anyone reading this review on{' '}
+            <a href={myPassportHref} className="underline">
+              your Trust Passport
+            </a>
+            . You get one response, and it can’t be changed.
+          </>
+        }
       />
 
       {respond.isError && (
         <p role="alert" className="mt-[12px] text-[12px] text-risk-on-soft">
-          {platformWords(respond.error, 'We couldn’t post your response. Try again.')}
+          {reviewWords(
+            respond.error,
+            'Your response is already posted. A review gets one response.',
+            'We couldn’t post your response. Try again.',
+          )}
         </p>
       )}
 
@@ -122,7 +138,7 @@ function Form({
           {respond.isPending ? 'Posting…' : 'Post response'}
         </Button>
         <Button asChild variant="secondary">
-          <a href={reviewHref(id)}>Not now</a>
+          <a href={tradeHref(id)}>Not now</a>
         </Button>
       </ActionStack>
     </Frame>

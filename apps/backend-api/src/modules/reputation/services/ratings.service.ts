@@ -9,13 +9,7 @@ import { userProfiles } from '../../identity/index.js';
 import { trades } from '../../trades/index.js';
 import { reputationRatingResponsePosted, reputationRatingSubmitted } from '../domain/events.js';
 import { raterLabel } from '../domain/passport.js';
-import {
-  checkRatable,
-  ratingOffer,
-  ratingWindowCloses,
-  type RatableRefusal,
-  type RatingOfferRefusal,
-} from '../domain/rating.js';
+import { checkRatable, ratingOffer, type RatableRefusal, type RatingOfferRefusal } from '../domain/rating.js';
 import { ratingResponses, ratings } from '../infrastructure/postgres/schema/index.js';
 import { applyDelta } from './counters.js';
 
@@ -78,7 +72,15 @@ export async function submitRating(
         .returning();
     } catch (error) {
       if (isUniqueViolation(error, 'ratings_one_per_party_per_trade')) {
-        throw new ApiError(409, 'CONFLICT', 'You have already rated this trade');
+        // The detail is what the apps actually show: they never render a title, because a title is copy
+        // the backend may reword. Without one they fall back to the generic sentence for the code — and
+        // the generic sentence for CONFLICT is about trade terms changing, which is a lie on a review.
+        throw new ApiError(
+          409,
+          'CONFLICT',
+          'You have already rated this trade',
+          'Your review is already in. Each side rates a trade once.',
+        );
       }
       throw error;
     }
@@ -106,7 +108,7 @@ export async function submitRating(
       id: row.id,
       stars: row.stars,
       createdAt: row.createdAt.toISOString(),
-      windowClosesAt: ratingWindowCloses(trade.completedAt, windowDays).toISOString(),
+      windowClosesAt: verdict.windowClosesAt.toISOString(),
     };
   });
 }
@@ -132,7 +134,13 @@ export async function respondToRating(
         .returning();
     } catch (error) {
       if (isUniqueViolation(error, 'rating_responses_pkey')) {
-        throw new ApiError(409, 'CONFLICT', 'You have already responded to this rating');
+        // As above: the sentence has to be in the detail to reach the person reading the screen.
+        throw new ApiError(
+          409,
+          'CONFLICT',
+          'You have already responded to this rating',
+          'Your response is already posted. A review gets one response.',
+        );
       }
       throw error;
     }
@@ -239,8 +247,8 @@ export async function tradeRatingState(
     yourRole: role,
     canRate: offer.canRate,
     refusal: offer.canRate ? null : offer.refusal,
-    windowClosesAt:
-      trade.completedAt === null ? null : ratingWindowCloses(trade.completedAt, windowDays).toISOString(),
+    // From the offer, not from `completedAt`: one fact, one source.
+    windowClosesAt: offer.windowClosesAt === null ? null : offer.windowClosesAt.toISOString(),
     given:
       mine === undefined
         ? null

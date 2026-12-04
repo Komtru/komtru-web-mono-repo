@@ -16,6 +16,7 @@ import {
   tradeRatingState,
 } from '../../../src/modules/reputation/services/ratings.service.js';
 import { getPassport } from '../../../src/modules/reputation/services/passport.service.js';
+import { ApiError } from '../../../src/platform/errors.js';
 import {
   blockUser,
   isBlockedBy,
@@ -25,6 +26,17 @@ import { infraEnabled } from '../../support/db-urls.js';
 import { useTestDatabase } from '../../support/db.js';
 import { outboxEventTypes, seedUser } from '../identity/support.js';
 import { driveTo, insertTrade } from '../trades/support.js';
+
+/** The ApiError a call was refused with, so a test can assert on its detail and not only its status. */
+const refusal = async (call: Promise<unknown>): Promise<ApiError> => {
+  try {
+    await call;
+  } catch (error) {
+    if (error instanceof ApiError) return error;
+    throw error;
+  }
+  throw new Error('expected the call to be refused');
+};
 
 describe.runIf(infraEnabled)('reputation (T-102)', () => {
   const t = useTestDatabase();
@@ -171,9 +183,16 @@ describe.runIf(infraEnabled)('reputation (T-102)', () => {
     });
     expect(first.stars).toBe(5);
     expect(await profile(seller)).toMatchObject({ score: '80.00' });
-    await expect(
+    // The detail, not just the status: the apps render `detail` and never a title, so a refusal
+    // without one falls through to the generic CONFLICT sentence — "the terms changed" — which is
+    // false on a review screen. Asserting the status alone let that ship once.
+    const twice = await refusal(
       submitRating(ratingDeps(), { userId: buyer, tradeId, stars: 4, comment: null }),
-    ).rejects.toMatchObject({ status: 409 });
+    );
+    expect(twice.status).toBe(409);
+    expect(twice.detail, 'the sentence the apps show lives in `detail`, never in the title').toContain(
+      'already',
+    );
     const stranger = (await seedUser(t.app())).userId;
     await expect(
       submitRating(ratingDeps(), { userId: stranger, tradeId, stars: 4, comment: null }),
@@ -200,9 +219,11 @@ describe.runIf(infraEnabled)('reputation (T-102)', () => {
       { status: 404 },
     );
     await respondToRating({ db: db() }, { userId: seller, ratingId, body: 'Thank you' });
-    await expect(
-      respondToRating({ db: db() }, { userId: seller, ratingId, body: 'again' }),
-    ).rejects.toMatchObject({ status: 409 });
+    const again = await refusal(respondToRating({ db: db() }, { userId: seller, ratingId, body: 'again' }));
+    expect(again.status).toBe(409);
+    expect(again.detail, 'the sentence the apps show lives in `detail`, never in the title').toContain(
+      'already',
+    );
   });
 
   // F-038: the read the completed trade's entry point is drawn from. Everything here is the server's

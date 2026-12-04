@@ -7,6 +7,22 @@
 // closed" would be lying on the two occasions out of three it was wrong about which rule stopped the person.
 import type { TradeRatingRefusal } from '@komtru/api-client';
 import { cx } from '@komtru/ui-kit';
+import { isProblem, platformWords } from '../format';
+
+/**
+ * The sentence for a refused write on a review screen.
+ *
+ * `platformWords` falls through to `problemMessage` when the platform sent no `detail`, and
+ * `problemMessage` answers every CONFLICT with "The terms changed while you were looking. We loaded the
+ * latest." — the right words on a proposal, and a lie here: there are no terms on this screen and nothing
+ * was reloaded. The platform does send a detail on both of the 409s these screens can provoke
+ * (`reputation/services/ratings.service.ts`), so this catches only a CONFLICT that arrives without one —
+ * and it is the layer that makes the lie unreachable from the app, whatever the platform sends.
+ */
+export const reviewWords = (error: unknown, conflict: string, fallback: string): string =>
+  isProblem(error, 'CONFLICT') && error.problem.detail === undefined
+    ? conflict
+    : platformWords(error, fallback);
 
 /** The reference draws the AC5 and SR1 info banner with its tick mark, not the info circle. */
 export const TICK = (

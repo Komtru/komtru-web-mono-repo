@@ -23,9 +23,9 @@ import {
 } from '@komtru/ui-kit';
 import { useState } from 'react';
 import { Frame, ReadFailed, TradeGate } from '../delivery/parts';
-import { itemTitle, partyName, platformWords } from '../format';
+import { itemTitle, partyName } from '../format';
 import { passportHref } from '../../passport/links';
-import { refusalWhy, StarChoice, TICK, windowLabel, type Stars } from './parts';
+import { refusalWhy, reviewWords, StarChoice, TICK, windowLabel, type Stars } from './parts';
 import { respondHref } from './routes';
 
 const COMMENT_MAX = 500;
@@ -119,7 +119,10 @@ function Form({
           onChange={(event) => {
             setComment(event.target.value);
           }}
-          helper={`${String(COMMENT_MAX - comment.trim().length)} characters left. Anyone reading their Trust Passport can see this.`}
+          /* Counted untrimmed, because `maxLength` is what actually stops the typing and it counts
+             untrimmed too. Trimming here made the counter say characters were left while the box had
+             already gone deaf. */
+          helper={`${String(COMMENT_MAX - comment.length)} characters left. Anyone reading their Trust Passport can see this.`}
         />
       </div>
 
@@ -129,7 +132,11 @@ function Form({
 
       {rate.isError && (
         <p role="alert" className="mt-[12px] text-[12px] text-risk-on-soft">
-          {platformWords(rate.error, 'We couldn’t post that. Try again.')}
+          {reviewWords(
+            rate.error,
+            'Your review is already in. Each side rates a trade once.',
+            'We couldn’t post that. Try again.',
+          )}
         </p>
       )}
 

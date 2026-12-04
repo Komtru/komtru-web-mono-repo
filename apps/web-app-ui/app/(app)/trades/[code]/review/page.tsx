@@ -1,16 +1,7 @@
 import type { Metadata } from 'next';
 import { AppShell } from '../../../../../src/shell/AppShell';
 import { resolveMode, resolveViewer } from '../../../../../src/shell/viewer';
-import { TradeByCode } from '../../../../../src/trade/TradeByCode';
-
-/** The path segment as typed. A malformed escape is left as it is, and fails as "not a Trade Code". */
-const typedCode = (segment: string): string => {
-  try {
-    return decodeURIComponent(segment);
-  } catch {
-    return segment;
-  }
-};
+import { TradeByCode, typedCode } from '../../../../../src/trade/TradeByCode';
 
 export const metadata: Metadata = { title: 'Leave a Review' };
 

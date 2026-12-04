@@ -41,6 +41,19 @@ const BACK = (
  *
  * `then` is the screen under the trade that the link was for, when the link named one.
  */
+/**
+ * The path segment as typed. A malformed escape is left as it is, and fails as "not a Trade Code".
+ * It lives beside the screen that consumes it because every `/trades/<code>` page needs it and the
+ * two of them had drifting copies.
+ */
+export const typedCode = (segment: string): string => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+};
+
 export function TradeByCode({ typed, then }: { typed: string; then?: 'review' }): React.JSX.Element {
   const router = useRouter();
   const client = useApiClient();

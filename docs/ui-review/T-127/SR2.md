@@ -17,6 +17,11 @@
 - **"Your public response" is the field's own label, at the field's weight.** The reference writes it as a
   `.scr-label` (11px, uppercase) above the box; it is drawn once here, by `TextArea`, so the box has exactly
   one label and the screen reader reads exactly one. The size and case differ from the reference's.
+- **"your Trust Passport" is a link, twice.** The reference sets both mentions as plain text. A screen that
+  names the page a thing will appear on and then leaves the reader to find it is sending them hunting, so
+  both go to `/account/trust-history` — the signed-in own-passport page, not the public slug URL. The
+  underline is a pixel difference the figure above does not include: it was recorded before the links went
+  in, and the next `pnpm visual-check` run will restate it.
 - **The note says one response and no change, not "can't be edited after 24 hours".** The one-response rule is
   the platform's (`rating_responses`' primary key is the rating), and there is no edit route. As AC5.
 - **The tab bar is the consumer one.** The reference draws SR2 inside a merchant section (Shop / Orders /

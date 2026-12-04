@@ -51,9 +51,22 @@ const serve = (rating: unknown, role: 'BUYER' | 'SELLER' = 'BUYER', trade?: unkn
     },
   });
 
-const problem = (code: string, detail: string, status = 409) =>
+/**
+ * A refusal in the shape the API really sends one. `detail` is OMITTED when the platform did not send one —
+ * `platform/errors.ts` writes the member conditionally — because a fixture that always carries a detail cannot
+ * see the bug where the platform sends none: `problemMessage` answers a bare CONFLICT with the trade-terms
+ * sentence, which is false on a review screen. The title is deliberately not the server's sentence: the apps
+ * never read a title (`format.ts`), because it is copy the backend may reword.
+ */
+const problem = (code: string, detail?: string, status = 409) =>
   new ProblemError(
-    { type: 'about:blank', title: 'Reworded title', status, code, detail },
+    {
+      type: 'about:blank',
+      title: 'Reworded title',
+      status,
+      code,
+      ...(detail === undefined ? {} : { detail }),
+    },
     { status, requestId: undefined, replayed: false, retryAfterMs: undefined, rateLimit: undefined },
     false,
   );
@@ -109,6 +122,23 @@ describe('Leave a Review (AC5)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Submit review' }));
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getByText('You have already rated this trade')).toBeTruthy();
+  });
+
+  /* A 409 with no sentence of its own must not borrow the trade-terms one. `problemMessage` answers every
+     CONFLICT with "The terms changed while you were looking. We loaded the latest." — true on a proposal, a
+     lie here, where there are no terms on the screen and nothing was reloaded. */
+  it('never tells someone the terms changed when a rating is refused', async () => {
+    answerWith(api.call, {
+      'GET /trades/:id': workspaceTrade('SETTLED', 'BUYER'),
+      'GET /trades/:id/rating': ratingRead(),
+      'POST /trades/:id/rate': problem('CONFLICT'),
+    });
+    renderWithApi(api.call, <LeaveReview id={TRADE} />);
+    fireEvent.click(await screen.findByLabelText('4 out of 5 stars'));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit review' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).not.toMatch(/terms changed/i);
+    expect(alert.textContent).toMatch(/already/i);
   });
 
   /* Each refusal is the platform's, and each is said as itself. This is the whole of AC5's "shows what the
@@ -224,6 +254,21 @@ describe('Respond to a Review (SR2)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Post response' }));
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getByText('You have already responded to this rating')).toBeTruthy();
+  });
+
+  /* As AC5: there are no terms anywhere near this screen. */
+  it('never tells someone the terms changed when a response is refused', async () => {
+    answerWith(api.call, {
+      'GET /trades/:id': workspaceTrade('SETTLED', 'SELLER'),
+      'GET /trades/:id/rating': ratingRead({ yourRole: 'SELLER', received: ratingReceived() }),
+      'POST /ratings/:id/respond': problem('CONFLICT'),
+    });
+    renderWithApi(api.call, <RespondToReview id={TRADE} />);
+    fireEvent.change(await screen.findByLabelText('Your public response'), { target: { value: 'Thanks' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Post response' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).not.toMatch(/terms changed/i);
+    expect(alert.textContent).toMatch(/already/i);
   });
 });
 

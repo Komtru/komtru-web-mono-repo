@@ -16,12 +16,22 @@ export interface RatableTrade {
 export const ratingWindowCloses = (completedAt: Date, windowDays: number): Date =>
   new Date(completedAt.getTime() + windowDays * DAY_MS);
 
+/**
+ * The window comes back with the verdict, and is `null` on exactly the refusals where there is no window
+ * to speak of — a stranger, and a trade that has not finished. Deriving it separately from `completedAt`
+ * alone made a trade that carries a `completedAt` but has since left a ratable status report a deadline
+ * for a rating it will never accept.
+ */
+export type RatableVerdict =
+  | { ok: true; rateeUserId: string; windowClosesAt: Date }
+  | { ok: false; reason: RatableRefusal; windowClosesAt: Date | null };
+
 export const checkRatable = (input: {
   trade: RatableTrade;
   raterUserId: string;
   now: Date;
   windowDays: number;
-}): { ok: true; rateeUserId: string } | { ok: false; reason: RatableRefusal } => {
+}): RatableVerdict => {
   const { trade, raterUserId } = input;
   // Checked first, so a stranger learns nothing about the trade's state.
   const rateeUserId =
@@ -30,14 +40,15 @@ export const checkRatable = (input: {
       : trade.sellerUserId === raterUserId
         ? trade.buyerUserId
         : null;
-  if (rateeUserId === null) return { ok: false, reason: 'NOT_A_PARTY' };
+  if (rateeUserId === null) return { ok: false, reason: 'NOT_A_PARTY', windowClosesAt: null };
   if (!(RATABLE_STATUSES as readonly string[]).includes(trade.status) || trade.completedAt === null) {
-    return { ok: false, reason: 'NOT_COMPLETED' };
+    return { ok: false, reason: 'NOT_COMPLETED', windowClosesAt: null };
   }
-  if (input.now.getTime() > ratingWindowCloses(trade.completedAt, input.windowDays).getTime()) {
-    return { ok: false, reason: 'WINDOW_CLOSED' };
+  const windowClosesAt = ratingWindowCloses(trade.completedAt, input.windowDays);
+  if (input.now.getTime() > windowClosesAt.getTime()) {
+    return { ok: false, reason: 'WINDOW_CLOSED', windowClosesAt };
   }
-  return { ok: true, rateeUserId };
+  return { ok: true, rateeUserId, windowClosesAt };
 };
 
 /**
@@ -51,16 +62,25 @@ export const checkRatable = (input: {
  */
 export type RatingOfferRefusal = RatableRefusal | 'ALREADY_RATED';
 
+export type RatingOffer =
+  | { canRate: true; rateeUserId: string; windowClosesAt: Date }
+  | { canRate: false; refusal: RatingOfferRefusal; windowClosesAt: Date | null };
+
 export const ratingOffer = (input: {
   trade: RatableTrade;
   raterUserId: string;
   now: Date;
   windowDays: number;
   alreadyRated: boolean;
-}): { canRate: true; rateeUserId: string } | { canRate: false; refusal: RatingOfferRefusal } => {
+}): RatingOffer => {
+  // Both answers come off this one verdict, so a screen can never be shown a refusal and a window that
+  // disagree about whether this trade was ever ratable. Read through `verdict` rather than destructured,
+  // so the `ok` branch keeps the narrowing that makes its window non-null.
   const verdict = checkRatable(input);
-  if (!verdict.ok && verdict.reason === 'NOT_A_PARTY') return { canRate: false, refusal: 'NOT_A_PARTY' };
-  if (input.alreadyRated) return { canRate: false, refusal: 'ALREADY_RATED' };
-  if (!verdict.ok) return { canRate: false, refusal: verdict.reason };
-  return { canRate: true, rateeUserId: verdict.rateeUserId };
+  if (!verdict.ok && verdict.reason === 'NOT_A_PARTY')
+    return { canRate: false, refusal: 'NOT_A_PARTY', windowClosesAt: verdict.windowClosesAt };
+  if (input.alreadyRated)
+    return { canRate: false, refusal: 'ALREADY_RATED', windowClosesAt: verdict.windowClosesAt };
+  if (!verdict.ok) return { canRate: false, refusal: verdict.reason, windowClosesAt: verdict.windowClosesAt };
+  return { canRate: true, rateeUserId: verdict.rateeUserId, windowClosesAt: verdict.windowClosesAt };
 };

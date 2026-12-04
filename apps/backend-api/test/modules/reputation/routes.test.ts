@@ -58,6 +58,10 @@ describe('the reputation route table', () => {
   it('needs a signed-in person for everything that is theirs or that changes something', () => {
     for (const [method, path] of [
       ['get', '/me/passport'],
+      // Not a formality: this read answers with the other party's name, the comment they left and
+      // which side of the trade the caller is on. PUBLIC would hand all of it to anyone holding a
+      // trade uuid, and every other assertion in this file would stay green.
+      ['get', '/trades/:id/rating'],
       ['post', '/trades/:id/rate'],
       ['post', '/ratings/:id/respond'],
       ['put', '/passports/:slug/block'],
