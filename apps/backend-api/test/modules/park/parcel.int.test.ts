@@ -20,7 +20,7 @@ import type { ApiError } from '../../../src/platform/errors.js';
 import { infraEnabled } from '../../support/db-urls.js';
 import { useTestDatabase } from '../../support/db.js';
 import { seedUser, testConfig } from '../identity/support.js';
-import { CITY_ID, OTHER_CITY_ID, seedHubWithAgent, seedParcel, type Row } from './support.js';
+import { CITY_ID, OTHER_CITY_ID, moneyKeys, seedHubWithAgent, seedParcel, type Row } from './support.js';
 
 const refusal = async (promise: Promise<unknown>): Promise<ApiError> => {
   try {
@@ -236,7 +236,7 @@ describe.runIf(infraEnabled)('park parcels (T-093)', () => {
     it('carries no money, in any field', async () => {
       const { tradeId } = await scene();
       const view = await handoverForLeg(db(), pins(), { tradeId, leg: 'PICKUP' });
-      expect(JSON.stringify(view)).not.toMatch(/fee|amount|minor|price|payout/i);
+      expect(moneyKeys(view)).toEqual([]);
     });
 
     it('stops showing a PIN once it is locked, because there is nothing to do with it', async () => {
@@ -252,6 +252,23 @@ describe.runIf(infraEnabled)('park parcels (T-093)', () => {
       expect(view?.pin).toBeNull();
       // The row itself is untouched: TrustOps still needs the attempt history (TO-PA5).
       expect(await livePinFacts(db(), { parcelId: created.parcelId, leg: 'PICKUP' })).toBeDefined();
+    });
+
+    it('stops showing a PIN once it has been used, because it is spent', async () => {
+      const { tradeId, created } = await scene();
+      await t
+        .owner()
+        .query(
+          `UPDATE park.park_handover_pins SET verified_at = now() WHERE parcel_id = $1 AND leg = 'DROPOFF'`,
+          [created.parcelId],
+        );
+      const view = await handoverForLeg(db(), pins(), { tradeId, leg: 'DROPOFF' });
+      expect(view?.pinVerified).toBe(true);
+      // Server-side, not a screen's decision: the handover this PIN opened has happened, and the
+      // answer should not carry four digits that would let anyone repeat it.
+      expect(view?.pin).toBeNull();
+      // The buyer's leg is untouched by the seller's: they still have a PIN to use.
+      expect((await handoverForLeg(db(), pins(), { tradeId, leg: 'PICKUP' }))?.pin).toMatch(/^[0-9]{4}$/);
     });
 
     it('is undefined for a trade with no parcel', async () => {
@@ -281,9 +298,11 @@ describe.runIf(infraEnabled)('park parcels (T-093)', () => {
         ]);
 
       const first = await sweepAgeingParcels(db(), { ageingHours: 48, now: new Date() });
-      expect(first.found).toBe(1);
+      expect(first).toEqual({ found: 1, flagged: 1 });
+      // The hour after: the parcel is still aged, so it is still FOUND, but nothing was opened. A
+      // `flagged` that counted parcels would say 1 here every hour for as long as the parcel sits.
       const second = await sweepAgeingParcels(db(), { ageingHours: 48, now: new Date() });
-      expect(second.found).toBe(1);
+      expect(second).toEqual({ found: 1, flagged: 0 });
 
       const cases = (
         await t
@@ -302,6 +321,36 @@ describe.runIf(infraEnabled)('park parcels (T-093)', () => {
         found: 0,
         flagged: 0,
       });
+    });
+
+    it('does not age a parcel the seller has not dropped off yet, but does redirect it', async () => {
+      const { lagos } = await twoHubs();
+      const parcelId = await seedParcel(t.owner(), {
+        destinationHubId: lagos.hubId,
+        status: 'AWAITING_SOURCE_DROPOFF',
+      });
+      await t
+        .owner()
+        .query(`UPDATE park.park_parcels SET updated_at = now() - interval '200 hours' WHERE id = $1`, [
+          parcelId,
+        ]);
+
+      // Park is holding nothing: the seller still has the item, and a slow seller is the trade's
+      // dispatch clock to chase, not a custody incident for TrustOps.
+      expect(await sweepAgeingParcels(db(), { ageingHours: 48, now: new Date() })).toEqual({
+        found: 0,
+        flagged: 0,
+      });
+
+      // The hub closing is a different matter: that seller must not be sent to a shut terminal.
+      const affected = await db().transaction((tx) =>
+        openRedirectionCases(tx, { hubId: lagos.hubId, reason: 'Hub H-X suspended: flooding' }),
+      );
+      expect(affected).toBe(1);
+      const subjects = (
+        await t.owner().query<Row>(`SELECT subject_id FROM cases.cases WHERE type = 'CUSTODY'`)
+      ).rows.map((row) => row.subject_id);
+      expect(subjects).toEqual([parcelId]);
     });
 
     it('opens a redirection case for every live parcel headed to a hub that stops serving', async () => {

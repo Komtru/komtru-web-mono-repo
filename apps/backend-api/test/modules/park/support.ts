@@ -170,6 +170,30 @@ export const logger = silentLogger();
 /** What a raw query returns when the test only compares it. */
 export type Row = Record<string, unknown>;
 
+/**
+ * Every key in a response, nested, as dotted paths.
+ *
+ * C23 is a rule about what a document *carries*, so it is asserted by key and never by a regex over the
+ * serialised values: `fee` is three valid hex characters, so roughly one UUID in twenty contains it and the
+ * review caught exactly that — `"cityId":"0cb4f3d7-c2e4-4fee-…"` failing a money assertion.
+ */
+export function keyPaths(value: unknown, prefix = ''): string[] {
+  if (Array.isArray(value))
+    return value.flatMap((item, index) => keyPaths(item, `${prefix}[${String(index)}]`));
+  if (value === null || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([key, child]) => {
+    const path = prefix === '' ? key : `${prefix}.${key}`;
+    return [path, ...keyPaths(child, path)];
+  });
+}
+
+/** The names money would arrive under. Matched against keys, not values. */
+export const MONEY_KEY = /fee|amount|minor|price|payout|naira|ngn|currency|total/i;
+
+/** The money-shaped keys a document carries, which for anything in park must be none (C23). */
+export const moneyKeys = (value: unknown): string[] =>
+  keyPaths(value).filter((path) => MONEY_KEY.test(path.split('.').pop() ?? ''));
+
 /** The truncate between tests removes the seeded Park company (migration 0057), so each test puts it back. */
 export const ensureParkCompany = (owner: pg.Pool) =>
   owner.query(
