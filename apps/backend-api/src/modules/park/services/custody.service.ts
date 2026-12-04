@@ -754,7 +754,21 @@ export interface ParcelListInput {
   offset: number;
 }
 
-/** The parcels at the hubs the caller is an agent of. Paginated; never a bare SELECT *. */
+/**
+ * The parcels the caller's hubs are accountable for right now. Paginated; never a bare SELECT *.
+ *
+ * "Right now" is the custody hub, the same question `custodyHubId` answers and the same one the
+ * detail read authorises against — so the list never shows a parcel that opening it would refuse.
+ * It used to match on origin-or-destination, which left a source agent watching a dispatched
+ * parcel's driver phone, plate and waybill on their list and then getting a 403 when they tapped it.
+ * A hub's own history is T-095's handover log, not this screen.
+ *
+ * The CASE mirrors `custodyHubId` in SQL. `coalesce(status_before_exception, status)` is the same
+ * substitution the domain makes, because the table's check constraint holds
+ * `(status = 'EXCEPTION') = (status_before_exception IS NOT NULL)` — the column is never a stale
+ * leftover. The two are checked against each other by a test, because that test is the only thing
+ * keeping them in step.
+ */
 export async function listParcels(
   db: Db,
   input: ParcelListInput,
@@ -763,10 +777,13 @@ export async function listParcels(
   const hubIds = assignments.map((a) => a.hub.id);
   if (hubIds.length === 0) return { rows: [], total: 0, hubIds };
 
-  const atMyHubs = or(
-    inArray(parkParcels.destinationHubId, hubIds),
-    inArray(parkParcels.originHubId, hubIds),
-  );
+  const atMyHubs = sql`
+    CASE
+      WHEN coalesce(${parkParcels.statusBeforeException}, ${parkParcels.status})
+           IN ('AWAITING_SOURCE_DROPOFF', 'AT_SOURCE_HUB')
+        THEN coalesce(${parkParcels.originHubId}, ${parkParcels.destinationHubId})
+      ELSE ${parkParcels.destinationHubId}
+    END = ANY(${hubIds}::uuid[])`;
   const where =
     input.statuses && input.statuses.length > 0
       ? and(atMyHubs, inArray(parkParcels.status, [...input.statuses]))
