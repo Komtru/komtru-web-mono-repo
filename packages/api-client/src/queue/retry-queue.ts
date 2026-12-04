@@ -25,6 +25,17 @@ export interface RetryQueueOptions {
   store?: QueueStore;
   onEvent?: (event: QueueEvent) => void;
   maxAttempts?: number;
+  /**
+   * A refusal this queue must treat as final even though the transport would retry it.
+   *
+   * `isRetryable` reads any 409 on a keyed request as the idempotency gate saying "your first attempt
+   * is still in flight", which is right for the platform and wrong for a domain 409 that will answer
+   * the same way forever (a locked handover PIN, a parcel that is not at that step). Because the pass
+   * stops at the head of the queue rather than skipping it, one such entry holds up every action
+   * behind it until its ten attempts are spent — so the owner of the queue names its own dead ends,
+   * rather than `isRetryable` being narrowed for every caller in the monorepo.
+   */
+  isTerminal?: (error: unknown) => boolean;
   newId?: () => string;
   now?: () => number;
 }
@@ -49,6 +60,7 @@ export function createRetryQueue({
   store = createMemoryQueueStore(),
   onEvent,
   maxAttempts = DEFAULT_QUEUE_MAX_ATTEMPTS,
+  isTerminal = () => false,
   newId = createIdempotencyKey,
   now = Date.now,
 }: RetryQueueOptions): RetryQueue {
@@ -109,7 +121,7 @@ export function createRetryQueue({
 
         // `true`, not `isRetryable(error, false)`: the entry carries a key, so every attempt is the
         // same request and the server will replay rather than act twice.
-        if (!isRetryable(error, true) || attempts >= maxAttempts) {
+        if (isTerminal(error) || !isRetryable(error, true) || attempts >= maxAttempts) {
           await store.remove(entry.id);
           onEvent?.({ type: 'dropped', entry: attempted, error });
           continue;

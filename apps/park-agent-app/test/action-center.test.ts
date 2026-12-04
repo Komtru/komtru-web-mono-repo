@@ -120,4 +120,32 @@ describe('the action center', () => {
     expect(listener).toHaveBeenCalled();
     expect(Object.values(center.getSnapshot().actions).every((a) => a.status === 'confirmed')).toBe(true);
   });
+
+  it('gives up at once on a refusal a repeat cannot fix, and lets the queue behind it through', async () => {
+    const locked = () =>
+      json(
+        {
+          type: 'about:blank',
+          title: 'That PIN is locked',
+          status: 409,
+          code: 'PARK_PIN_LOCKED',
+        },
+        409,
+      );
+    const { center, fetchMock } = setup([locked, () => json(RESULT)]);
+    const first = await center.submit('logParkArrival', ARRIVAL);
+    const second = await center.submit('logParkArrival', ARRIVAL);
+    await settle();
+    await settle();
+
+    // One attempt, not ten: a locked PIN is final, and the queue says so immediately.
+    const refused = center.getSnapshot().actions[first.id];
+    expect(refused?.status).toBe('rejected');
+    expect(refused?.attempts).toBe(1);
+    expect(refused?.failure?.code).toBe('PARK_PIN_LOCKED');
+    // And the action behind it went out in the same pass, instead of waiting behind a dead entry.
+    expect(center.getSnapshot().actions[second.id]?.status).toBe('confirmed');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(center.getSnapshot().pending).toBe(0);
+  });
 });
