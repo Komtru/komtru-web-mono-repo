@@ -7,6 +7,7 @@ import {
   inspectParkParcel,
   listParkAgentParcels,
   logParkArrival,
+  finalizeParkEvidence,
   raiseParkException,
   releaseParkParcel,
   requestParkEvidenceTicket,
@@ -95,7 +96,15 @@ describe('park agent contracts', () => {
 
   it('sends a stable Idempotency-Key on every write', async () => {
     const { api, fetchMock } = client(() =>
-      json({ parcelId: id(1), status: 'AT_SOURCE_HUB', leg: 'SOURCE', hubId: id(2), replayed: false }),
+      json({
+        parcelId: id(1),
+        status: 'AT_SOURCE_HUB',
+        leg: 'SOURCE',
+        hubId: id(2),
+        replayed: false,
+        finalHub: false,
+        caseId: null,
+      }),
     );
     await api.call(
       logParkArrival,
@@ -115,6 +124,35 @@ describe('park agent contracts', () => {
     expect(requestParkEvidenceTicket.schema.body!.safeParse({ contentType: 'video/mp4' }).success).toBe(
       false,
     );
+  });
+
+  it('finalizes a custody photo on the park route, not the consumer one', async () => {
+    const { api, fetchMock } = client(() =>
+      json({ fileId: id(9), hubId: id(2), uploadState: 'RECONCILING' }, 202),
+    );
+    const result = await api.call(finalizeParkEvidence, { params: { id: id(1), fileId: id(9) } });
+    expect(result.uploadState).toBe('RECONCILING');
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+      `/park/agent/parcels/${id(1)}/evidence/${id(9)}/finalize`,
+    );
+    expect(finalizeParkEvidence.scope).toBe('LOGISTICS');
+    expect(PARK_QUEUE_ENDPOINTS.finalizeParkEvidence).toBe(finalizeParkEvidence);
+  });
+
+  it('carries the case an arrival opened', async () => {
+    const { api } = client(() =>
+      json({
+        parcelId: id(1),
+        status: 'EXCEPTION',
+        leg: 'DESTINATION',
+        hubId: id(2),
+        replayed: false,
+        finalHub: true,
+        caseId: id(5),
+      }),
+    );
+    const result = await api.call(logParkArrival, { body: { reference: 'KMT-1', sealState: 'DAMAGED' } });
+    expect(result.caseId).toBe(id(5));
   });
 
   it('keeps every queueable write retryable and LOGISTICS-scoped', () => {

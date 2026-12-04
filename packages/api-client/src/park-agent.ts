@@ -123,6 +123,10 @@ export const parkArrivalResultSchema = z.object({
   leg: z.enum(['SOURCE', 'DESTINATION']),
   hubId: z.uuid(),
   replayed: z.boolean(),
+  /** True when this hub is where the buyer collects, so a PICKUP is next rather than a dispatch. */
+  finalHub: z.boolean(),
+  /** Set when the arrival opened a custody case: a damaged or tampered seal. The parcel is then in EXCEPTION. */
+  caseId: z.uuid().nullable(),
 });
 export type ParkArrivalResult = z.infer<typeof parkArrivalResultSchema>;
 
@@ -146,6 +150,14 @@ export const parkEvidenceTicketSchema = z.object({
   expiresAt: iso,
 });
 export type ParkEvidenceTicket = z.infer<typeof parkEvidenceTicketSchema>;
+
+export const parkEvidenceFinalizeSchema = z.object({
+  fileId: z.uuid(),
+  hubId: z.uuid(),
+  /** RECONCILING while a job checks with the storage provider; READY once it has, or on a repeat call. */
+  uploadState: z.string(),
+});
+export type ParkEvidenceFinalize = z.infer<typeof parkEvidenceFinalizeSchema>;
 
 // --- reads -----------------------------------------------------------------------------------
 
@@ -272,6 +284,19 @@ export const requestParkEvidenceTicket = defineEndpoint({
   },
 });
 
+/**
+ * `can_receive` or `can_inspect`. Tells the server the photo landed. 202: it answers RECONCILING until a job has
+ * confirmed the file, and READY on a repeat afterwards, so repeating it is how a client waits. Nothing attaches a
+ * file that is not READY. The consumer `/files/:id/finalize` answers a LOGISTICS session 403.
+ */
+export const finalizeParkEvidence = defineEndpoint({
+  method: 'post',
+  path: '/park/agent/parcels/:id/evidence/:fileId/finalize',
+  scope: 'LOGISTICS',
+  retryable: true,
+  schema: { params: z.object({ id: z.uuid(), fileId: z.uuid() }), response: parkEvidenceFinalizeSchema },
+});
+
 /** The writes the durable queue may replay, by the name the queue stores. */
 export const PARK_QUEUE_ENDPOINTS = {
   logParkArrival,
@@ -279,5 +304,6 @@ export const PARK_QUEUE_ENDPOINTS = {
   dispatchParkParcel,
   releaseParkParcel,
   raiseParkException,
+  finalizeParkEvidence,
 } as const;
 export type ParkQueueEndpointName = keyof typeof PARK_QUEUE_ENDPOINTS;
