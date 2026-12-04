@@ -457,6 +457,174 @@ export const WALKS: Readonly<Record<string, Walk>> = Object.freeze({
     ],
   },
 
+  'F-060': {
+    feature: 'F-060',
+    title: 'Apply to run a Park hub and have it approved',
+    target: 'app',
+    persona: 'buyer',
+    proves:
+      'A person can apply to run a Park hub from their own account: they find the Park Agent row on Account, ' +
+      'register the terminal (PH1) and the platform keeps it, prove their identity with a document they upload ' +
+      '(PH2), satisfy the mandatory proof-of-authorization gate with evidence they upload (PH3), accept the hub ' +
+      'terms — which collect no bank or payout detail at all (PH4) — and reach a complete application on PH5 ' +
+      'where the platform offers to send it to TrustOps, with the identity document and the authorization ' +
+      'evidence both recorded against it. PA7 then reports exactly where it stands. ' +
+      'This is HALF the feature and a pass must not be read as the whole: the walk STOPS at “Submit for review” ' +
+      'and never presses it, so nothing here proves submission, the TrustOps queue (OP-07), the review (OP-08) or ' +
+      'the TO-PA3 activation that turns an applicant into a live hub. Both reasons are concrete and neither is ' +
+      'about this deployment — see the findings below and “What has been proven” in docs/runbooks/staging-check.md.',
+    sideEffects: [
+      'Writes: one DRAFT Park hub application on the buyer persona, with the terminal details above. Kept, not ' +
+        'deleted — there is no applicant route that withdraws one — and re-run against the same draft, so a second ' +
+        'run overwrites the same row rather than making another.',
+      'Writes: two private KYC documents on that application (an identity document and one authorization evidence ' +
+        'file), uploaded from tools/staging-check/fixtures/staging-check-document.png. They are plain placeholder ' +
+        'images, obvious to anyone who opens them, and a re-run replaces the same two slots.',
+      'Does NOT submit. Nothing reaches the TrustOps queue, no case is opened, and no hub is created.',
+      'Messages: nobody. No address or number is typed into any field except the buyer persona’s own number, as ' +
+        'the hub’s contact number.',
+    ],
+    status: 'implemented',
+    steps: [
+      // The way in a person really has, rather than the URL: design §7.6 puts a Park Agent row on Account.
+      { go: '/account', as: 'open Account, where the Park Agent row lives' },
+      { expectText: 'Park Agent', as: 'the way into the Park network is offered on the account' },
+      { click: 'a[href="/hub/register"]', as: 'open the hub application' },
+
+      // PH1 — the terminal.
+      { expectText: 'Register Hub', as: 'the first of the five steps is on the screen' },
+      { expectText: '1 / 5' },
+      { expectText: 'Turning a motor park terminal into a verified Komtru custody point' },
+      {
+        expectNoText: 'This application can’t be edited right now',
+        as: 'the application is still the applicant’s',
+      },
+      { fill: 'label:Motor park', value: 'Staging Check Motors' },
+      { fill: 'label:Terminal / branch name', value: 'Staging Check Terminal' },
+      { fill: 'label:Full address', value: '1 Staging Check Way' },
+      { select: 'label:State', option: 'Lagos' },
+      { select: 'label:City', option: 'Ikeja', as: 'choose a city from the platform’s own catalogue' },
+      // The buyer persona’s own number, so `assertSafeRecipient` lets it through. A hub’s contact number is
+      // a number the platform may ring, so nothing outside the reserved range may ever be typed here.
+      { fill: 'label:Your phone number', value: '+442079460101' },
+      {
+        expectText: 'A TrustOps specialist reviews every new hub before it can log its first parcel.',
+        as: 'the applicant is told a person decides this',
+      },
+      { shot: 'PH1-register-hub' },
+      { click: 'button:Continue to verification', as: 'save the terminal and go on' },
+
+      // PH2 — identity. The document is uploaded to the real backend and saved onto the application.
+      { expectText: 'Verify Identity', as: 'the hub details were accepted and step 2 opened' },
+      { expectText: '2 / 5' },
+      { expectNoText: 'Couldn’t save your hub details', as: 'nothing failed on the way here' },
+      { fill: 'label:Full name', value: 'Staging Check Buyer' },
+      {
+        upload: 'section[aria-label="Government-issued ID"] input[type="file"]',
+        file: 'staging-check-document.png',
+        as: 'attach a government-issued ID',
+      },
+      {
+        expectText: 'Attached. Tap to replace it',
+        as: 'the document uploaded and the platform kept it on the application',
+      },
+      { expectNoText: 'That file didn’t upload', as: 'the upload really succeeded' },
+      { expectNoText: 'Couldn’t save that document', as: 'and the application really holds it' },
+      { shot: 'PH2-verify-identity' },
+      { click: 'button:Continue to authorization' },
+
+      // PH3 — the mandatory gate. T-091: "submit blocked without authorization evidence".
+      { expectText: 'Prove Authorization', as: 'step 3 opened' },
+      { expectText: '3 / 5' },
+      { expectText: 'Anyone could claim to run a park counter — this evidence is what stops that.' },
+      {
+        upload: 'section[aria-label="Evidence 1"] input[type="file"]',
+        file: 'staging-check-document.png',
+        as: 'attach the proof of park authorization',
+      },
+      { expectText: 'Evidence added', as: 'the gate the platform puts on submit is satisfied' },
+      { expectText: '1 of 3 added.' },
+      { expectNoText: 'Couldn’t save that file', as: 'the evidence is on the application' },
+      { shot: 'PH3-prove-authorization' },
+      { click: 'button:Continue to hub terms' },
+
+      // PH4 — the terms, which are an acknowledgement and collect no money detail (design C23).
+      { expectText: 'Hub Terms', as: 'step 4 opened' },
+      { expectText: '4 / 5' },
+      { expectText: 'Collected in cash from the buyer at handover' },
+      { expectText: 'Never. Komtru does not pay hubs', as: 'the hub is told it is not paid by Komtru' },
+      { expectText: 'Not needed', as: 'and that no payout account is wanted' },
+      { expectNoText: 'Account number', as: 'no bank detail is asked for anywhere on this screen' },
+      {
+        click: 'label:I understand the handling fee is collected from the buyer, not paid to me by Komtru.',
+        as: 'accept the terms',
+      },
+      { shot: 'PH4-hub-terms' },
+      { click: 'button:Continue to review' },
+
+      // PH5 — everything in one place, and the platform offering to send it.
+      { expectText: '5 / 5', as: 'the last step opened' },
+      { expectText: 'Staging Check Terminal', as: 'the terminal the platform saved is read back' },
+      { expectText: 'Staging Check Motors' },
+      { expectText: '1 Staging Check Way, Ikeja', as: 'with the city from the catalogue' },
+      { expectText: 'Submitted, pending check', as: 'the identity document is recorded on the application' },
+      { expectText: '1 of 3 files', as: 'and so is the authorization evidence' },
+      { expectText: 'Staging Check Buyer', as: 'and the agent who will be accountable for the hub' },
+      {
+        expectNoText: 'Not added',
+        as: 'and not one row of the application is still empty',
+      },
+      {
+        expectNoText: 'Finish the missing step',
+        as: 'the application is complete, so the platform offers to send it rather than asking for more',
+      },
+      {
+        waitFor: 'button:Submit for review',
+        as: 'the platform offers to send it to TrustOps — and this walk deliberately stops here',
+      },
+      { shot: 'PH5-review' },
+
+      // PA7, read against a draft. The walk did not submit, and this is the screen that says so.
+      { go: '/hub/application', as: 'open where the application stands (PA7)' },
+      { expectText: 'Hub application' },
+      {
+        expectText: 'Your application isn’t sent yet',
+        as: 'PA7 tells the truth about an application that was never submitted',
+      },
+      { expectText: 'Continue your application', as: 'and offers the way back to it' },
+      { expectNoText: 'With a specialist', as: 'nothing was sent to TrustOps by this run' },
+      { shot: 'PA7-not-sent-yet' },
+    ],
+    findings: [
+      'Submitting cannot be walked, and the reason is that the platform gives an applicant no way back. An ' +
+        'application leaves the applicant’s hands on submit — PH1 to PH5 all become “This application can’t be ' +
+        'edited right now” — and the only routes that move it on are staff ones (approve, reject, request ' +
+        'changes). There is no applicant route that withdraws or deletes an application. So one submit from the ' +
+        'persona would wedge this walk permanently for every later deploy, and the walk stops at the button ' +
+        'instead. What would unblock it: a staff persona that can decide (see the next finding), after which the ' +
+        'submit can be walked and the clean-up can reject it, exactly as F-052 lifts the hold it applies.',
+      'No staging persona can see a Park application at all. The console gates the queue and the review on ' +
+        '`park.view` and every decision on `park.manage`, and both are held only by SUPER_ADMIN, ' +
+        'OPERATIONS_ADMIN and PARK_OPERATIONS — while the trustops persona holds DISPUTE_REVIEWER and ' +
+        'FRAUD_ANALYST. OP-07 would draw “Park applications are not part of your role”. What would unblock it: ' +
+        '`PARK_OPERATIONS` added to that persona’s `staffRoles` in tools/staging-check/src/personas.ts and the ' +
+        'provisioner re-run on the staging host (the role needs no second approver, so a fixture grant is ' +
+        'possible); this run could not do it, because the provisioner is driven over ssh and this session was ' +
+        'refused the ssh command.',
+      'Even with the role, the APPROVAL half would still be refused on staging, for a reason worth knowing before ' +
+        'anybody tries: `unresolvedChecks` refuses an activation while the applicant’s identity is unverified, ' +
+        'and "verified" there means `users.verification_level` at or above IDENTITY_VERIFIED (2). The ' +
+        'provisioner pins every persona at CONTACT_VERIFIED (1), and an ID check on staging goes through NIN or ' +
+        'BVN and a selfie against the national record. So TO-PA3 needs either a persona raised to level 2 or a ' +
+        'walkable ID check — and the console would say so plainly: “Cannot approve yet: the applicant’s identity ' +
+        'is not verified”.',
+      'The screen never says a park is typed rather than chosen. PH1’s first field is “Motor park”, free text, ' +
+        'with “e.g. God is Good Motors” as its placeholder, so two agents at the same terminal can write its ' +
+        'name two ways and the duplicate-hub check — which compares operator, branch and address — is only as ' +
+        'good as their spelling. The city beneath it IS a catalogue.',
+    ],
+  },
+
   'F-065': {
     feature: 'F-065',
     title: 'Logistics companies, teams and the partner portal',
@@ -526,6 +694,272 @@ export const WALKS: Readonly<Record<string, Walk>> = Object.freeze({
       },
       { expectNoText: 'is disabled', as: 'the company is enabled' },
       { shot: 'T-161-invite' },
+    ],
+  },
+
+  'F-082': {
+    feature: 'F-082',
+    title: 'One account: choose your side per trade, and the selling limit',
+    target: 'app',
+    persona: 'buyer',
+    proves:
+      'One account takes either side of a trade, and the seller side carries the casual selling limit. Start Trade ' +
+      'asks “Are you buying or selling?” and marks the side of the mode the person is in; choosing to sell opens ' +
+      'the seller’s own flow on the same account that has only ever bought; and a price over the ₦200,000 ' +
+      'per-trade limit is refused there and then, before anything is sent, in words that name the limit and point ' +
+      'at merchant status — while a price inside it clears the warning and the flow carries on. Nothing is sent: ' +
+      'the walk goes no further than the stage after the price.',
+    sideEffects: [
+      'Reads only. No trade is created: the seller’s flow writes nothing until “Send to buyer”, and this walk stops ' +
+        'two stages before it. The seller persona is named as the buyer and never messaged — naming somebody in ' +
+        'the lookup field sends nothing.',
+    ],
+    status: 'implemented',
+    steps: [
+      // The side step itself (owner ruling 2026-11-22). No `?side=`, which is what a person gets from
+      // "Start a trade": the platform asks, and marks the side of the mode they are in.
+      { go: '/trade/new', as: 'start a trade without saying which side first' },
+      {
+        expectText: 'Are you buying or selling?',
+        as: 'the platform asks which side this trade puts them on',
+      },
+      { expectText: 'I’m buying' },
+      { expectText: 'I’m selling', as: 'the same account is offered both sides' },
+      {
+        expectText: 'Selected',
+        as: 'the side of the mode they are in is already marked, so one tap confirms it',
+      },
+      { expectText: 'You pay into escrow.' },
+      { shot: 'F-082-which-side' },
+
+      // The seller's flow, on an account whose every trade so far has been a purchase.
+      { click: 'a[href="/trade/new?side=sell"]', as: 'choose to sell' },
+      { expectText: 'Who are you trading with?', as: 'the seller’s own flow opened' },
+      { expectText: 'Enter the buyer’s @username, email or phone number', as: 'and it asks for a BUYER' },
+      { fill: 'label:Who’s the buyer?', value: SELLER, as: 'name the other persona as the buyer' },
+      { click: 'label:Item', as: 'leave the field, which runs the lookup' },
+      { expectText: 'Profile found', as: 'the buyer was found on staging' },
+      { fill: 'label:Item', value: 'Staging check power bank' },
+      // Over the per-trade limit in `config/fees.yaml` (`casual_sell_limit.per_trade_minor`, ₦200,000).
+      { fill: 'label:Agreed price', value: '250000' },
+      {
+        expectText: 'We detected the category: Electronics',
+        as: 'the category is settled, so the platform has priced the trade and knows the limit',
+      },
+      {
+        expectText: 'Over your ₦200,000 limit per trade',
+        as: 'the seller is stopped at the price, before anything is sent',
+      },
+      {
+        expectText: 'Without merchant status you can sell up to ₦200,000 on one trade.',
+        as: 'and told what the limit is and why they have it',
+      },
+      { expectText: 'About merchant status', as: 'with the way to lift it' },
+      { shot: 'F-082-over-the-limit' },
+
+      // And the other half: the limit is about the price, not about the account.
+      { fill: 'label:Agreed price', value: '50000', as: 'lower the price to inside the limit' },
+      {
+        expectNoText: 'Over your ₦200,000 limit per trade',
+        as: 'the warning lifts as soon as the price is within it',
+      },
+      { click: 'button:Continue', as: 'carry on, which a seller over the limit cannot do' },
+      {
+        expectText: 'Tell us what you’re trading. The buyer chooses where it goes.',
+        as: 'the seller’s flow moved on — so the limit, not the account, was what stopped it',
+      },
+      { expectNoText: 'You can’t sell on this account', as: 'nothing bars this account from selling' },
+      { shot: 'F-082-within-the-limit' },
+    ],
+    findings: [
+      'The daily half of the limit cannot be seen by a persona that has never sold. `remainingTodayMinor` is the ' +
+        'whole ₦2,000,000, so “Over what you can sell today” — the sentence a seller meets on their second or ' +
+        'third sale of a day — is only reachable by funding trades, which no walk does yet.',
+      'Nothing on the seller’s flow says what is left today BEFORE a price is typed. The limit surfaces as a ' +
+        'warning about a number already entered; the remaining figure itself is only on Sell · Shop (F-083), one ' +
+        'screen away.',
+      'The merchant half of this feature is unwalkable with the personas that exist: that a certified merchant ' +
+        'can now BUY, and that merchant status lifts the limit, both need an account with an ACTIVE merchant ' +
+        'capability, and the merchant persona has never been provisioned.',
+    ],
+  },
+
+  'F-083': {
+    feature: 'F-083',
+    title: 'Buy and Sell dashboards behind a switch',
+    target: 'app',
+    persona: 'buyer',
+    proves:
+      'One account, two views, and the switch really moves between them: Buy opens the buyer’s Home with their own ' +
+      'trades on it; pressing Sell opens the seller’s Shop with the KPI strip the platform can report (the payout ' +
+      'balance, what is waiting to ship, what is with the buyer) and the pointer to merchant status, and the ' +
+      'navigation becomes Shop and Orders; Orders lists only what they are selling — nothing, on an account with ' +
+      'eight trades it bought, which is the side filter proving itself; and pressing Buy puts them back on Home ' +
+      'with the buyer’s navigation and those trades again. The switch is free to flip in both directions and ' +
+      'nothing asks them to be a merchant first.',
+    sideEffects: [
+      'Writes: nothing on staging. The chosen mode is kept in a cookie in this run’s own browser context, which is ' +
+        'thrown away with the browser.',
+    ],
+    status: 'implemented',
+    steps: [
+      // Buy, where someone who has not chosen lands.
+      { go: '/home', as: 'open the dashboard the person lands on' },
+      { expectText: 'Your trades, at a glance', as: 'Buy · Home is the buyer’s dashboard' },
+      { expectText: 'PAST TRADES', as: 'and it has their own trades on it' },
+      { expectText: 'Staging Check Seller', as: 'the trades they bought' },
+      { expectNoText: 'Your selling activity', as: 'the seller’s dashboard is not what they are looking at' },
+      { shot: 'Z1-buy-home' },
+
+      // The switch. A button, not a link: this is the control the feature is named for.
+      { click: 'button:Sell', as: 'flip the switch to Sell' },
+      { expectText: 'Your selling activity', as: 'Sell · Shop is the seller’s dashboard' },
+      { expectUrl: '/shop', as: 'and switching took them to it' },
+      { expectText: 'Ready to withdraw', as: 'the KPI strip reports the payout balance' },
+      { expectText: 'Buyer has paid', as: 'what is waiting to be shipped' },
+      { expectText: 'In transit or inspection', as: 'and what is with the buyer' },
+      {
+        expectText:
+          'You’re selling without merchant status, so there’s a limit on each trade and on each day.',
+        as: 'an account without merchant status is told the limit applies',
+      },
+      { expectText: 'Get merchant status', as: 'with the way to lift it' },
+      { expectText: 'No sales yet', as: 'and the seller’s dashboard shows only what they sold — nothing' },
+      { waitFor: 'link:Shop', as: 'the navigation is Sell’s' },
+      { waitFor: 'link:Orders' },
+      { shot: 'Seller-1-sell-shop' },
+
+      // Orders, which is the clearest proof that a side filter is really applied: the same account has
+      // eight trades, and none of them is here, because it bought all eight.
+      { click: 'link:Orders', as: 'open Orders' },
+      { expectText: 'Active Orders' },
+      { expectText: 'No orders to fulfil', as: 'nothing is here, on an account with eight trades' },
+      { expectText: 'When a buyer funds a trade with you, it appears here, ready to ship.' },
+      {
+        expectNoText: 'Staging Check Seller',
+        as: 'their eight PURCHASES are not listed as orders — the side filter holds',
+      },
+      { shot: 'AC8-orders' },
+
+      // Back, because the switch is a preference and not a door that locks.
+      { click: 'button:Buy', as: 'flip the switch back to Buy' },
+      { expectText: 'Your trades, at a glance', as: 'Buy · Home again' },
+      { expectUrl: '/home' },
+      { expectText: 'Staging Check Seller', as: 'with their own trades back on the screen' },
+      { expectNoText: 'Your selling activity' },
+      { waitFor: 'link:Trades', as: 'and the navigation is Buy’s again' },
+      { shot: 'DX-03-back-on-buy' },
+    ],
+    findings: [
+      'A link straight to /shop draws the seller’s dashboard under the BUYER’s navigation. The mode lives in a ' +
+        'cookie the switch writes, and the shell draws whichever mode the cookie says — so somebody who ' +
+        'bookmarks, or is linked to, Sell · Shop reads “Your selling activity” with Home, Trades, Messages and ' +
+        'Account underneath it, and no Orders. Pressing the switch is what makes the navigation agree.',
+      'Payouts is not on the phone’s tab bar in Sell. The shell gives one of the five destinations up for the ' +
+        'raised Start Trade action — Discover in Buy, Payouts in Sell — so on a phone Sell reads Shop, Orders, ' +
+        'Messages, Account, and the Payouts destination F-083 names is reached through the KPI tile or Account.',
+      'Buy · Home and Sell · Shop both count only what the trade list has loaded, so the KPI figures read “…” ' +
+        'until every page has arrived. On this account that is instant; on a seller with hundreds of orders it ' +
+        'is the thing to watch.',
+    ],
+  },
+
+  'F-084': {
+    feature: 'F-084',
+    title: 'Tell people which verification step they still owe',
+    target: 'app',
+    persona: 'buyer',
+    proves:
+      'A person is told, on the dashboard they land on, which verification step they still owe and what it would ' +
+      'let them do — and the card says a different thing on each side of the switch, because the step matters ' +
+      'differently: on Buy · Home their unverified ID is “Recommended”, with a “Not now” that puts it away; on ' +
+      'Sell · Shop the same step is “Required”, reading “Buyers can’t pay into a trade you’re selling until your ' +
+      'ID is verified”, with no way to dismiss it. The card names only what is actually owed — this account’s ' +
+      'email and phone are both confirmed, and neither is mentioned — and each step opens the verification ' +
+      'screen at the place it is done.',
+    sideEffects: [
+      'Reads only on staging. “Not now” writes one key into this run’s own browser storage, which is thrown away ' +
+        'with the browser context — the platform is never told.',
+    ],
+    status: 'implemented',
+    steps: [
+      // Buy · Home: the optional half.
+      { go: '/home', as: 'open the dashboard a buyer lands on' },
+      { expectText: 'Finish verifying', as: 'the card is at the top of Home' },
+      { expectText: 'One more step to raise your trust.', as: 'and says how much is left' },
+      { expectText: 'Verify your ID', as: 'naming the step that is owed' },
+      {
+        expectText: 'Recommended. A verified ID raises your trust with the people you trade with.',
+        as: 'and what it is for on this side',
+      },
+      {
+        expectNoText: 'Confirm your email',
+        as: 'nothing already done is asked for — this account’s email is confirmed',
+      },
+      { expectNoText: 'Confirm your phone', as: 'nor its phone' },
+      { expectNoText: 'steps left before you can trade freely', as: 'nothing on Buy is required of them' },
+      { shot: 'F-084-home-recommended' },
+
+      // The link is the point of the card: it opens VF1 where the step is done.
+      {
+        click: 'a[href="/account/verification#identity"]',
+        as: 'follow the step to where it is done',
+      },
+      { expectUrl: '/account/verification', as: 'the verification screen opened' },
+      { expectText: 'Verify your identity', as: 'at the identity section' },
+      {
+        expectText: 'We’ll check your NIN or BVN against the national record, then ask for a selfie.',
+        as: 'which is the step the card named',
+      },
+      { expectText: 'Verified', as: 'and the contacts the card did not mention are shown as done' },
+      { shot: 'VF1-identity-section' },
+
+      // Sell · Shop: the same step, required, because a seller’s ID is what lets a buyer pay in.
+      { go: '/home', as: 'back to Home' },
+      { click: 'button:Sell', as: 'switch to the selling side' },
+      { expectText: 'Finish verifying', as: 'the card is at the top of Shop too' },
+      {
+        expectText: '1 step left before you can trade freely.',
+        as: 'and on this side it counts as something that blocks them',
+      },
+      {
+        expectText: 'Buyers can’t pay into a trade you’re selling until your ID is verified.',
+        as: 'the reason is the seller’s one, not the buyer’s',
+      },
+      { expectText: 'Required' },
+      { expectNoText: 'Not now', as: 'a required step cannot be put away' },
+      { expectNoText: 'Recommended. A verified ID raises your trust', as: 'and is not softened' },
+      { shot: 'F-084-shop-required' },
+
+      // "Not now", which is only offered where the step is optional. Last, because it hides the card.
+      { click: 'button:Buy', as: 'switch back to Buy' },
+      { expectText: 'Verify your ID', as: 'the optional step is offered again' },
+      { click: 'button:Not now', as: 'put the optional step away' },
+      { expectNoText: 'Finish verifying', as: 'the card goes, because nothing else was owed on this side' },
+      { expectNoText: 'Verify your ID' },
+      {
+        expectText: 'Your trades, at a glance',
+        as: 'and the dashboard underneath it is otherwise unchanged',
+      },
+      { shot: 'F-084-home-not-now' },
+
+      // And the required one survives it: "Not now" is about the optional step, not about the card.
+      { click: 'button:Sell', as: 'switch to Sell once more' },
+      { expectText: 'Finish verifying', as: 'the required step is still on Shop' },
+      { expectText: 'Required', as: 'put away on Buy, still demanded on Sell' },
+      { shot: 'F-084-shop-still-required' },
+    ],
+    findings: [
+      'The card can only ever say what this account owes, and this account owes one thing. The email and phone ' +
+        'steps — the ones F-084 is mostly about, for somebody who signed up with one and not the other — are ' +
+        'unreachable with the personas as provisioned: the provisioner verifies both contacts, so no persona ' +
+        'exists in the half-verified state those steps are written for.',
+      '“In review” and “Try again” are unreachable for the same reason. Both come from a real ID check in flight ' +
+        'or rejected, and no walk submits one — an ID check on staging goes through NIN or BVN and a selfie ' +
+        'against the national record.',
+      '“Not now” is remembered per account in the browser’s own storage, so it is per DEVICE: the same person on ' +
+        'their phone is asked again. That is the design, and it is worth saying out loud, because a person who ' +
+        'puts it away twice may read the second ask as the first one not having worked.',
     ],
   },
 });

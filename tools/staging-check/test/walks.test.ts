@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -9,7 +11,7 @@ import {
   referenceOf,
 } from '../src/personas.ts';
 import { TARGET_IDS } from '../src/targets.ts';
-import { describeStep, looksAddressable, type Step } from '../src/walk.ts';
+import { UnsafeFixture, describeStep, fixturePath, looksAddressable, type Step } from '../src/walk.ts';
 import { NoSuchWalk, WALKS, walkFor } from '../src/walks.ts';
 
 const walks = Object.values(WALKS);
@@ -65,6 +67,32 @@ describe('the walk registry', () => {
       );
       expect(assertions.length).toBeGreaterThan(0);
       expect(walk.steps.some((step) => 'shot' in step)).toBe(true);
+    }
+  });
+});
+
+describe('what a walk may upload', () => {
+  // A deployed app will happily take whatever file it is handed. The only thing standing between a
+  // typo in a walk and a real document leaving this machine is that a walk may name a FILE and never
+  // a path, so that is tested rather than trusted.
+  it('refuses anything that is not a plain file name in the fixtures directory', () => {
+    expect(() => fixturePath('../../../docs/specs/backend-apis.env')).toThrow(UnsafeFixture);
+    expect(() => fixturePath('/Users/someone/passport.png')).toThrow(/only name a file in/);
+    expect(() => fixturePath('nested/thing.png')).toThrow(UnsafeFixture);
+    expect(() => fixturePath('')).toThrow(UnsafeFixture);
+  });
+
+  it('resolves a fixture that is really there, because a missing one fails mid-run', () => {
+    const resolved = fixturePath('staging-check-document.png');
+    expect(resolved.endsWith('/fixtures/staging-check-document.png')).toBe(true);
+    expect(existsSync(resolved)).toBe(true);
+  });
+
+  it('only ever uploads a fixture that exists', () => {
+    for (const walk of walks) {
+      for (const step of walk.steps) {
+        if ('upload' in step) expect(existsSync(fixturePath(step.file)), step.file).toBe(true);
+      }
     }
   });
 });
@@ -155,6 +183,12 @@ describe('steps', () => {
       'screenshot I1',
       'open the home tab',
     ]);
+  });
+
+  it('describes an upload by the file it attaches', () => {
+    expect(describeStep({ upload: 'input[type="file"]', file: 'staging-check-document.png' })).toBe(
+      'attach staging-check-document.png',
+    );
   });
 
   it('spots the values that have to be checked against the registry', () => {

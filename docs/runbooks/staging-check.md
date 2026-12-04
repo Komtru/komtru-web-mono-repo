@@ -169,9 +169,9 @@ A walk is data in `tools/staging-check/src/walks.ts`, keyed by the feature id. F
   cannot be written, the walk is not understood yet.
 - **`sideEffects`** — everything the walk writes, moves or sends on staging. `[]` means it only reads. This is the
   field somebody reads at 2am before running it.
-- **`steps`** — `go`, `click`, `fill`, `select`, `waitFor`, `expectText`, `expectNoText`, `expectUrl`, `shot`, in
-  order. The walk stops at the first failing step, because every assertion after it is about a screen the user
-  never reached.
+- **`steps`** — `go`, `click`, `fill`, `select`, `upload`, `waitFor`, `expectText`, `expectNoText`, `expectUrl`,
+  `shot`, in order. The walk stops at the first failing step, because every assertion after it is about a screen
+  the user never reached.
 - **`status`** — `implemented` or `stub`.
 
 Four more fields matter once a walk does anything:
@@ -214,6 +214,16 @@ a deployed app answers a broken read with an empty state that contains none of t
 `expectNoText` is what tells those two apart. And name a step with `as` when the selector is not self-explanatory —
 the record reads as a list of what a user did, and that is its whole value.
 
+### Attaching a file
+
+`{ upload: '<selector>', file: 'staging-check-document.png' }` hands a file to a file input. The file is named,
+never pathed: a walk may only name something in `tools/staging-check/fixtures/`, and `fixturePath` refuses a `/`
+or a `..` — anything else on this machine is a file a deployed app would accept just as happily, and the walk
+would read the same either way. One fixture exists, a plain two-tone placeholder image, and it is what F-060
+attaches as an identity document and as proof of park authorization. The selector targets the real
+`<input type="file">`, which the ui-kit keeps `sr-only` inside the card a person taps — so it is addressed by CSS
+(`section[aria-label="Evidence 1"] input[type="file"]`) and attached while hidden, which `setInputFiles` allows.
+
 A **stub** is a row with `status: 'stub'`, no steps, a filled-in `proves` and `sideEffects`, and a `blockedBy`
 saying what stands in the way. `walkFor` refuses to run one rather than passing it silently. One stub is left:
 **F-035**, and its `blockedBy` says exactly why. Read `sideEffects` before running anything that is not read-only.
@@ -240,7 +250,7 @@ walks. Every progress note written after one of these runs says, in the same bre
 
 ## What has been proven, and what has not
 
-Four walks pass. Each one is a statement about one deployment at one time, not a permanent fact — re-run after
+Eight walks pass. Each one is a statement about one deployment at one time, not a permanent fact — re-run after
 every deploy that touches the feature.
 
 | Feature | Steps | Against                         | Last run   |
@@ -248,7 +258,11 @@ every deploy that touches the feature.
 | F-016   | 24/24 | `staging.komtru.com`            | 2026-12-04 |
 | F-031   | 66/66 | `staging.komtru.com`            | 2026-12-04 |
 | F-052   | 75/75 | `staging-ops` **and** `staging` | 2026-12-04 |
+| F-060   | 61/61 | `staging.komtru.com`            | 2026-12-04 |
 | F-065   | 20/20 | `staging-logistics.komtru.com`  | 2026-12-04 |
+| F-082   | 26/26 | `staging.komtru.com`            | 2026-12-04 |
+| F-083   | 31/31 | `staging.komtru.com`            | 2026-12-04 |
+| F-084   | 35/35 | `staging.komtru.com`            | 2026-12-04 |
 
 Be exact about what they do not prove. Each record's own _What a pass means_ is the long form; the short form:
 
@@ -262,8 +276,27 @@ Be exact about what they do not prove. Each record's own _What a pass means_ is 
 - **F-052** opens its review **by hand**. Nothing here proves a rule firing — only one rule is seeded — and a
   FULL_FREEZE cannot be walked, because it needs a second approver who is not the person who asked and the
   harness has one staff persona. OP-44 and OP-45 are untouched.
+- **F-060** proves the APPLICANT's half only, and stops one press short of submitting. That is deliberate and the
+  reason is in the walk's findings: the platform gives an applicant no way to withdraw an application, so a single
+  submit would leave every later run on "This application can't be edited right now" for ever. Nothing here
+  touches the TrustOps queue (OP-07), the review (OP-08) or the TO-PA3 activation — and neither could, today, for
+  two further reasons worth knowing before anyone tries: the `trustops` persona holds neither `park.view` nor
+  `park.manage` (they belong to `PARK_OPERATIONS`, which the provisioner could grant), and an approval is refused
+  while the applicant's `verification_level` is below `IDENTITY_VERIFIED`, which the provisioner pins at
+  `CONTACT_VERIFIED`.
 - **F-065** reads without writing. Sending an invitation would send real email, and the console still has no
   screen for onboarding a logistics company.
+- **F-082** proves the side step and the PER-TRADE selling limit. The per-DAY half ("Over what you can sell
+  today") needs a day's worth of committed sales, which means funding trades; and the merchant half — that a
+  certified merchant can buy, and that merchant status lifts the limit — needs the `merchant` persona, which has
+  never been provisioned.
+- **F-083** proves the switch, both dashboards and the side filter on Orders. The filter is only proved in one
+  direction: the persona has eight trades it bought and none it sold, so Orders being empty is the evidence, and
+  "Trades lists only purchases" has nothing to exclude. A link straight to `/shop` draws Sell's dashboard under
+  Buy's navigation — the mode is a cookie the switch writes, and that is in the walk's findings.
+- **F-084** proves the ID step on both sides, its link into VF1 and "Not now". It cannot prove the contact steps
+  at all: the provisioner verifies both contacts on every persona, so nobody exists in the half-verified state
+  the email and phone steps are written for. "In review" and "Try again" need a real ID check in flight.
 
 **F-035 cannot be walked in one run, and that is a finding about the shape of the check, not about the feature.**
 The staff half is solved — `trustops` signs in to the console and F-052 drives that session end to end — but a
@@ -284,19 +317,20 @@ Still true of every walk here:
 
 ## Troubleshooting
 
-| Symptom                                                      | Cause and fix                                                                                                                                                                                                                       |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Refusing to run against app.komtru.com: that is production` | Working as intended. Do not add a production host to `TARGETS`.                                                                                                                                                                     |
-| `KOMTRU_STAGING_CHECK_PASSWORD is not set`                   | Export it from `docs/specs/backend-apis.env` (see _One-time setup_).                                                                                                                                                                |
-| `Persona "trustops" … has never been provisioned`            | Provision it on the host and flip its `provisioned` flag.                                                                                                                                                                           |
-| `Signing in as buyer … left the browser on /login`           | Either the password on staging is not the one you exported — re-run the provisioner — or the app did not hydrate before the form was filled.                                                                                        |
-| `input[…] would not keep what was typed into it`             | The page never hydrated. Usually a deploy in flight; re-run. If it persists, the app is broken on staging and that is the finding.                                                                                                  |
-| `F-035 is a stub`                                            | By design, and its `blockedBy` says why: the evidence window is a whole day, so no single run can reach it.                                                                                                                         |
-| A click times out on a button that plainly worked            | It renamed itself. "Record decision" becomes "Recording…" mid-press, so the locator stops matching. `click` in `walk.ts` already forgives this — but only for a control it SAW first. If you are hand-rolling a click, do the same. |
-| A click times out on a radio                                 | The ui-kit draws a choice as a card with the real `<input type="radio">` `sr-only` inside it. A person presses the card; `click` sends a `radio:` press to the enclosing `<label>` for exactly this reason.                         |
-| The trade form will not go past "About"                      | The category was not detected from the item name and nothing was chosen, so Continue does nothing and the screen still reads "Choose a category to carry on". Use an item name the detector places, and assert the detection.       |
-| A step times out on text that is plainly on the screen       | `expectText` matches a single text node. A sentence split across elements needs the fragment inside one node, or a `waitFor` on a selector.                                                                                         |
-| The record says PASS and you do not believe it               | Open the screenshots beside it. They are the only thing that cannot be argued with.                                                                                                                                                 |
+| Symptom                                                      | Cause and fix                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Refusing to run against app.komtru.com: that is production` | Working as intended. Do not add a production host to `TARGETS`.                                                                                                                                                                                                                                                |
+| `KOMTRU_STAGING_CHECK_PASSWORD is not set`                   | Export it from `docs/specs/backend-apis.env` (see _One-time setup_).                                                                                                                                                                                                                                           |
+| `Persona "trustops" … has never been provisioned`            | Provision it on the host and flip its `provisioned` flag.                                                                                                                                                                                                                                                      |
+| `Signing in as buyer … left the browser on /login`           | Either the password on staging is not the one you exported — re-run the provisioner — or the app did not hydrate before the form was filled.                                                                                                                                                                   |
+| `input[…] would not keep what was typed into it`             | The page never hydrated. Usually a deploy in flight; re-run. If it persists, the app is broken on staging and that is the finding.                                                                                                                                                                             |
+| `F-035 is a stub`                                            | By design, and its `blockedBy` says why: the evidence window is a whole day, so no single run can reach it.                                                                                                                                                                                                    |
+| A click times out on a button that plainly worked            | It renamed itself. "Record decision" becomes "Recording…" mid-press, so the locator stops matching. `click` in `walk.ts` already forgives this — but only for a control it SAW first. If you are hand-rolling a click, do the same.                                                                            |
+| A click times out on a radio                                 | The ui-kit draws a choice as a card with the real `<input type="radio">` `sr-only` inside it. A person presses the card; `click` sends a `radio:` press to the enclosing `<label>` for exactly this reason.                                                                                                    |
+| The trade form will not go past "About"                      | The category was not detected from the item name and nothing was chosen, so Continue does nothing and the screen still reads "Choose a category to carry on". Use an item name the detector places, and assert the detection.                                                                                  |
+| A step times out on a control that is plainly on the screen  | The app draws its navigation and its account list once per window size and hides all but one, so "Park Agent" matches three elements on Account and two are for windows this one is not. Every step asks for the first VISIBLE match for exactly this reason — if you are hand-rolling a locator, do the same. |
+| A step times out on text that is plainly on the screen       | `expectText` matches a single text node. A sentence split across elements needs the fragment inside one node, or a `waitFor` on a selector.                                                                                                                                                                    |
+| The record says PASS and you do not believe it               | Open the screenshots beside it. They are the only thing that cannot be argued with.                                                                                                                                                                                                                            |
 
 ## Its own tests
 
