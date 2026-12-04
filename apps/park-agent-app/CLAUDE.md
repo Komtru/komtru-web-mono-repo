@@ -2,14 +2,18 @@
 
 The Park Agent custody app — mobile web, used by vetted agents standing in a motor park.
 
-**State (F-060):** a Next 15 host on port 3004, mirroring `apps/logistics-ops`: middleware that
-requires a sealed LOGISTICS session, the logistics sign-in (which is also invitation acceptance),
-the shell and a signed-in landing page. A courier operator of any other company who signs in is sent
-to the logistics portal (`NEXT_PUBLIC_KOMTRU_LOGISTICS_URL`); only `GET /logistics/me` tells the two
-apart. The landing page shows the company and role only: no agent-facing hub endpoint exists yet
-(hub reads are TrustOps', behind `park.view`), so the hub's name, code and status are not drawn.
-None of the custody screens below exist yet. The Vercel project and DNS for park.komtru.com are
-owner work, not done.
+**State (F-061):** a Next 15 host on port 3004 with the logistics sign-in, session middleware and a mobile
+shell. The shell names the agent's hub (name and code) on every screen, offers a hub picker to an agent at
+more than one hub, shows an offline banner and a "waiting to send" indicator, and sends a member of any other
+company to the logistics portal. Screens: the hub dashboard (U1), log arrival (U2), a parcel and its custody
+timeline, inspection (U3, with U6 when the server puts the parcel on hold) and the custody incident (PA10).
+Handover (U4, U5) is T-173; the handover log and hub profile are T-174; the stock count is T-206.
+
+Every custody write goes through the durable retry queue (`src/queue/`): one Idempotency-Key per tap, and a
+screen says _queued_, _retrying_, _confirmed_ or _rejected_ from the queue's own events, never "recorded"
+before the server answers. A photo is uploaded first and needs a line (it is not queued). Which actions show
+comes from the agent's hub assignment flags (`GET /park/agent/me`); the server re-checks them. No money is
+shown anywhere (C23). The Vercel project and DNS for park.komtru.com are owner work.
 
 ## What makes it different
 

@@ -6,6 +6,7 @@ import { publicEnv, readAppConfig } from '@komtru/app-kit';
 import { useRouter } from 'next/navigation';
 import { useCallback } from 'react';
 import { appSpec } from '../app-config';
+import { ActionProvider } from '../queue/ActionProvider';
 
 /**
  * One TanStack Query client, one `ApiClient`, and the decision `@komtru/app-kit` refuses to make
@@ -35,7 +36,7 @@ export function Providers({ children }: { children: React.ReactNode }): React.JS
       session={null}
       onSessionEnded={onSessionEnded}
     >
-      {children}
+      <ActionProvider>{children}</ActionProvider>
     </KomtruProviders>
   );
 }

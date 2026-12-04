@@ -8,11 +8,30 @@ import type {
   ParkPorts,
   StaffViewer,
 } from '../../../src/modules/park/services/ports.js';
+import type { Db } from '../../../src/db/index.js';
+import { createEncryption } from '../../../src/platform/crypto/encryption.js';
+import { createHmacHasher } from '../../../src/platform/crypto/hmac.js';
+import { ApiError } from '../../../src/platform/errors.js';
+import type { CustodyDeps } from '../../../src/modules/park/services/custody.service.js';
+import { NO_PIN_BUDGET, type PinBudget } from '../../../src/modules/park/infrastructure/redis/pin-budget.js';
+import { testConfig } from '../identity/support.js';
 import { PARK_COMPANY_ID } from '../../../src/modules/logistics/domain/company.js';
 import { silentLogger } from '../trust/support.js';
 
 export interface StubPorts extends ParkPorts {
   files: Map<string, FileFacts>;
+  /** Trade code -> trade id, for `findTradeIdByCode` (T-092's arrival by code). */
+  trades: Map<string, string>;
+  /** File id -> the hub it was captured at, for `assertCustodyPhoto`. */
+  custodyPhotos: Map<string, { hubId: string; ready: boolean }>;
+  ticketed: { uploaderUserId: string; hubId: string; contentType: string }[];
+  /**
+   * The finalize calls the park module made. A STAND-IN, deliberately shallow: the real port is the
+   * one place where the park module's LOGISTICS session meets M20's CONSUMER-scoped upload path, and
+   * a stub agreeing with itself is exactly how that gap went unnoticed. `custody.int.test.ts` crosses
+   * it for real, through `bindPorts`.
+   */
+  finalized: { fileId: string; uploaderUserId: string; hubId: string }[];
   cities: Map<string, LocationLabel>;
   granted: string[];
   revoked: string[];
@@ -28,6 +47,10 @@ export const OTHER_STATE_ID = randomUUID();
 export function stubPorts(): StubPorts {
   const ports: StubPorts = {
     files: new Map(),
+    trades: new Map(),
+    custodyPhotos: new Map(),
+    ticketed: [],
+    finalized: [],
     cities: new Map([
       [CITY_ID, { cityId: CITY_ID, stateId: STATE_ID, stateName: 'Lagos', cityName: 'Ikeja', active: true }],
       [
@@ -46,6 +69,51 @@ export function stubPorts(): StubPorts {
     signed: [],
     failGrant: false,
     findFile: (fileId) => Promise.resolve(ports.files.get(fileId)),
+
+    findTradeIdByCode: (tradeCode) => Promise.resolve(ports.trades.get(tradeCode.toUpperCase())),
+
+    tradeCodes: (tradeIds) =>
+      Promise.resolve(
+        new Map(
+          [...ports.trades.entries()]
+            .filter(([, id]) => tradeIds.includes(id))
+            .map(([code, id]) => [id, code]),
+        ),
+      ),
+
+    createCustodyUploadTicket: (input) => {
+      ports.ticketed.push(input);
+      const fileId = randomUUID();
+      ports.custodyPhotos.set(fileId, { hubId: input.hubId, ready: true });
+      return Promise.resolve({
+        fileId,
+        cloudName: 'test',
+        uploadUrl: 'https://upload.test/v1',
+        params: { api_key: 'test', signature: 'test' },
+        maxBytes: 15_000_000,
+        expiresAt: new Date(Date.now() + 600_000),
+      });
+    },
+
+    finalizeCustodyPhoto: ({ fileId, uploaderUserId, hubId }) => {
+      const photo = ports.custodyPhotos.get(fileId);
+      if (!photo || photo.hubId !== hubId) {
+        return Promise.reject(new ApiError(404, 'NOT_FOUND', 'That upload does not belong to this parcel'));
+      }
+      ports.custodyPhotos.set(fileId, { hubId, ready: true });
+      ports.finalized.push({ fileId, uploaderUserId, hubId });
+      return Promise.resolve({ fileId, uploadState: 'READY' });
+    },
+
+    assertCustodyPhoto: (fileId, hubId) => {
+      const photo = ports.custodyPhotos.get(fileId);
+      if (!photo || !photo.ready || photo.hubId !== hubId) {
+        return Promise.reject(
+          new ApiError(422, 'VALIDATION_FAILED', 'That photo cannot be used as custody evidence'),
+        );
+      }
+      return Promise.resolve();
+    },
     grantReviewerAccess: (fileId) => {
       if (ports.failGrant) return Promise.reject(new Error('grant failed'));
       ports.granted.push(fileId);
@@ -129,4 +197,128 @@ export function completeDraft(ports: StubPorts, uploaderUserId: string) {
       { docType: 'AUTHORIZATION_EVIDENCE' as const, slot: 1, fileId: addFile(ports, uploaderUserId) },
     ],
   };
+}
+
+// --- custody (T-092) ---------------------------------------------------------------------------
+
+/**
+ * The custody dependencies, with the test config's pepper and encryption key and NO Redis budget.
+ *
+ * The per-parcel, per-agent and per-hub budgets are Redis's and are tested against a real client in
+ * the routes suite; a service test that charged them would fail on its second case for a reason that
+ * has nothing to do with custody.
+ */
+export const custodyDeps = (db: Db, ports: ParkPorts, budget: PinBudget = NO_PIN_BUDGET): CustodyDeps => {
+  const config = testConfig();
+  if (!config.identity.hmacPepper) throw new Error('the test config lost its pepper');
+  return {
+    db,
+    ports,
+    hasher: createHmacHasher(config.identity.hmacPepper),
+    encryption: createEncryption(config),
+    pinBudget: budget,
+  };
+};
+
+export interface SeededHub {
+  hubId: string;
+  agentUserId: string;
+  memberId: string;
+  agentId: string;
+}
+
+/**
+ * An ACTIVE, OPEN hub with one ACTIVE agent carrying the flags given.
+ *
+ * `can_release` needs a TrustOps approver id (the table's own CHECK), which is why one is written
+ * whenever the flag is asked for — and only then.
+ */
+export async function seedHubWithAgent(
+  owner: pg.Pool,
+  userId: string,
+  flags: {
+    canReceive?: boolean;
+    canInspect?: boolean;
+    canRelease?: boolean;
+    status?: 'INVITED' | 'ACTIVE' | 'SUSPENDED' | 'REMOVED';
+    memberStatus?: 'INVITED' | 'ACTIVE';
+    hubStatus?: 'PENDING' | 'ACTIVE' | 'SUSPENDED';
+    operatingState?: 'OPEN' | 'CLOSED' | 'FULL' | 'UNABLE_TO_RECEIVE';
+    cityId?: string;
+  } = {},
+): Promise<SeededHub> {
+  await ensureParkCompany(owner);
+  const canRelease = flags.canRelease ?? true;
+  const hubId = (
+    await owner.query<{ id: string }>(
+      `INSERT INTO park.park_hubs (code, name, operator_name, branch, city_id, address_line, status, operating_state, verified_at)
+       VALUES ($1, 'Jibowu Park Hub', 'God is Good Motors', 'Jibowu', $2, $3, $4, $5, now()) RETURNING id`,
+      [
+        `H-${randomUUID().slice(0, 6)}`,
+        flags.cityId ?? CITY_ID,
+        `${randomUUID()} Ikorodu Road`,
+        flags.hubStatus ?? 'ACTIVE',
+        flags.operatingState ?? 'OPEN',
+      ],
+    )
+  ).rows[0]?.id;
+  if (!hubId) throw new Error('seedHubWithAgent: no hub');
+
+  const memberId = (
+    await owner.query<{ id: string }>(
+      `INSERT INTO logistics.logistics_company_members (company_id, user_id, role, status)
+       VALUES ($1, $2, 'OPERATOR', $3) RETURNING id`,
+      [PARK_COMPANY_ID, userId, flags.memberStatus ?? 'ACTIVE'],
+    )
+  ).rows[0]?.id;
+  if (!memberId) throw new Error('seedHubWithAgent: no member');
+
+  const agentId = (
+    await owner.query<{ id: string }>(
+      `INSERT INTO park.park_hub_agents
+         (hub_id, member_id, user_id, role_label, status, can_receive, can_inspect, can_release, can_add_staff, release_approved_by)
+       VALUES ($1, $2, $3, 'PRIMARY_AGENT', $4, $5, $6, $7, false, $8) RETURNING id`,
+      [
+        hubId,
+        memberId,
+        userId,
+        flags.status ?? 'ACTIVE',
+        flags.canReceive ?? true,
+        flags.canInspect ?? true,
+        canRelease,
+        canRelease ? randomUUID() : null,
+      ],
+    )
+  ).rows[0]?.id;
+  if (!agentId) throw new Error('seedHubWithAgent: no assignment');
+
+  return { hubId, agentUserId: userId, memberId, agentId };
+}
+
+/** A parcel, created directly: T-093 owns the ship step that creates one for real. */
+export async function seedParcel(
+  owner: pg.Pool,
+  input: {
+    tradeId?: string;
+    originHubId?: string | null;
+    destinationHubId: string;
+    status?: string;
+    waybill?: string | null;
+  },
+): Promise<string> {
+  const tradeId = input.tradeId ?? randomUUID();
+  const { rows } = await owner.query<{ id: string }>(
+    `INSERT INTO park.park_parcels (trade_id, origin_hub_id, destination_hub_id, status, waybill)
+     VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+    [
+      tradeId,
+      input.originHubId ?? null,
+      input.destinationHubId,
+      input.status ?? 'AWAITING_SOURCE_DROPOFF',
+      input.waybill ?? null,
+    ],
+  );
+  const id = rows[0]?.id;
+  if (!id) throw new Error('seedParcel: no row');
+  return id;
 }

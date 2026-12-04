@@ -15,7 +15,14 @@ import { testPrincipal } from '../../support/actors.js';
 import { infraEnabled } from '../../support/db-urls.js';
 import { useTestDatabase } from '../../support/db.js';
 import { createTestRedis, redisReady, seedUser, testConfig, testLogger } from '../identity/support.js';
-import { completeDraft, ensureParkCompany, stubPorts, verifyIdentity, type StubPorts } from './support.js';
+import {
+  completeDraft,
+  custodyDeps,
+  ensureParkCompany,
+  stubPorts,
+  verifyIdentity,
+  type StubPorts,
+} from './support.js';
 
 interface Body {
   [key: string]: unknown;
@@ -56,14 +63,22 @@ describe.runIf(infraEnabled)('the park routes (T-091)', () => {
     const app = express();
     app.use(express.json());
     const router = express.Router();
-    mountRoutes(parkRoutes({ db, ports: () => ports, logger: () => testLogger }), {
-      logger: testLogger,
-      onDenied: createIdentityAuth({ db: db(), redis, config: testConfig(), logger: testLogger })
-        .onAccessDenied,
-      resolveActor: () => Promise.resolve(actor),
-      rateLimit: () => Promise.resolve(),
-      idempotency: (_input, run) => run(),
-    })(router);
+    mountRoutes(
+      parkRoutes({
+        db,
+        ports: () => ports,
+        logger: () => testLogger,
+        custody: () => custodyDeps(db(), ports),
+      }),
+      {
+        logger: testLogger,
+        onDenied: createIdentityAuth({ db: db(), redis, config: testConfig(), logger: testLogger })
+          .onAccessDenied,
+        resolveActor: () => Promise.resolve(actor),
+        rateLimit: () => Promise.resolve(),
+        idempotency: (_input, run) => run(),
+      },
+    )(router);
     app.use('/v1', router);
     app.use(notFound);
     app.use(errorHandler(testLogger, () => undefined));

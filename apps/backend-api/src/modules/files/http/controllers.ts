@@ -9,7 +9,7 @@ import { cursorPage, encodeCursor, type CursorKey } from '../../../platform/http
 import type { Logger } from '../../../platform/logger.js';
 import type { QueueFactory } from '../../../platform/queue/factory.js';
 import { PoolExhaustedError, StorageAccountUnconfiguredError } from '../domain/errors.js';
-import { FILES_QUEUES, type DestroyAssetJob, type FinalizeUploadJob } from '../domain/queues.js';
+import { FILES_QUEUES, type DestroyAssetJob } from '../domain/queues.js';
 import type { AccessSubject } from '../domain/access.js';
 import {
   grantAccess,
@@ -20,12 +20,8 @@ import {
   subjectFrom,
 } from '../services/access.service.js';
 import { listAccounts, registerAccount } from '../services/account.service.js';
-import {
-  createUploadTicket,
-  requestFinalize,
-  requestTombstone,
-  type UploadTicketRequest,
-} from '../services/file.service.js';
+import { createUploadTicket, requestTombstone, type UploadTicketRequest } from '../services/file.service.js';
+import { finalizeUploadedFile } from '../services/finalize.service.js';
 import type { FileCategory, FileVisibility, StoragePool } from '../infrastructure/postgres/schema/index.js';
 
 /**
@@ -152,44 +148,10 @@ export const finalizeUpload = async (
   input: { uploaderUserId: string; fileId: string },
 ) =>
   guard(deps, async () => {
-    const record = await requestFinalize(deps.db(), {
-      fileId: input.fileId,
-      uploaderUserId: input.uploaderUserId,
-    });
-
-    if (record.uploadState !== 'READY') {
-      const queue = deps.queues().producer<FinalizeUploadJob>(FILES_QUEUES.FINALIZE);
-
-      /**
-       * Clear any spent job FIRST, and catch ONLY this.
-       *
-       * The job id is the file id, which is what stops a double-submit queueing two
-       * reconciliations — but BullMQ keeps a failed job for 30 days and `add` with an existing id
-       * is a silent no-op. Without this remove, a finalize that exhausted its attempts could never
-       * be retried: every later call would answer 202 and do nothing, until the abandoned sweep
-       * tombstoned a file that had actually landed.
-       *
-       * `remove` refuses a job that is actively being worked, and that is the benign case — the
-       * reconciliation the caller is asking for is already running — so it is logged and the
-       * enqueue below is still attempted.
-       */
-      try {
-        await queue.remove(record.id);
-      } catch (error) {
-        deps.logger().debug({ err: error, fileId: record.id }, 'files: finalize job is already in flight');
-      }
-
-      /**
-       * NOT inside that try.
-       *
-       * `guardEnqueue` throws QueueUnavailableError when Redis is unreachable, precisely so an
-       * enqueue during an outage fails rather than hanging. Swallowing it would answer 202 for work
-       * that will never run — the same false acceptance this code path exists to prevent, arriving
-       * through the error handler instead of through BullMQ's deduplication.
-       */
-      await queue.add('finalize', { fileId: record.id }, { jobId: record.id });
-    }
-
+    const record = await finalizeUploadedFile(
+      { db: deps.db(), queues: deps.queues(), logger: deps.logger() },
+      { fileId: input.fileId, uploaderUserId: input.uploaderUserId },
+    );
     return { fileId: record.id, uploadState: record.uploadState };
   });
 

@@ -32,6 +32,8 @@ export { createFilesModule, filesModule, filesSeed } from './module.js';
  * agent's own assignments and passes it here — the HTTP endpoint has no field for one, because a
  * client-supplied hub id would be a custody claim nobody checked.
  */
+export { finalizeUploadedFile, type FinalizeDeps } from './services/finalize.service.js';
+
 export {
   createUploadTicket,
   requestFinalize,

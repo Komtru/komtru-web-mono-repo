@@ -21,14 +21,46 @@
 //   PUT  /admin/park/registrations/:id                   fill it in and attach evidence
 //   POST /admin/park/registrations/:id/submit
 //
+//   GET  /park/agent/me                                  the caller's hubs and permission flags (U1)
+//   GET  /park/agent/parcels                             parcels at the caller's hubs
+//   GET  /park/agent/parcels/:id                         one parcel, with each leg's PIN state (never a PIN)
+//   GET  /park/agent/parcels/:id/events                  the custody timeline
+//   POST /park/agent/arrivals                            log an arrival by trade code or waybill (U2)
+//   POST /park/agent/parcels/:id/inspections             seal state and photo (U3)
+//   POST /park/agent/parcels/:id/dispatch                hand to the onward carrier
+//   POST /park/agent/parcels/:id/release                 the buyer's pickup PIN, then release (U4)
+//   POST /park/agent/parcels/:id/exceptions              an incident report (PA10, U6)
+//   POST /park/agent/parcels/:id/evidence                an upload ticket for a custody photo
+//
 //   GET  /admin/park/hubs                                all hubs, with state, city and status filters (OP-09)
 //   GET  /admin/park/hubs/:id                            one hub, its agents and its history
 //   POST /admin/park/hubs/:id/{suspend,reinstate,reverify,change-primary,close,reopen}
+import { pageRequestSchema } from '@komtru/shared-types';
 import { defineRoute, type RouteDefinition } from '../../../platform/http/route.js';
+import * as agent from './agent.controller.js';
+import type { AgentHttpDeps } from './agent.controller.js';
 import * as http from './controllers.js';
 import type { ParkHttpDeps } from './controllers.js';
 import {
   applicantViewSchema,
+  arrivalBody,
+  arrivalResponse,
+  evidenceFinalizeParams,
+  evidenceFinalizeResponse,
+  custodyActionResponse,
+  custodyEventsQuery,
+  custodyEventsResponse,
+  dispatchBody,
+  evidenceTicketBody,
+  evidenceTicketResponse,
+  incidentBody,
+  inspectionBody,
+  myHubsResponse,
+  parcelDetailResponse,
+  parcelIdParams,
+  parcelsQuery,
+  parcelsResponse,
+  releaseBody,
   applicationIdParams,
   approveBody,
   assignBody,
@@ -61,8 +93,16 @@ const READ_BUDGET = { points: 120, durationSeconds: 60, by: ['user' as const, 'i
 const WRITE_BUDGET = { points: 30, durationSeconds: 60, by: ['user' as const, 'ip' as const] };
 // Saving a draft is a screen of the flow at a time, so it is allowed more often than a decision is.
 const DRAFT_BUDGET = { points: 60, durationSeconds: 60, by: ['user' as const, 'ip' as const] };
+/**
+ * A custody action is one scan or one handover at a counter, so the minute budget is small. The real
+ * cap on guessing a PIN is the three attempts on the PIN row plus the per-parcel, per-agent and
+ * per-hub Redis budgets in `pin-budget.ts` — the hub is resolved server-side and cannot be a route
+ * key, which is why those three do not live here.
+ */
+const PIN_BUDGET = { points: 12, durationSeconds: 60, by: ['user' as const, 'ip' as const] };
+const AGENT_WRITE_BUDGET = { points: 40, durationSeconds: 60, by: ['user' as const, 'ip' as const] };
 
-export function parkRoutes(deps: ParkHttpDeps): RouteDefinition[] {
+export function parkRoutes(deps: ParkHttpDeps & AgentHttpDeps): RouteDefinition[] {
   const lifecycle = (
     action: string,
     summary: string,
@@ -122,6 +162,142 @@ export function parkRoutes(deps: ParkHttpDeps): RouteDefinition[] {
       rateLimit: WRITE_BUDGET,
       schema: { params: applicationIdParams, body: assignBody, response: applicantViewSchema },
       handler: (ctx) => http.submitHandler(deps, ctx, ctx.params.id, 'RESUBMIT'),
+    }),
+
+    // --- the park agent app (T-092, screens U1-U6 and PA10) ------------------------------------
+    //
+    // `LOGISTICS` scope and no RBAC permission: design §7.3 adds no fourth scope, and what a Park
+    // agent may do is their hub assignment's flags, re-read from the database on every request, not
+    // a staff permission from the catalogue.
+
+    defineRoute({
+      method: 'get',
+      path: '/park/agent/me',
+      scope: 'LOGISTICS',
+      summary: 'The hubs you are an agent at, and what you may do at each',
+      paginated: 'page',
+      rateLimit: READ_BUDGET,
+      schema: { query: pageRequestSchema, response: myHubsResponse },
+      handler: (ctx) => agent.myHubsHandler(deps, ctx, ctx.query),
+    }),
+
+    defineRoute({
+      method: 'get',
+      path: '/park/agent/parcels',
+      scope: 'LOGISTICS',
+      summary: 'Parcels at the hubs you are an agent at',
+      paginated: 'page',
+      rateLimit: READ_BUDGET,
+      schema: { query: parcelsQuery, response: parcelsResponse },
+      handler: (ctx) => agent.parcelsHandler(deps, ctx, ctx.query),
+    }),
+
+    // Registered before `/:id`, so "arrivals" is never read as a parcel id.
+    defineRoute({
+      method: 'post',
+      path: '/park/agent/arrivals',
+      scope: 'LOGISTICS',
+      summary: 'Log a parcel arriving, by trade code or waybill',
+      retryable: true,
+      rateLimit: PIN_BUDGET,
+      schema: { body: arrivalBody, response: arrivalResponse },
+      handler: (ctx) => agent.arrivalHandler(deps, ctx, ctx.body),
+    }),
+
+    defineRoute({
+      method: 'get',
+      path: '/park/agent/parcels/:id',
+      scope: 'LOGISTICS',
+      summary: 'One parcel your hub holds',
+      rateLimit: READ_BUDGET,
+      schema: { params: parcelIdParams, response: parcelDetailResponse },
+      handler: (ctx) => agent.parcelDetailHandler(deps, ctx, ctx.params.id),
+    }),
+
+    defineRoute({
+      method: 'get',
+      path: '/park/agent/parcels/:id/events',
+      scope: 'LOGISTICS',
+      summary: 'The custody timeline of a parcel your hub holds',
+      paginated: 'page',
+      rateLimit: READ_BUDGET,
+      schema: { params: parcelIdParams, query: custodyEventsQuery, response: custodyEventsResponse },
+      handler: (ctx) => agent.custodyEventsHandler(deps, ctx, ctx.params.id, ctx.query),
+    }),
+
+    defineRoute({
+      method: 'post',
+      path: '/park/agent/parcels/:id/inspections',
+      scope: 'LOGISTICS',
+      summary: 'Record the seal state and a photo of a parcel in custody',
+      retryable: true,
+      rateLimit: AGENT_WRITE_BUDGET,
+      schema: { params: parcelIdParams, body: inspectionBody, response: custodyActionResponse },
+      handler: (ctx) => agent.inspectionHandler(deps, ctx, ctx.params.id, ctx.body),
+    }),
+
+    defineRoute({
+      method: 'post',
+      path: '/park/agent/parcels/:id/dispatch',
+      scope: 'LOGISTICS',
+      summary: 'Hand a parcel to the onward carrier',
+      retryable: true,
+      rateLimit: AGENT_WRITE_BUDGET,
+      schema: { params: parcelIdParams, body: dispatchBody, response: custodyActionResponse },
+      handler: (ctx) => agent.dispatchHandler(deps, ctx, ctx.params.id, ctx.body),
+    }),
+
+    defineRoute({
+      method: 'post',
+      path: '/park/agent/parcels/:id/release',
+      scope: 'LOGISTICS',
+      summary: 'Check the buyer’s pickup PIN and release the parcel',
+      retryable: true,
+      rateLimit: PIN_BUDGET,
+      schema: { params: parcelIdParams, body: releaseBody, response: custodyActionResponse },
+      handler: (ctx) => agent.releaseHandler(deps, ctx, ctx.params.id, ctx.body),
+    }),
+
+    defineRoute({
+      method: 'post',
+      path: '/park/agent/parcels/:id/exceptions',
+      scope: 'LOGISTICS',
+      summary: 'Report an incident on a parcel in custody',
+      retryable: true,
+      rateLimit: AGENT_WRITE_BUDGET,
+      schema: { params: parcelIdParams, body: incidentBody, response: custodyActionResponse },
+      handler: (ctx) => agent.incidentHandler(deps, ctx, ctx.params.id, ctx.body),
+    }),
+
+    defineRoute({
+      method: 'post',
+      path: '/park/agent/parcels/:id/evidence',
+      scope: 'LOGISTICS',
+      summary: 'Get an upload ticket for a custody photo, stamped with your hub',
+      retryable: true,
+      rateLimit: AGENT_WRITE_BUDGET,
+      schema: { params: parcelIdParams, body: evidenceTicketBody, response: evidenceTicketResponse },
+      handler: (ctx) => agent.evidenceTicketHandler(deps, ctx, ctx.params.id, ctx.body),
+    }),
+
+    defineRoute({
+      method: 'post',
+      path: '/park/agent/parcels/:id/evidence/:fileId/finalize',
+      scope: 'LOGISTICS',
+      summary: 'Tell the server the custody photo landed; a job confirms it with the provider',
+      /**
+       * Retryable, where the consumer finalize route is not.
+       *
+       * Both are idempotent by construction — a READY row comes back unchanged and the job id is the
+       * file id, so a repeat cannot queue a second reconciliation. The difference is the client: the
+       * agent app replays this from an offline queue on a motor park's connection, and every other
+       * write on that surface is gate-backed.
+       */
+      retryable: true,
+      status: 202,
+      rateLimit: AGENT_WRITE_BUDGET,
+      schema: { params: evidenceFinalizeParams, response: evidenceFinalizeResponse },
+      handler: (ctx) => agent.evidenceFinalizeHandler(deps, ctx, ctx.params.id, ctx.params.fileId),
     }),
 
     defineRoute({

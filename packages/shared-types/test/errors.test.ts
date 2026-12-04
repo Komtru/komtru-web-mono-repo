@@ -53,6 +53,10 @@ describe('problemDetailsSchema', () => {
         // which is a 404 by design, and a client branches on `code`.
         'FILE_TOMBSTONED',
         'FILE_STORAGE_UNAVAILABLE',
+        // T-092: "wrong PIN, two left" and "locked, TrustOps has it" are different screens in the
+        // park agent app, so they are different codes.
+        'PARK_PIN_INVALID',
+        'PARK_PIN_LOCKED',
       ]),
     );
   });

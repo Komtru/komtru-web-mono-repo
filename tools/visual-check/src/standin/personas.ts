@@ -10,11 +10,15 @@ export const PERSONA_IDS = [
   'staff',
   'courier-admin',
   'courier-operator',
+  'park-agent',
 ] as const;
 export type PersonaId = (typeof PERSONA_IDS)[number];
 
 /** The people who sign in to a consumer app. Staff and couriers hold another scope and no consumer account. */
-export type ConsumerPersonaId = Exclude<PersonaId, 'staff' | 'courier-admin' | 'courier-operator'>;
+export type ConsumerPersonaId = Exclude<
+  PersonaId,
+  'staff' | 'courier-admin' | 'courier-operator' | 'park-agent'
+>;
 
 /** F-065: the logistics portal's people, members of the fixture courier company. */
 export type CourierPersonaId = 'courier-admin' | 'courier-operator';
@@ -103,6 +107,14 @@ export const PERSONAS: Readonly<Record<PersonaId, Persona>> = {
     userId: '0190b0a0-0000-7000-8000-000000000106',
     scope: 'LOGISTICS',
     displayName: 'Bisi Ade',
+    facts: { hasSold: false, certifiedMerchant: false },
+  },
+  // F-061: a Park Agent, signed in to park-agent-app. A member of the Park company with a hub of their own.
+  'park-agent': {
+    id: 'park-agent',
+    userId: '0190b0a0-0000-7000-8000-000000000107',
+    scope: 'LOGISTICS',
+    displayName: 'Chidi Okoro',
     facts: { hasSold: false, certifiedMerchant: false },
   },
 };

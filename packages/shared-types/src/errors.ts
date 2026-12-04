@@ -115,6 +115,17 @@ export const PROBLEM_CODES = [
    * on that channel at all (a phone-first signup has no email), so the form must ask for one before
    * a code can go anywhere.
    */
+  /**
+   * T-092. The two refusals of a Park handover PIN, which send the agent to different screens.
+   *
+   * `PARK_PIN_INVALID` is "wrong, try again" and carries `attemptsRemaining` as an extension member,
+   * which is what screen U4 renders. `PARK_PIN_LOCKED` is the third failure: release is frozen, a
+   * custody case is open and TrustOps has it (U5, TO-PA5) — there is nothing the agent can retype,
+   * and the screen must stop offering the keypad. A bare `CONFLICT` cannot say which of the two it
+   * is, and `OTP_INVALID` is identity's challenge table, not a parcel's handover.
+   */
+  'PARK_PIN_INVALID',
+  'PARK_PIN_LOCKED',
   'ALREADY_VERIFIED',
   'CONTACT_TAKEN',
   'CONTACT_REQUIRED',
