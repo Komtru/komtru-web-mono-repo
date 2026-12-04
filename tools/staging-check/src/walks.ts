@@ -6,6 +6,8 @@
 // a check that silently passes.
 import { actorsOf, type Walk } from './walk.ts';
 import { personaFor, referenceOf } from './personas.ts';
+import type { Environment } from './targets.ts';
+import { localWalks } from './walks-local.ts';
 
 /** The seller whose passport F-016 reads. Named once, so the walk and the provisioner cannot drift. */
 const SELLER = 'stagingcheckseller';
@@ -1200,11 +1202,29 @@ export const FEATURE_IDS: readonly string[] = Object.keys(WALKS);
 
 export class NoSuchWalk extends Error {}
 
-export function walkFor(feature: string): Walk {
-  const walk = WALKS[feature.toUpperCase()];
+/**
+ * The walks for an environment.
+ *
+ * `local` falls back to the staging walk whenever there is no local one, because most walks are the
+ * same journey wherever they run — F-024 is literally the same steps, and the only reason it has
+ * never finished is the fixture. A local override exists only where the local stack can reach a
+ * state staging cannot, and then it is a DIFFERENT walk making a different claim, not a loosened
+ * copy of the staging one. See `walks-local.ts`.
+ */
+export function walksFor(env: Environment): Readonly<Record<string, Walk>> {
+  return env === 'local' ? { ...WALKS, ...localWalks(WALKS) } : WALKS;
+}
+
+export function featureIdsFor(env: Environment): readonly string[] {
+  return Object.keys(walksFor(env));
+}
+
+export function walkFor(feature: string, env: Environment = 'staging'): Walk {
+  const table = walksFor(env);
+  const walk = table[feature.toUpperCase()];
   if (!walk) {
     throw new NoSuchWalk(
-      `No walk for ${feature}. Defined: ${FEATURE_IDS.join(', ')}. ` +
+      `No walk for ${feature}. Defined: ${Object.keys(table).join(', ')}. ` +
         'Add a row to tools/staging-check/src/walks.ts (see docs/runbooks/staging-check.md).',
     );
   }
@@ -1216,6 +1236,6 @@ export function walkFor(feature: string): Walk {
   }
   // Every actor, not just the first: a two-party walk whose second persona is unprovisioned should
   // say so now rather than after the first one has signed in and acted.
-  for (const actor of actorsOf(walk)) personaFor(actor);
+  for (const actor of actorsOf(walk)) personaFor(actor, env);
   return walk;
 }

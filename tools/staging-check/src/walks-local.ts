@@ -1,0 +1,568 @@
+// The walks that only a LOCAL stack can perform, keyed by the same feature ids as `walks.ts`.
+//
+// This is not a second harness and not a loosened copy of anything: the step vocabulary, the runner,
+// the money guard, the persona registry and the record writer are the ones in `walks.ts`'s world.
+// What is different is the JOURNEY, and it is different because a local database can hold a state
+// staging cannot. `walksFor('local')` lays these over the staging table, so a feature with no row
+// here runs its staging walk unchanged.
+//
+// Where a row DOES exist, read it as a different claim rather than a better one. F-083's staging
+// walk proves the side filter by showing that an account which has only ever bought has no orders;
+// the row here proves the other direction, that an account which has sold sees its sale and not its
+// purchases. Both are true, neither replaces the other, and the two records say so.
+// `walks.ts` is NOT imported here, and must not be: it imports this file, and a cycle between the
+// two would leave whichever loaded second reading an uninitialised binding. The staging table is
+// handed in instead, which is also the honest shape — this module derives from that one.
+import type { Step, Walk } from './walk.ts';
+
+/** The seller persona's handle, as `walks.ts` names it. */
+const SELLER = 'stagingcheckseller';
+/** The buyer's. */
+const BUYER = 'stagingcheckbuyer';
+
+/**
+ * A trade row the platform says is waiting on this person, rather than whichever row comes first.
+ *
+ * `describeTrade` labels a row with the reason it needs you — "Your answer" for a proposal you have
+ * to respond to — and that is the only thing that distinguishes the trade a walk just created from
+ * the trades of every run before it. On staging the account's list happened to be short enough that
+ * "the first `/trade/` link" was the right one; on a laptop the list is every trade every local run
+ * has ever made, including the stuck ones a failed run left behind, so the first link is a coin
+ * toss. This is the selector the staging walk should probably grow too, and deliberately has not
+ * been given one here: changing it is a claim about a deployed screen, and no local run can check it.
+ */
+const WAITING_ON_ME = 'a[href^="/trade/"]:has-text("Your answer")';
+
+/**
+ * What V3 says once the provider has confirmed, read off `funding/FundTrade.tsx`.
+ *
+ * The staging walk's three post-payment steps had never run anywhere — no deployed persona could
+ * get past `pay` — and when this laptop finally did, two of the three turned out to name copy the
+ * app does not contain. They are replaced here rather than in `walks.ts`, because correcting a
+ * staging walk is a claim about a deployed screen and only a staging run may make it.
+ *
+ * What was wrong, for whoever fixes the staging walk:
+ *
+ * - `expectText: 'Verifying your payment'` is real (AB3, `NodeLoader`) but TRANSIENT. Against a
+ *   local stack the webhook lands before the screen paints, so the trade goes straight to V3 and
+ *   the walk waited twenty seconds for a state that had already been and gone. A state the
+ *   platform is allowed to skip cannot be asserted as present.
+ * - `expectText: 'Your funds are protected'` is the sentence on V1, where it is a promise about
+ *   what paying WILL do. V3's heading is `Funds protected`. As written, the step either fails on
+ *   the screen that proves the feature or passes on the screen before the money moved.
+ * - `expectNoText: 'We couldn’t confirm this payment'` uses a typographic apostrophe; AB4's title
+ *   (`FundTrade.tsx:500`) uses a straight one. The step could therefore never have failed — it was
+ *   a guard that was never armed, which is worse than no guard at all.
+ */
+const FUNDS_PROTECTED: readonly Step[] = Object.freeze([
+  // Positive first, and it is the one that waits: V3 is the screen the whole walk is for, and the
+  // negative below is only meaningful once the browser is standing on it.
+  { expectText: 'Funds protected', as: 'V3 — the provider confirmed and the money is in escrow' },
+  { expectText: 'is now held in escrow', as: 'and the platform says so in the buyer’s own money' },
+  { expectText: 'Protected', as: 'the payment state the platform records for the trade' },
+  {
+    expectText: 'The payment provider confirmed this payment.',
+    as: 'confirmed by the provider, not assumed by the app',
+  },
+  { expectNoText: "We couldn't confirm this payment", as: 'and not AB4 (straight apostrophe, as shipped)' },
+  { shot: 'V3-funds-protected' },
+] as Step[]);
+
+/**
+ * F-024, with the two "open the trade" steps aimed at the trade that is waiting on the actor.
+ *
+ * Built FROM the staging walk rather than retyped, so the ninety steps that are identical cannot
+ * drift apart. The diff is two selectors, the post-payment assertions above, and the prose;
+ * everything the walk asserts up to and including the payment is the staging walk's, unchanged.
+ */
+const fundEscrowLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk => {
+  const staging = stagingWalks['F-024'];
+  if (staging === undefined) throw new Error('walks.ts no longer defines F-024.');
+  const steps: Step[] = staging.steps.map((step) =>
+    'click' in step && step.click === 'a[href^="/trade/"]' ? { ...step, click: WAITING_ON_ME } : step,
+  );
+  const paid = steps.findIndex((step) => 'pay' in step);
+  if (paid === -1) throw new Error('walks.ts’s F-024 no longer pays for anything.');
+  return {
+    ...staging,
+    steps: [...steps.slice(0, paid + 1), ...FUNDS_PROTECTED],
+    proves:
+      `${staging.proves} ` +
+      'Run locally, against a seller the platform itself raised to IDENTITY_VERIFIED — a NIN and a selfie ' +
+      'submitted to its own endpoints, decided by its own jobs, and recorded in its own ' +
+      '`verification_level_changes` ledger as a PROVIDER_AUTO grant from level 1 to level 2. The §6.3 gate is ' +
+      'therefore SATISFIED rather than removed, which is the whole reason this run can exist.',
+    sideEffects: [
+      ...staging.sideEffects,
+      'Local only: every row is in this laptop’s Postgres and every email is in sandbox. The money is Paystack’s ' +
+        'own test mode, which the guard in payments.ts refuses to proceed without.',
+    ],
+    findings: [
+      'The staging walk’s three post-payment steps had never been executed anywhere, and two of them are ' +
+        'wrong. `Your funds are protected` is V1’s promise, not V3’s heading (`Funds protected`), and the ' +
+        "`expectNoText` for AB4 spells its apostrophe `’` where the screen ships `'`, so it could never have " +
+        'failed. The third, `Verifying your payment`, is a state the platform is allowed to skip. Corrected in ' +
+        'the local walk only; `walks.ts` still carries all three.',
+      'Paystack refuses `@komtru.invalid` as a payer address — `"email" must be a valid email`, confirmed by ' +
+        'curl against the provider, and the same for `.example` and `.test`. The local buyer therefore pays as ' +
+        '`staging-check-buyer@example.com` (`Persona.localEmail`). On staging the registry address is unchanged: ' +
+        'changing the address of a deployed account is the owner’s call, but no staging run can fund a trade ' +
+        'until it is made.',
+    ],
+  };
+};
+
+/**
+ * IE-03, from the funded trade onwards: ship it, receive it, and ask for more time to inspect it.
+ *
+ * Everything here is downstream of a payment, which is why the feature has sat unproved: there has
+ * never been a funded trade for the harness to inspect. The steps are stated as a continuation and
+ * the walk below hands them the whole of F-024 first, so the trade this inspects is one this run
+ * paid for — not a row found lying about.
+ *
+ * Rows are addressed by what the platform says the trade is asking of THIS person (`attentionFor`
+ * in `trades/domain/tradeList.ts`, drawn by `describeTrade`): "Ship it", "Inspect it", "Extension
+ * request". Between shipping and confirming there is no such label — a shipment in transit asks
+ * nothing of the buyer — so that one row is found by its standing, "In transit", which on a laptop
+ * is the trade this run just shipped unless an earlier run was interrupted between those two steps.
+ */
+const IE_03: readonly Step[] = Object.freeze([
+  // The seller hands the item over (F-028's self-arranged path, CWT-S08 → CWT-S09).
+  { go: '/home', actor: 'seller', as: 'the seller opens the app' },
+  { click: 'button:Sell', actor: 'seller', as: 'switch to the selling side' },
+  { go: '/trades', actor: 'seller', as: 'open the trades they are selling' },
+  {
+    expectText: 'Ship it',
+    actor: 'seller',
+    as: 'the funded trade is now waiting on the seller — which is itself proof the money arrived',
+  },
+  { click: 'a[href^="/trade/"]:has-text("Ship it")', actor: 'seller', as: 'open the trade to dispatch' },
+  {
+    expectText: 'Prepare and dispatch',
+    actor: 'seller',
+    as: 'and the seller is told the buyer’s funds are protected',
+  },
+  { click: 'link:Ship this order', actor: 'seller' },
+  { expectText: 'Ready to Dispatch', actor: 'seller' },
+  {
+    expectText: 'Payment is protected',
+    actor: 'seller',
+    as: 'dispatch is open because the payment really is held, not because a screen said so',
+  },
+  { expectNoText: 'Dispatch locked', actor: 'seller' },
+  { click: 'link:Add waybill details', actor: 'seller' },
+  { expectText: 'Hand Over', actor: 'seller' },
+  { fill: 'label:Waybill number', value: 'LOCALCHECK-IE03', actor: 'seller' },
+  {
+    upload: 'input[type="file"]',
+    file: 'staging-check-item-1.png',
+    actor: 'seller',
+    as: 'the photo of the courier’s receipt the platform requires',
+  },
+  // The seller persona's own number. A walk may only type an address or a number the registry
+  // knows (`assertSafeRecipient`), and a driver's phone is still a phone somebody could be rung on.
+  { fill: 'label:Driver or rider phone', value: '+442079460102', actor: 'seller' },
+  { fill: 'label:Vehicle registration plate', value: 'LCK123AA', actor: 'seller' },
+  { click: 'label:The courier has collected the parcel', actor: 'seller' },
+  { click: 'button:Confirm handover', actor: 'seller' },
+  { expectText: 'Handover confirmed', actor: 'seller', as: 'the trade is shipped' },
+  { shot: 'IE-03-handover-confirmed', actor: 'seller' },
+
+  // The buyer receives it, which is what starts the inspection window.
+  { go: '/trades', as: 'the buyer opens their trades' },
+  { expectText: 'In transit', as: 'the platform tells the buyer the item has been dispatched' },
+  { click: 'a[href^="/trade/"]:has-text("In transit")', as: 'open the shipped trade' },
+  { expectText: 'Your item is in transit' },
+  { expectText: 'Confirm only once the item is in your hands.', as: 'and what confirming means' },
+  { click: 'button:Confirm you have it', as: 'the buyer says it arrived' },
+  { expectText: 'Inspect the item', as: 'which opened the inspection window (INSPECTION)' },
+  {
+    expectText: 'You can accept the item, report an issue or ask for more time.',
+    as: 'and the three things the buyer may now do',
+  },
+  { shot: 'IE-03-inspection-open' },
+
+  // IE-03 proper (BEI1).
+  { click: 'link:Inspect & confirm' },
+  { expectText: 'Inspect & Confirm' },
+  { expectText: 'Inspection ends', as: 'the window the extension is about has a deadline' },
+  { click: 'button:Ask for more time' },
+  { expectText: 'The standard window is', as: 'the sheet states the window before it offers to change it' },
+  {
+    expectText: 'You can ask once, and the seller has to agree, since it holds their funds longer too.',
+    as: 'and says plainly that this is not the buyer’s to decide',
+  },
+  { expectText: 'Your funds stay protected either way.' },
+  { expectText: 'How much more time?' },
+  { click: 'radio:12 hours more', as: 'ask for the smallest extension the platform offers' },
+  {
+    fill: 'label:Why do you need more time? (optional)',
+    value: 'Local check: comparing the item against the agreed photos.',
+  },
+  { shot: 'IE-03-ask-for-more-time' },
+  { click: 'button:Send request' },
+  { expectText: 'More inspection time was asked for', as: 'IE-03 — the request is recorded' },
+  {
+    expectText: 'You asked the seller for more time. The window stays as it is until they answer.',
+    as: 'and the platform does not pretend the window has already moved',
+  },
+  { expectNoText: 'We couldn’t send the request. Try again.' },
+  { shot: 'IE-03-extension-pending' },
+
+  // BEI2 — the other half of IE-03: a request nobody can answer is not an extension.
+  { go: '/trades', actor: 'seller', as: 'the seller’s trades again' },
+  {
+    expectText: 'Extension request',
+    actor: 'seller',
+    as: 'the platform tells the seller their answer is needed',
+  },
+  { click: 'a[href^="/trade/"]:has-text("Extension request")', actor: 'seller' },
+  {
+    expectText: 'The buyer asked for more inspection time. Your answer is needed.',
+    actor: 'seller',
+  },
+  { click: 'link:Answer the request', actor: 'seller' },
+  { expectText: 'The buyer wants more time', actor: 'seller' },
+  { expectText: 'Original window', actor: 'seller', as: 'beside the window it would change' },
+  { expectText: 'Requested window', actor: 'seller' },
+  {
+    expectText: 'Local check: comparing the item against the agreed photos.',
+    actor: 'seller',
+    as: 'the buyer’s reason reached the seller',
+  },
+  {
+    expectText: 'Your funds stay just as protected either way.',
+    actor: 'seller',
+    as: 'and the seller is told what the decision does and does not change',
+  },
+  { shot: 'IE-03-seller-decides', actor: 'seller' },
+  { click: 'radio:Approve extension', actor: 'seller' },
+  { click: 'button:Record decision', actor: 'seller' },
+  {
+    expectText: 'You agreed to more inspection time. The window is extended.',
+    actor: 'seller',
+    as: 'the seller’s half is recorded',
+  },
+  { shot: 'IE-03-extension-agreed-seller', actor: 'seller' },
+
+  // And the buyer is told, on the screen they asked from.
+  { go: '/trades' },
+  { expectText: 'Inspect it', as: 'the trade is still the buyer’s to inspect' },
+  { click: 'a[href^="/trade/"]:has-text("Inspect it")' },
+  { click: 'link:Inspect & confirm' },
+  { expectText: 'More time was agreed', as: 'IE-03 end to end' },
+  {
+    expectText: 'The seller agreed, so your inspection window is longer. The new end time is above.',
+  },
+  { expectText: ', extended', as: 'and the window itself now says so' },
+  { expectNoText: 'Ask for more time', as: 'the ask is spent — it can be made once' },
+  { shot: 'IE-03-extension-agreed-buyer' },
+] as Step[]);
+
+/**
+ * F-031's IE-03, with the whole of F-024 in front of it.
+ *
+ * This REPLACES the staging F-031 walk rather than extending it, and the two records are different
+ * claims: `docs/staging-check/F-031/` proves WD-01 and the trade extras on the deployment, and
+ * cannot prove IE-03 because nothing there can be funded; this one proves IE-03 and says nothing
+ * about WD-01. Neither is the feature on its own.
+ */
+const inspectionExtensionLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk => {
+  const fund = fundEscrowLocally(stagingWalks);
+  return {
+    feature: 'F-031',
+    title: 'Lifecycle exceptions: the inspection extension (IE-03)',
+    target: 'app',
+    persona: 'buyer',
+    alsoAs: ['seller'],
+    proves:
+      'The half of F-031 that no deployed run can reach: a buyer who has really paid can ask for more time to ' +
+      'inspect, and the seller can grant it. The walk funds a trade (the whole of F-024), the seller hands it ' +
+      'over with a waybill, a receipt photo, a driver and a plate, the buyer confirms it arrived — which is what ' +
+      'opens the inspection window — and then asks for 12 hours more on Inspect & Confirm. The platform records ' +
+      'the ask without moving the deadline, tells the buyer the window stays as it is until the seller answers, ' +
+      'puts the request in front of the seller with the original window, the requested window and the buyer’s ' +
+      'reason, and once the seller approves it the buyer’s window reads as extended and the ask is spent. ' +
+      'This walk does NOT prove WD-01, SP-M20 to SP-M22 or SP-M24 — those are the staging walk’s, and its ' +
+      'record is the one that speaks for them.',
+    sideEffects: [
+      ...fund.sideEffects,
+      'Writes: the trade is carried past funding into SHIPPED and then INSPECTION, with a waybill, a receipt ' +
+        'photo and an inspection extension against it. None of it can be undone through any screen, and the ' +
+        'trade is left in INSPECTION with the money still held — deliberately, because releasing it would pay ' +
+        'the seller and this walk is not about that.',
+      'Local only: the trade, the shipment and the extension are rows in this laptop’s Postgres.',
+    ],
+    status: 'implemented',
+    steps: [...fund.steps, ...IE_03],
+    findings: [],
+  };
+};
+
+/**
+ * The local walks, given the staging table to derive from.
+ *
+ * A function rather than a constant because F-024's local walk IS the staging walk with two
+ * selectors changed, and the only way to keep ninety identical steps from drifting is to take them
+ * from the one place they are written.
+ */
+export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readonly<Record<string, Walk>> =>
+  Object.freeze({
+    'F-024': fundEscrowLocally(stagingWalks),
+
+    'F-031': inspectionExtensionLocally(stagingWalks),
+
+    'F-084': {
+      feature: 'F-084',
+      title: 'Tell people which verification step they still owe',
+      target: 'app',
+      persona: 'halfverified',
+      proves:
+        'The half of F-084 no deployed persona can reach: an account that confirmed one contact and not the other ' +
+        'is told exactly which one it owes, in words that name the one it has. On Buy · Home the card reads ' +
+        '“Confirm your phone — You signed up with your email…”, marked Required, and says “1 step left before you ' +
+        'can trade freely”; the email step is absent, because that one is done. The ID step sits beside it as ' +
+        'Recommended with a “Not now”. On Sell · Shop the same two steps are BOTH Required, the count becomes 2, ' +
+        'and no step offers “Not now”. Pressing “Not now” on Buy removes the optional ID step and leaves the ' +
+        'required contact step in place — so the card is about what is owed, not about whether it has been ' +
+        'dismissed. Each step opens VF1 where it is done, and the contact section shows the phone as Not verified ' +
+        'with a Verify button while the email reads as done.',
+      sideEffects: [
+        'Reads only. “Not now” writes one key into this run’s own browser storage, which is thrown away with the ' +
+          'browser context — the platform is never told.',
+      ],
+      status: 'implemented',
+      steps: [
+        { go: '/home', as: 'open the dashboard a buyer lands on' },
+        { expectText: 'Finish verifying', as: 'the card is at the top of Home' },
+        {
+          expectText: '1 step left before you can trade freely.',
+          as: 'one of the two owed steps is required on this side',
+        },
+        { expectText: 'Confirm your phone', as: 'and it is the contact this account never confirmed' },
+        {
+          // Never `optional`. An assertion that may be skipped turns a broken screen into a pass,
+          // and this sentence is the one thing on the card that proves the platform knows WHICH
+          // contact this account has. The first draft of this step had the copy wrong AND marked it
+          // optional, and the record said "skip" where it should have said FAIL.
+          expectText: 'You signed up with your email. Confirm your phone so we can reach you about a trade.',
+          as: 'named in terms of the contact they DO have',
+        },
+        {
+          expectText: 'You need both confirmed to send and pay for trades.',
+          as: 'and what it is for',
+        },
+        { expectText: 'Required', as: 'a contact is not optional on either side' },
+        {
+          expectNoText: 'Confirm your email',
+          as: 'nothing already done is asked for — this account’s email IS confirmed',
+        },
+        { expectText: 'Verify your ID', as: 'the ID step is owed too' },
+        {
+          expectText: 'Recommended. A verified ID raises your trust with the people you trade with.',
+          as: 'and on Buy it is only recommended',
+        },
+        { shot: 'F-084-local-home-half-verified' },
+
+        // The link is the point of the card: it opens VF1 where the step is done.
+        {
+          click: 'a[href="/account/verification#contact"]',
+          as: 'follow the contact step to where it is done',
+        },
+        { expectUrl: '/account/verification', as: 'the verification screen opened' },
+        { expectText: 'Your contact details', as: 'at the contact section' },
+        { expectText: 'Not verified', as: 'the phone is shown as unproven' },
+        { waitFor: 'button:Verify', as: 'with the way to prove it' },
+        { shot: 'VF1-local-contact-section' },
+
+        // Sell, where a contact AND an ID are both required, so the count changes and nothing can be put away.
+        { go: '/home', as: 'back to Home' },
+        { click: 'button:Sell', as: 'switch to the selling side' },
+        { expectText: 'Finish verifying', as: 'the card is at the top of Shop too' },
+        {
+          expectText: '2 steps left before you can trade freely.',
+          as: 'and on this side the ID counts as blocking too',
+        },
+        {
+          expectText: 'Buyers can’t pay into a trade you’re selling until your ID is verified.',
+          as: 'the reason is the seller’s one',
+        },
+        { expectText: 'Confirm your phone', as: 'the contact step is still owed' },
+        { expectNoText: 'Not now', as: 'nothing on this side can be put away' },
+        { shot: 'F-084-local-shop-both-required' },
+
+        // "Not now" removes the optional step and leaves the required one, which is the thing a card
+        // with only one owed step could never show.
+        { click: 'button:Buy', as: 'switch back to Buy' },
+        { click: 'button:Not now', as: 'put the optional ID step away' },
+        { expectNoText: 'Verify your ID', as: 'the optional step goes' },
+        { expectText: 'Finish verifying', as: 'and the card stays, because a contact is still owed' },
+        { expectText: 'Confirm your phone' },
+        { expectText: '1 step left before you can trade freely.' },
+        { shot: 'F-084-local-home-not-now' },
+      ],
+    },
+
+    'F-083': {
+      feature: 'F-083',
+      title: 'Buy and Sell dashboards behind a switch',
+      target: 'app',
+      persona: 'seller',
+      proves:
+        'The direction of the side filter the staging walk could not reach: an account that has SOLD. Sell · Shop ' +
+        'draws the seller’s dashboard for the account that took the seller side of the funded trade, Orders lists ' +
+        'that order under Active Orders with the buyer’s name on it, and switching to Buy shows the buyer’s ' +
+        'dashboard with no sign of it — the same trade, present on one side and absent on the other, which is what ' +
+        'a side filter means. The staging record proves the empty direction; this one proves the full one, and ' +
+        'neither is the whole feature on its own.',
+      sideEffects: [
+        'Reads only. The chosen mode is a cookie in this run’s own browser context, thrown away with the browser.',
+      ],
+      status: 'implemented',
+      steps: [
+        { go: '/home', as: 'open the dashboard the person lands on' },
+        { expectText: 'Your trades, at a glance', as: 'Buy · Home is the buyer’s dashboard' },
+        { expectNoText: 'Your selling activity', as: 'and not the seller’s' },
+        { shot: 'F-083-local-buy-home' },
+
+        { click: 'button:Sell', as: 'flip the switch to Sell' },
+        { expectText: 'Your selling activity', as: 'Sell · Shop is the seller’s dashboard' },
+        { expectUrl: '/shop', as: 'and switching took them to it' },
+        { expectText: 'Ready to withdraw', as: 'the KPI strip reports the payout balance' },
+        { expectText: 'Buyer has paid', as: 'what is waiting to be shipped' },
+        { expectNoText: 'No sales yet', as: 'this account HAS sold, which staging’s persona never had' },
+        { waitFor: 'link:Shop', as: 'the navigation is Sell’s' },
+        { waitFor: 'link:Orders' },
+        { shot: 'F-083-local-sell-shop' },
+
+        { click: 'link:Orders', as: 'open Orders' },
+        { expectText: 'Active Orders' },
+        {
+          expectNoText: 'No orders to fulfil',
+          as: 'the sell side is not empty — the funded trade is an order',
+        },
+        { expectText: 'Staging Check Buyer', as: 'and the order names the buyer it is for' },
+        { shot: 'F-083-local-orders' },
+
+        { click: 'button:Buy', as: 'flip the switch back to Buy' },
+        { expectText: 'Your trades, at a glance', as: 'Buy · Home again' },
+        { expectUrl: '/home' },
+        { expectNoText: 'Your selling activity' },
+        { waitFor: 'link:Trades', as: 'and the navigation is Buy’s again' },
+        { shot: 'F-083-local-back-on-buy' },
+      ],
+    },
+
+    'F-082': {
+      feature: 'F-082',
+      title: 'One account: choose your side per trade, and the selling limit',
+      target: 'app',
+      persona: 'merchant',
+      alsoAs: ['seller'],
+      proves:
+        'Both halves of F-082 that no deployed run can reach. **The per-day cap:** a casual seller who has ' +
+        'already committed today’s allowance is refused a price that is fine on its own — ₦200,000 is exactly ' +
+        'the per-trade cap, so the per-trade rule has nothing to say, and the platform refuses it because of ' +
+        'what is left today, in its own arithmetic and naming the figure. The day is committed first by ' +
+        '`tools/staging-check/scripts/commit-sell-day.mjs`, which does it by sending real trades through the ' +
+        'platform’s own routes, never by writing a total. **The merchant half**, which no deployed persona can ' +
+        'show because the merchant persona was never ' +
+        'provisioned: an account holding an ACTIVE MERCHANT capability has NO selling limit. The same seller flow ' +
+        'that refuses a casual seller a ₦250,000 trade — over the ₦200,000 per-trade cap — carries a merchant ' +
+        'straight past it with no warning and no mention of merchant status, because the cap is what merchant ' +
+        'status lifts. And the merchant can still take the BUYER side, which the 2026-11-20 ruling made true and ' +
+        'design §6.3’s original “sell-only while ACTIVE” would have refused.',
+      sideEffects: [
+        'Reads only. No trade is created: the seller’s flow writes nothing until “Send to buyer”, and this walk ' +
+          'stops before it — on the casual seller’s half it could not get there if it tried, because the ' +
+          'platform disables the control.',
+        'Needs setting up, and the setting-up writes: `pnpm local-check:sell-day` must have run today, and it ' +
+          'leaves up to ten sent trades between the two consumer personas. They are deliberately not cancelled ' +
+          'afterwards — a cancelled trade stops counting towards the day, which would undo the state this ' +
+          'walk needs. They stop counting at midnight Lagos, so the walk needs the script again tomorrow.',
+      ],
+      status: 'implemented',
+      steps: [
+        { go: '/trade/new', as: 'start a trade without saying which side first' },
+        { expectText: 'Are you buying or selling?', as: 'the platform asks which side' },
+        { expectText: 'I’m buying', as: 'and a certified merchant is still offered the buyer side' },
+        { expectText: 'I’m selling' },
+        { shot: 'F-082-local-merchant-which-side' },
+
+        { click: 'a[href="/trade/new?side=sell"]', as: 'choose to sell' },
+        { expectText: 'Who are you trading with?', as: 'the seller’s own flow opened' },
+        { fill: 'label:Who’s the buyer?', value: BUYER, as: 'name the buyer persona' },
+        { click: 'label:Item', as: 'leave the field, which runs the lookup' },
+        { expectText: 'Profile found', as: 'the buyer was found' },
+        { fill: 'label:Item', value: 'Local check power bank' },
+        // The exact price F-082's staging walk is refused at. A merchant is not.
+        { fill: 'label:Agreed price', value: '250000' },
+        {
+          expectText: 'We detected the category: Electronics',
+          as: 'the category is settled, so the platform has priced the trade and knows the limit',
+        },
+        {
+          expectNoText: 'Over your ₦200,000 limit per trade',
+          as: 'and a merchant is not stopped at a price a casual seller is',
+        },
+        { expectNoText: 'Without merchant status you can sell up to', as: 'nor told to get merchant status' },
+        { click: 'button:Continue', as: 'carry on, which a casual seller at this price cannot' },
+        {
+          expectText: 'Tell us what you’re trading. The buyer chooses where it goes.',
+          as: 'the flow moved on — so merchant status, not the price, is what decided it',
+        },
+        { shot: 'F-082-local-merchant-over-the-casual-cap' },
+
+        // The per-day half, as the CASUAL seller — the same screen, the same flow, and the only
+        // difference is who is standing on it and what they have already sold today.
+        {
+          go: '/trade/new?side=sell',
+          actor: 'seller',
+          as: 'the casual seller starts a sale of their own',
+        },
+        { expectText: 'Who are you trading with?', actor: 'seller' },
+        { fill: 'label:Who’s the buyer?', value: BUYER, actor: 'seller', as: 'name the buyer persona' },
+        { click: 'label:Item', actor: 'seller', as: 'leave the field, which runs the lookup' },
+        { expectText: 'Profile found', actor: 'seller' },
+        { fill: 'label:Item', value: 'Local check canvas tote bag', actor: 'seller' },
+        // EXACTLY the per-trade cap. `assertWithinSellLimit` answers the per-trade rule first and
+        // `amountMinor > perTradeMinor` is false at the cap, so anything refused here is refused by
+        // the DAY. A larger price would prove the other rule over again and nothing new.
+        { fill: 'label:Agreed price', value: '200000', actor: 'seller' },
+        {
+          expectText: 'We detected the category: Fashion',
+          actor: 'seller',
+          as: 'the category is settled, so the platform has read this seller’s limit',
+        },
+        {
+          expectNoText: 'Over your ₦200,000 limit per trade',
+          actor: 'seller',
+          as: 'the price on its own is within what a casual seller may put on one trade',
+        },
+        {
+          expectText: 'Over what you can sell today',
+          actor: 'seller',
+          as: 'and yet it is refused — because of the day, which is F-082’s second rule',
+        },
+        {
+          expectText: 'Without merchant status you can sell up to ₦2,000,000 a day, and you have',
+          actor: 'seller',
+          as: 'the platform names the cap it is enforcing',
+        },
+        {
+          expectText: 'left today. Try a lower price or tomorrow, or get merchant status to sell more.',
+          actor: 'seller',
+          as: 'and what is left of it, with the two ways out',
+        },
+        { waitFor: 'link:About merchant status', actor: 'seller', as: 'one of which is offered as a link' },
+        {
+          expectNoText: 'Tell us what you’re trading. The buyer chooses where it goes.',
+          actor: 'seller',
+          as: 'and the flow does not move on, where for the merchant above it did',
+        },
+        { shot: 'F-082-local-over-what-you-can-sell-today', actor: 'seller' },
+      ],
+    },
+  });
+
+export { SELLER, BUYER, WAITING_ON_ME };
