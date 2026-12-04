@@ -196,6 +196,27 @@ describe('the Park Agent app (F-061)', () => {
       await standin.close();
     }
   });
+
+  it('answers the handover by the PIN: the reference’s own releases, anything else is U5’s refusal (F-062)', async () => {
+    const standin = await startStandin({ port: 0, log: () => undefined });
+    try {
+      const release = (pin: string) =>
+        fetch(`${standin.apiUrl}/park/agent/parcels/0190b0a0-0000-7000-8000-000000002849/release`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ pin }),
+        });
+      const good = await release('4471');
+      expect(good.status).toBe(200);
+      expect(await good.json()).toMatchObject({ status: 'RELEASED', replayed: false });
+
+      const bad = await release('0000');
+      expect(bad.status).toBe(422);
+      expect(await bad.json()).toMatchObject({ code: 'PARK_PIN_INVALID', attemptsRemaining: 2 });
+    } finally {
+      await standin.close();
+    }
+  });
 });
 
 describe('the TrustOps dispute screens (F-035)', () => {

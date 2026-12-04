@@ -13,6 +13,28 @@ import { useParcel } from './ParcelScreen';
 
 const PIN = /^[0-9]{4}$/;
 
+/** `.info-banner`'s mark in the reference. */
+const INFO_MARK = (
+  <svg viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round">
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 16v-4M12 8h.01" />
+  </svg>
+);
+
+/**
+ * `.guard-lock-banner`'s mark: the refusal and the lock both wear it, as the reference's do.
+ *
+ * The refusal keeps that banner's amber too, which is the same amber U6's hold uses: the parcel is held, not
+ * lost, and the person at the counter may simply have the wrong code. The locked state the reference does not
+ * draw is the risk pair, because at that point nothing an agent does can release the parcel.
+ */
+const ALERT_MARK = (
+  <svg viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round">
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 8v5M12 16h.01" />
+  </svg>
+);
+
 /**
  * The note under a queued release: the PIN is on the phone and has not been checked.
  *
@@ -29,7 +51,7 @@ const releasedFrom = (result: unknown): boolean =>
 function Locked({ parcelId }: { parcelId: string }): React.JSX.Element {
   return (
     <>
-      <Banner tone="risk" title="This PIN is locked">
+      <Banner tone="risk" icon={ALERT_MARK} title="This PIN is locked">
         Three attempts have failed, so release is frozen and Komtru is looking into it. Keep the parcel at the
         hub and hand it to nobody — including anyone who says they are the buyer.
       </Banner>
@@ -129,7 +151,7 @@ export function HandoverScreen({ id }: { id: string }): React.JSX.Element {
           {code} is released to the buyer. The PIN matched, and Komtru has recorded the handover against your
           hub.
         </StatusHero>
-        <Banner tone="info" title="Collect the cash handling fee now">
+        <Banner tone="info" icon={INFO_MARK} title="Collect the cash handling fee now">
           Take the handling fee from the buyer in cash before they leave. Komtru records nothing about it: it
           is not in the trade, not in escrow and not on this screen.
         </Banner>
@@ -167,7 +189,7 @@ export function HandoverScreen({ id }: { id: string }): React.JSX.Element {
         <Chip tone={chipFor(data).tone}>{chipFor(data).label}</Chip>
       </div>
       {wrongPin && (
-        <Banner tone="risk" title="PIN doesn't match — parcel stays held">
+        <Banner tone="warning" icon={ALERT_MARK} title="PIN doesn't match — parcel stays held">
           Nothing releases on a wrong PIN. Ask the person to check their Active Trade screen for the correct
           code.
         </Banner>
@@ -193,7 +215,7 @@ export function HandoverScreen({ id }: { id: string }): React.JSX.Element {
         }
       />
       {!wrongPin && action?.status !== 'rejected' && (
-        <Banner tone="info">
+        <Banner tone="info" icon={INFO_MARK}>
           Never release a parcel without this PIN matching — it&apos;s the only proof the person in front of
           you is the actual buyer.
         </Banner>

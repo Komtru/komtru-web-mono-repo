@@ -440,6 +440,26 @@ export const WALKTHROUGHS: Readonly<Record<string, Walkthrough>> = {
     ],
   },
   PA10: { screen: 'PA10', persona: 'park-agent', scenario: 'with-trades', path: '/incident' },
+  // F-062 the handover (T-173). U4 is the form with the reference's own PIN typed in; U5 is what the server
+  // answers a wrong one, so it is reached by submitting rather than by a URL of its own.
+  U4: {
+    screen: 'U4',
+    persona: 'park-agent',
+    scenario: 'with-trades',
+    path: `/parcels/${PARK_PARCEL_IDS.awaiting}/handover`,
+    steps: [{ fill: 'input[inputmode="numeric"]', value: '4471' }],
+  },
+  U5: {
+    screen: 'U5',
+    persona: 'park-agent',
+    scenario: 'with-trades',
+    path: `/parcels/${PARK_PARCEL_IDS.awaiting}/handover`,
+    steps: [
+      { fill: 'input[inputmode="numeric"]', value: '0000' },
+      { click: 'role=button[name="Validate & release parcel"]' },
+      { waitFor: "text=PIN doesn't match" },
+    ],
+  },
 };
 
 /** The walk for a screen, or a message listing the ones that exist. */
