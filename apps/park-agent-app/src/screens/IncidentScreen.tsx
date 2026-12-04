@@ -12,6 +12,7 @@ import {
 } from '@komtru/ui-kit';
 import { useState } from 'react';
 import { ActionStatus } from '../components/ActionStatus';
+import { ScreenFooter } from '../components/ScreenFooter';
 import { PhotoCapture } from '../components/PhotoCapture';
 import { findByReference } from '../hubs/dashboard';
 import { parcelsOf, useAgentParcels, useHub } from '../hubs/HubProvider';
@@ -105,7 +106,7 @@ export function IncidentScreen({
   };
 
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate>
+    <form id="incident-form" onSubmit={(event) => void submit(event)} noValidate>
       <fieldset disabled={busy} className="m-0 border-0 p-0">
         <legend className="mb-[8px] text-[11px] font-bold tracking-[.04em] text-slate uppercase">
           What happened?
@@ -158,9 +159,11 @@ export function IncidentScreen({
         </span>
       </div>
       {action !== undefined && <ActionStatus action={action} what="The incident" />}
-      <Button type="submit" disabled={busy}>
-        {busy ? 'Waiting to send…' : 'Create TrustOps incident'}
-      </Button>
+      <ScreenFooter>
+        <Button type="submit" form="incident-form" disabled={busy}>
+          {busy ? 'Waiting to send…' : 'Create TrustOps incident'}
+        </Button>
+      </ScreenFooter>
     </form>
   );
 }

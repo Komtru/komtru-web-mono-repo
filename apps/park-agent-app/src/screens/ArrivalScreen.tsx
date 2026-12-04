@@ -3,6 +3,7 @@
 import { Banner, Button, EmptyState, TextField } from '@komtru/ui-kit';
 import { useState } from 'react';
 import { ActionStatus } from '../components/ActionStatus';
+import { ScreenFooter } from '../components/ScreenFooter';
 import { BarcodeScanner, type DetectorFactory } from '../components/BarcodeScanner';
 import { findByReference } from '../hubs/dashboard';
 import { parcelsOf, useAgentParcels, useHub } from '../hubs/HubProvider';
@@ -172,9 +173,11 @@ export function ArrivalScreen({ detectorFactory }: { detectorFactory?: DetectorF
         </>
       )}
       {busy && action !== undefined && <ActionStatus action={action} what="The arrival" />}
-      <Button type="submit" disabled={busy}>
-        {busy ? 'Waiting to send…' : 'Confirm arrival'}
-      </Button>
+      <ScreenFooter>
+        <Button type="submit" form="arrival-form" disabled={busy}>
+          {busy ? 'Waiting to send…' : 'Confirm arrival'}
+        </Button>
+      </ScreenFooter>
     </form>
   );
 }

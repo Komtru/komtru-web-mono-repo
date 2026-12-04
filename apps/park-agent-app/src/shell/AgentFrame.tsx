@@ -11,11 +11,12 @@ import {
 } from '@komtru/ui-kit';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { appSpec } from '../app-config';
 import { destinationFor, logisticsUrl } from '../auth/destination';
 import { HubProvider, useAgentHubs, useHub } from '../hubs/HubProvider';
 import { useActionSnapshot, useActions } from '../queue/ActionProvider';
+import { FooterSlotContext } from '../components/ScreenFooter';
 import { ConnectionBanner } from './ConnectionBanner';
 import { HubBar } from './HubBar';
 import { signOut } from './sign-out';
@@ -160,6 +161,7 @@ function Framed({
   pending,
 }: AgentFrameProps & { onSignOut: () => void; pending: number }): React.JSX.Element {
   const { assignment, assignments, select } = useHub();
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
     <MobileShell
       header={
@@ -174,12 +176,18 @@ function Framed({
           {title !== undefined && <TopBar title={title} {...(back === undefined ? {} : { back })} />}
         </>
       }
-      {...(footer === undefined ? {} : { footer: <StickyFooter>{footer}</StickyFooter> })}
+      footer={
+        <div ref={setSlot} className="sticky bottom-0 z-[5] mt-auto empty:hidden">
+          {footer === undefined ? null : <StickyFooter>{footer}</StickyFooter>}
+        </div>
+      }
     >
-      <Column>
-        <ConnectionBanner />
-        {children}
-      </Column>
+      <FooterSlotContext.Provider value={slot}>
+        <Column>
+          <ConnectionBanner />
+          {children}
+        </Column>
+      </FooterSlotContext.Provider>
     </MobileShell>
   );
 }

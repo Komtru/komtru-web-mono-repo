@@ -15,6 +15,7 @@ import {
 } from '@komtru/ui-kit';
 import { useState } from 'react';
 import { ActionStatus } from '../components/ActionStatus';
+import { ScreenFooter } from '../components/ScreenFooter';
 import { PhotoCapture } from '../components/PhotoCapture';
 import { useHub } from '../hubs/HubProvider';
 import { canInspectParcel } from '../hubs/permissions';
@@ -155,7 +156,7 @@ export function InspectScreen({ id }: { id: string }): React.JSX.Element {
   };
 
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate>
+    <form id="inspect-form" onSubmit={(event) => void submit(event)} noValidate>
       <fieldset disabled={busy} className="m-0 border-0 p-0">
         <legend className="mb-[8px] text-[11px] font-bold tracking-[.04em] text-slate uppercase">
           Package seal condition
@@ -197,12 +198,14 @@ export function InspectScreen({ id }: { id: string }): React.JSX.Element {
       {action !== undefined && action.status !== 'confirmed' && (
         <ActionStatus action={action} what="The inspection" />
       )}
-      <Button type="submit" disabled={busy || photo === undefined}>
-        {busy ? 'Waiting to send…' : action?.status === 'rejected' ? 'Try again' : 'Save inspection'}
-      </Button>
-      {photo === undefined && !busy && (
-        <p className="mt-[6px] text-[11px] text-slate">Take the photo to save the inspection.</p>
-      )}
+      <ScreenFooter>
+        <Button type="submit" form="inspect-form" disabled={busy || photo === undefined}>
+          {busy ? 'Waiting to send…' : action?.status === 'rejected' ? 'Try again' : 'Save inspection'}
+        </Button>
+        {photo === undefined && !busy && (
+          <p className="text-center text-[11px] text-slate">Take the photo to save the inspection.</p>
+        )}
+      </ScreenFooter>
     </form>
   );
 }

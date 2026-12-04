@@ -1,6 +1,7 @@
 'use client';
 
 import { Banner, Button, EmptyState, SectionLabel, Skeleton } from '@komtru/ui-kit';
+import { ScreenFooter } from '../components/ScreenFooter';
 import { StatCell } from '../components/StatCell';
 import { ParcelRow } from '../components/ParcelRow';
 import { groupParcels } from '../hubs/dashboard';
@@ -94,22 +95,24 @@ export function DashboardScreen(): React.JSX.Element {
     <>
       {body}
       {(can.receive || can.raiseIncident) && (
-        <nav aria-label="Hub actions" className="mt-[16px] flex flex-col gap-[8px]">
-          {can.receive && (
-            <Button asChild>
-              <a href="/arrival" className="block text-center no-underline">
-                Log an arriving parcel
-              </a>
-            </Button>
-          )}
-          {can.raiseIncident && (
-            <Button asChild variant="secondary">
-              <a href="/incident" className="block text-center no-underline">
-                Report an incident
-              </a>
-            </Button>
-          )}
-        </nav>
+        <ScreenFooter>
+          <nav aria-label="Hub actions" className="flex flex-col gap-[8px]">
+            {can.receive && (
+              <Button asChild>
+                <a href="/arrival" className="block text-center no-underline">
+                  Log an arriving parcel
+                </a>
+              </Button>
+            )}
+            {can.raiseIncident && (
+              <Button asChild variant="secondary">
+                <a href="/incident" className="block text-center no-underline">
+                  Report an incident
+                </a>
+              </Button>
+            )}
+          </nav>
+        </ScreenFooter>
       )}
     </>
   );
