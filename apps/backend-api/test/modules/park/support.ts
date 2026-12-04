@@ -202,6 +202,81 @@ export const custodyDeps = (db: Db, ports: ParkPorts, budget: PinBudget = NO_PIN
   };
 };
 
+export interface SeededHub {
+  hubId: string;
+  agentUserId: string;
+  memberId: string;
+  agentId: string;
+}
+
+/**
+ * An ACTIVE, OPEN hub with one ACTIVE agent carrying the flags given.
+ *
+ * `can_release` needs a TrustOps approver id (the table's own CHECK), which is why one is written
+ * whenever the flag is asked for — and only then.
+ */
+export async function seedHubWithAgent(
+  owner: pg.Pool,
+  userId: string,
+  flags: {
+    canReceive?: boolean;
+    canInspect?: boolean;
+    canRelease?: boolean;
+    status?: 'INVITED' | 'ACTIVE' | 'SUSPENDED' | 'REMOVED';
+    memberStatus?: 'INVITED' | 'ACTIVE';
+    hubStatus?: 'PENDING' | 'ACTIVE' | 'SUSPENDED';
+    operatingState?: 'OPEN' | 'CLOSED' | 'FULL' | 'UNABLE_TO_RECEIVE';
+    cityId?: string;
+  } = {},
+): Promise<SeededHub> {
+  await ensureParkCompany(owner);
+  const canRelease = flags.canRelease ?? true;
+  const hubId = (
+    await owner.query<{ id: string }>(
+      `INSERT INTO park.park_hubs (code, name, operator_name, branch, city_id, address_line, status, operating_state, verified_at)
+       VALUES ($1, 'Jibowu Park Hub', 'God is Good Motors', 'Jibowu', $2, $3, $4, $5, now()) RETURNING id`,
+      [
+        `H-${randomUUID().slice(0, 6)}`,
+        flags.cityId ?? CITY_ID,
+        `${randomUUID()} Ikorodu Road`,
+        flags.hubStatus ?? 'ACTIVE',
+        flags.operatingState ?? 'OPEN',
+      ],
+    )
+  ).rows[0]?.id;
+  if (!hubId) throw new Error('seedHubWithAgent: no hub');
+
+  const memberId = (
+    await owner.query<{ id: string }>(
+      `INSERT INTO logistics.logistics_company_members (company_id, user_id, role, status)
+       VALUES ($1, $2, 'OPERATOR', $3) RETURNING id`,
+      [PARK_COMPANY_ID, userId, flags.memberStatus ?? 'ACTIVE'],
+    )
+  ).rows[0]?.id;
+  if (!memberId) throw new Error('seedHubWithAgent: no member');
+
+  const agentId = (
+    await owner.query<{ id: string }>(
+      `INSERT INTO park.park_hub_agents
+         (hub_id, member_id, user_id, role_label, status, can_receive, can_inspect, can_release, can_add_staff, release_approved_by)
+       VALUES ($1, $2, $3, 'PRIMARY_AGENT', $4, $5, $6, $7, false, $8) RETURNING id`,
+      [
+        hubId,
+        memberId,
+        userId,
+        flags.status ?? 'ACTIVE',
+        flags.canReceive ?? true,
+        flags.canInspect ?? true,
+        canRelease,
+        canRelease ? randomUUID() : null,
+      ],
+    )
+  ).rows[0]?.id;
+  if (!agentId) throw new Error('seedHubWithAgent: no assignment');
+
+  return { hubId, agentUserId: userId, memberId, agentId };
+}
+
 /** A parcel, created directly: T-093 owns the ship step that creates one for real. */
 export async function seedParcel(
   owner: pg.Pool,
