@@ -11,6 +11,8 @@
 // signed in at the same time. The actor also carries the ORIGIN, because the second actor is often
 // on a different app — F-052's whole point is that staff act on `staging-ops` and the consumer is
 // refused on `staging`.
+import { fileURLToPath } from 'node:url';
+
 import type { Page } from '@playwright/test';
 
 import { assertSafeRecipient } from './personas.ts';
@@ -32,6 +34,17 @@ type Action =
    */
   | { select: string; option: string }
   | { waitFor: string }
+  /**
+   * Attaches a file to a file input, by the name of a fixture in `tools/staging-check/fixtures/`.
+   *
+   * A walk may only name a file in that directory — no path, no `..` — because a walk that could
+   * reach outside it could upload anything on this machine to a deployed app. The fixtures are
+   * deliberately obvious placeholders: a Park hub applicant has to attach an ID and a proof of
+   * authorization before the platform will let them submit, and the only honest way to walk that
+   * gate is to attach something real enough for the upload to succeed and plain enough that a
+   * reviewer who opens it can see at once that it is not a person's document.
+   */
+  | { upload: string; file: string }
   /** The assertion a user would make: this text is on the screen. */
   | { expectText: string }
   /** The assertion that matters most on a deployed app: this is NOT on the screen (an error, a fallback). */
@@ -186,6 +199,7 @@ export function describeStep(step: Step): string {
   if ('fill' in step) return `fill ${step.fill}`;
   if ('select' in step) return `choose “${step.option}”`;
   if ('waitFor' in step) return `wait for ${step.waitFor}`;
+  if ('upload' in step) return `attach ${step.file}`;
   if ('expectText' in step) return `see “${step.expectText}”`;
   if ('expectNoText' in step) return `do not see “${step.expectNoText}”`;
   if ('expectUrl' in step) return `be on ${step.expectUrl}`;
@@ -226,6 +240,27 @@ export function resolve(page: Page, selector: string): ReturnType<Page['locator'
     default:
       return page.locator(selector);
   }
+}
+
+/**
+ * The first match a PERSON could see, not the first in the document.
+ *
+ * The consumer app draws its navigation and its account list more than once — a phone list, a tablet
+ * top nav, a desktop sidebar — and hides all but one with CSS. So "Park Agent" matches three elements
+ * on Account at 390px and the first two are the copies for windows this one is not. A step written
+ * against `.first()` then waits out its timeout on an element that is doing exactly what it should,
+ * and the record says the row was not offered when the screenshot beside it plainly shows it.
+ *
+ * It matters most for a NEGATIVE assertion, where the same trap turns a broken screen into a pass:
+ * "do not see X" asked of a permanently hidden duplicate is satisfied while a visible copy of X sits
+ * on the screen. That is the one thing this harness must never do, so the filter is here rather than
+ * in each walk.
+ *
+ * `visible` in Playwright's sense — a box, and not `visibility: hidden` — which is why an `sr-only`
+ * radio or file input, a one-pixel clipped element kept for the keyboard, still counts.
+ */
+function firstVisible(locator: ReturnType<Page['locator']>): ReturnType<Page['locator']> {
+  return locator.filter({ visible: true }).first();
 }
 
 /**
@@ -277,7 +312,7 @@ export async function click(page: Page, selector: string): Promise<void> {
  * an assertion about the radio.
  */
 function clickTarget(page: Page, selector: string): ReturnType<Page['locator']> {
-  const control = resolve(page, selector).first();
+  const control = firstVisible(resolve(page, selector));
   if (!selector.startsWith('radio:')) return control;
   return control.locator('xpath=ancestor::label[1]').or(control).first();
 }
@@ -396,13 +431,13 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
   }
   if ('fill' in step) {
     const value = looksAddressable(step.value) ? assertSafeRecipient(step.value) : step.value;
-    await resolve(page, step.fill).first().fill(value, { timeout: TIMEOUT });
+    await firstVisible(resolve(page, step.fill)).fill(value, { timeout: TIMEOUT });
     return;
   }
   if ('select' in step) {
     // The city list is fetched after the state is chosen, so the option a walk wants may not be in
     // the DOM yet. Playwright's auto-wait covers the element, not its children.
-    const field = resolve(page, step.select).first();
+    const field = firstVisible(resolve(page, step.select));
     await field.waitFor({ state: 'visible', timeout: TIMEOUT });
     // `attached`, NOT the default `visible`: an <option> inside a native <select> has no layout box,
     // so Playwright reports it hidden and a visible-wait can never pass. This wait is here to let an
@@ -415,14 +450,24 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
     return;
   }
   if ('waitFor' in step) {
-    await resolve(page, step.waitFor).first().waitFor({ state: 'visible', timeout: TIMEOUT });
+    await firstVisible(resolve(page, step.waitFor)).waitFor({ state: 'visible', timeout: TIMEOUT });
+    return;
+  }
+  if ('upload' in step) {
+    // `attached`, not `visible`: the ui-kit's upload box keeps the real `<input type="file">`
+    // `sr-only` inside the card a person taps, exactly as it does for a radio, so the input a walk
+    // must hand the file to is never visible. `setInputFiles` does not need it to be.
+    const field = resolve(page, step.upload).first();
+    await field.waitFor({ state: 'attached', timeout: TIMEOUT });
+    await field.setInputFiles(fixturePath(step.file), { timeout: TIMEOUT });
+    await settle(page);
     return;
   }
   if ('expectText' in step) {
-    await page
-      .getByText(textMatcher(step.expectText))
-      .first()
-      .waitFor({ state: 'visible', timeout: TIMEOUT });
+    await firstVisible(page.getByText(textMatcher(step.expectText))).waitFor({
+      state: 'visible',
+      timeout: TIMEOUT,
+    });
     return;
   }
   if ('expectNoText' in step) {
@@ -433,10 +478,10 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
     // just been lifted as a restriction still in force — a clean-up reported as a failure when
     // staging had in fact been handed back.
     try {
-      await page
-        .getByText(textMatcher(step.expectNoText))
-        .first()
-        .waitFor({ state: 'hidden', timeout: TIMEOUT });
+      await firstVisible(page.getByText(textMatcher(step.expectNoText))).waitFor({
+        state: 'hidden',
+        timeout: TIMEOUT,
+      });
     } catch {
       throw new Error(`“${step.expectNoText}” is on the screen, and a pass means it is not`);
     }
@@ -453,6 +498,27 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
     return;
   }
   outcome.shots.push(await deps.shoot(step.shot, actor));
+}
+
+export class UnsafeFixture extends Error {}
+
+/**
+ * The absolute path of a fixture, refusing anything that is not a plain file name.
+ *
+ * The one rule: a walk names a file IN `tools/staging-check/fixtures/`, never a path. Everything
+ * else on this machine — a real passport scan in Downloads, a `.env`, an SSH key — is a file a
+ * deployed app would happily accept if a walk could name it, and the person reading the walk would
+ * see only a file name either way. So the guard is here, where it cannot be forgotten, rather than
+ * in the review of each walk.
+ */
+export function fixturePath(file: string): string {
+  if (file === '' || file.includes('/') || file.includes('\\') || file.includes('..')) {
+    throw new UnsafeFixture(
+      `Refusing to upload "${file}": a walk may only name a file in tools/staging-check/fixtures/, ` +
+        'not a path. Put the fixture there and name it on its own.',
+    );
+  }
+  return fileURLToPath(new URL(`../fixtures/${file}`, import.meta.url));
 }
 
 /** Give the client-side fetches a moment; a deployed app renders its data after hydration. */

@@ -91,6 +91,23 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
       await actor.page.screenshot({ path: file, fullPage: true });
       return file;
     };
+    /**
+     * The two screenshots taken OUTSIDE a step — the sign-in failure and the failure of the walk —
+     * where a picture that will not arrive must not cost the record.
+     *
+     * `page.screenshot` waits for the page's web fonts, and on a cold deployment that wait has
+     * exceeded its own timeout: one run of F-082 ended with "waiting for fonts loaded" thrown out of
+     * the failure screenshot, which killed `stagingCheck` before it wrote anything, so a run that had
+     * found something real reported only a stack trace. A step's own `shot` is already caught by the
+     * runner and recorded as a failed step; these two had nobody to catch them.
+     */
+    const tryShoot = async (name: string, actor: Actor): Promise<string[]> => {
+      try {
+        return [await shoot(name, actor)];
+      } catch {
+        return [];
+      }
+    };
 
     for (const member of cast) {
       // A context each, not a page each: two sessions in one context would share cookies and the
@@ -106,9 +123,11 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
         input.steps = [
           { index: 0, description: `sign in as ${member.persona.id}`, ok: false, detail: refused },
         ];
-        input.shots = [
-          await shoot('sign-in-failure', { id: member.persona.id, origin: member.origin, page }),
-        ];
+        input.shots = await tryShoot('sign-in-failure', {
+          id: member.persona.id,
+          origin: member.origin,
+          page,
+        });
         return await finish(input, outDir);
       }
       actors[member.persona.id] = { id: member.persona.id, origin: member.origin, page };
@@ -133,7 +152,7 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
     if (!walkPassed) {
       const failed = outcome.steps.find((step) => !step.ok);
       const where = deps.actors[failed?.actor ?? deps.primary] ?? deps.actors[deps.primary];
-      if (where !== undefined) outcome.shots.push(await shoot('failure', where));
+      if (where !== undefined) outcome.shots.push(...(await tryShoot('failure', where)));
     }
 
     // Always, pass or fail: a check that leaves a persona restricted has broken staging for the

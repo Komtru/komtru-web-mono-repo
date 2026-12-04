@@ -43,14 +43,23 @@ function stubPage(options: { failOn?: string } = {}): { page: never; calls: stri
     fail(what);
     return Promise.resolve(undefined);
   };
-  const locator = (selector: string) => ({
-    first: () => ({
-      click: () => did(`click ${selector}`),
-      fill: (value: string) => did(`fill ${selector}=${value}`),
-      waitFor: () => did(`waitFor ${selector}`),
-      isVisible: () => Promise.resolve(false),
-    }),
-  });
+  // `filter` answers with the same locator: every step now asks for the first VISIBLE match, because
+  // the app draws its navigation and its account list once per window size and hides all but one.
+  const locator = (selector: string) => {
+    const self = {
+      first: () => ({
+        click: () => did(`click ${selector}`),
+        fill: (value: string) => did(`fill ${selector}=${value}`),
+        waitFor: () => did(`waitFor ${selector}`),
+        isVisible: () => Promise.resolve(false),
+      }),
+      filter: (options: { visible?: boolean }) => {
+        if (options.visible === true) calls.push(`visible-only ${selector}`);
+        return self;
+      },
+    };
+    return self;
+  };
   const byName = (kind: string) => (name: string) => locator(`${kind}:${name}`);
   const page = {
     url: () => 'https://staging.komtru.com/home',
@@ -112,9 +121,11 @@ describe('running steps across two contexts', () => {
     expect(outcome.steps.every((step) => step.ok)).toBe(true);
     expect(deps.calls['buyer']).toEqual(['goto https://staging.komtru.com/trades']);
     // The click waits for the control before pressing it, so that a target which was never on the
-    // screen fails loudly instead of being forgiven as "the press made it go".
+    // screen fails loudly instead of being forgiven as "the press made it go" — and it asks for the
+    // visible match, not the first in the document, because the hidden copies are real.
     expect(deps.calls['seller']).toEqual([
       'goto https://staging.komtru.com/trades',
+      'visible-only button',
       'waitFor button',
       'click button',
     ]);
@@ -199,21 +210,25 @@ describe('clicking a button that renames itself', () => {
     return {
       calls,
       page: {
-        getByRole: () => ({
-          first: () => ({
-            waitFor: () => {
-              calls.push('waitFor');
-              return options.everThere === false
-                ? Promise.reject(new Error('locator.waitFor: Timeout 20000ms exceeded.'))
-                : Promise.resolve(undefined);
-            },
-            click: () => {
-              calls.push('click');
-              return Promise.reject(new Error('locator.click: Timeout 20000ms exceeded.'));
-            },
-          }),
-          count: () => Promise.resolve(options.remaining),
-        }),
+        getByRole: () => {
+          const self = {
+            filter: () => self,
+            first: () => ({
+              waitFor: () => {
+                calls.push('waitFor');
+                return options.everThere === false
+                  ? Promise.reject(new Error('locator.waitFor: Timeout 20000ms exceeded.'))
+                  : Promise.resolve(undefined);
+              },
+              click: () => {
+                calls.push('click');
+                return Promise.reject(new Error('locator.click: Timeout 20000ms exceeded.'));
+              },
+            }),
+            count: () => Promise.resolve(options.remaining),
+          };
+          return self;
+        },
       } as never,
     };
   };
@@ -238,15 +253,15 @@ describe('clicking a button that renames itself', () => {
   });
 
   it('never swallows an error that is not a timeout', async () => {
-    const page = {
-      getByRole: () => ({
-        first: () => ({
-          waitFor: () => Promise.resolve(undefined),
-          click: () => Promise.reject(new Error('strict mode violation: 2 elements')),
-        }),
-        count: () => Promise.resolve(0),
+    const self: Record<string, unknown> = {
+      first: () => ({
+        waitFor: () => Promise.resolve(undefined),
+        click: () => Promise.reject(new Error('strict mode violation: 2 elements')),
       }),
-    } as never;
+      count: () => Promise.resolve(0),
+    };
+    self['filter'] = () => self;
+    const page = { getByRole: () => self } as never;
     await expect(click(page, 'button:Sign in')).rejects.toThrow(/strict mode violation/);
   });
 });
