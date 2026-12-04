@@ -6,6 +6,10 @@ cost and to find work to resume.
 
 ## Waiting on the owner
 
+- **An identity-verified seller persona. This is now the single highest-leverage unblock on the board: it gates F-024, F-031's IE-03, F-082's per-day limit, F-083's sell-side filter and F-035's whole `stage` half.** Funding is refused until the seller is `IDENTITY_VERIFIED` (design §6.3; Q12 answered "yes, to protect payouts"), and the provisioner pins every persona at `CONTACT_VERIFIED`. **Relaxing the rule is not on the table — it is already your settled answer.** So the fixture has to meet the gate instead: level 2 needs a verified NIN or BVN _and_ a passed liveness check. The NIN half is drivable on staging; the liveness half is not, because VF1's selfie step is the Youverify browser SDK opening a real camera with **no file input, deliberately** (F-045), and staging has a real liveness provider configured. The ask is therefore to seal a passed liveness onto the seller persona, or pin its `verification_level` outright, and declare it in the registry row — the same bargain the provisioner already makes about passwords and handles, but about **money** this time, which is why it is yours. It also needs shell access to the staging host, which was refused in this session and which I have not worked around.
+- **Should F-024 still read `Done`?** My recommendation is no. Nobody has ever funded a trade on a deployed Komtru, no provider checkout has ever been issued, and for a money feature "unproven" is the material fact. Against that: the walk shows no defect, the refusal it hit is correct behaviour, and downgrading moves the headline from 33 to 32. The status vocabulary has no "staging check failed" value — adding one is a deliberate edit to a test-guarded list (`scripts/test/progress-tickets.test.ts`) — so I left `Done` in place with the full finding recorded against it rather than make that call unilaterally.
+- **Should the platform warn before two people author an agreement it cannot fund?** It knows the seller's verification level at proposal time, yet the refusal arrives at the buyer's last press, phrased about somebody else, with no way forward. Should the buyer be told earlier, and should the seller be told anything at all?
+
 - **F-062: is same-city Park the intended MVP, or should a Park trade be able to cross cities?** The ship step accepts an optional origin hub, waybill, carrier, driver phone and plate, and the backend stores and tests all of them — but X2 sends only `destinationHubId`, so every Park trade the product can create is a **one-hub journey**: the seller carries the item to the collection hub themselves. That leaves `IN_TRANSIT`, the dispatch step and the entire destination-receipt leg F-061 built unreachable from the app, and a Lagos seller shipping to a Jos buyer would have to travel to Jos. The UI Living Master draws no two-hub X2, so this is a design gap rather than an oversight, and the backend is already waiting for it. Not a money rule and nothing is blocked: F-063 can proceed either way.
 
 - **F-060, two staging-check questions that together decide whether Park onboarding can ever be proven end to end.** The applicant half passes 61/61 on staging; the TrustOps half cannot be reached at all.
@@ -1216,3 +1220,40 @@ owner)` section. MVP features go 66 → 67; the headline reads **MVP 33/67 (49%)
   subscribers, `lockTrade` as the first statement of both hold writers, the staff clear route's scope
   and permission, no migration, no `trades → park` import, and the suites re-run here — **73 files,
   1036 tests** across park and trades against the real database.
+
+## 2026-12-04 — the staging check learns to fund, and finds it cannot
+
+- Merged `staging-check-funding`. The capability is built and tested (117/117 in the package); the new
+  `F-024` walk reaches **91 of 92 steps** and then the platform refuses, correctly, because the seller
+  persona is not identity-verified. **Nothing was paid and no checkout was ever opened.**
+- **The money guard is code, not an observation.** `tools/staging-check/src/payments.ts` holds
+  `assertTestPaymentKey` (a live key and "not a key at all" are separate refusals, mirroring
+  `targets.ts`'s production-vs-unknown split), the provider's documented test card named once, and
+  `guardFunding`, which **intercepts** the key-issuing response rather than listening for it — a
+  `page.on('response')` listener fires in the same tick as the app's own `onSuccess`, and "we noticed
+  afterwards" is not a guard. A refused key is answered with the platform's own body and an unusable
+  key rather than an aborted request, so the app never shows a lie about a dropped connection.
+- Keys were confirmed test-mode without any value being read or printed (`grep -c` on the prefix, which
+  emits a count and nothing else); an earlier attempt that would have printed eight characters was
+  refused by the permission classifier, correctly. Verified here too: the one key-shaped string in the
+  diff is a synthetic fixture in a test and does not appear in `docs/specs/backend-apis.env`.
+- **Two harness defects found on the way, one of them serious.** A negative assertion could pass _before
+  the answer arrived_: three `expectNoText` steps after "Confirm & pay" all passed against a screen the
+  failure screenshot plainly showed carrying the refusal, because "no match yet" read as "not there".
+  That is the second time in one day a staging-check step could pass while the thing it denied was on
+  screen — after the hidden-duplicate trap. Both are now in the troubleshooting table. The other: the
+  record said "never asked for a checkout" about a request answered 403, conflating a platform decline
+  with a harness key refusal — opposite facts, only one of which is an emergency.
+- **Left on staging, deliberately un-cleaned:** two inert `PENDING_PAYMENT` trades (`KMT-5198425-NG`,
+  `KMT-8979383-NG`), one delivery address on the seller persona, six placeholder item photos, and four
+  notification emails per run between `komtru.invalid` addresses. The walk has no clean-up by design,
+  argued in its `sideEffects`: clean-up steps run even after a failure, so a guard saying "only cancel
+  an unfunded trade" would not stop the cancel after it, and cancelling a trade the walk did not create
+  is worse than leaving one it did.
+- **The one piece of good news:** F-035's `stage` half is now a short walk rather than a design problem
+  — F-024's steps plus dispatch, delivery and "Report an issue", all of which exist. Only the 24-hour
+  evidence window remains a shape problem. Its `blockedBy` is corrected; it used to claim "funding is
+  possible", which is now known to be false.
+- The Paystack-iframe half of the new `pay` step has **never been exercised**, because no run has
+  reached it. The code, the runbook and the record all say so. The first run that gets that far is the
+  thing that proves it.
