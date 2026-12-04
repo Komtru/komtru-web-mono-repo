@@ -25,7 +25,7 @@ import {
   reportIncident,
   type CustodyDeps,
 } from '../services/custody.service.js';
-import { livePin } from '../services/pin.service.js';
+import { livePinFacts } from '../services/pin.service.js';
 import { countCustody, custodyTimeline, publicDetail } from '../services/trail.js';
 import type {
   arrivalBody,
@@ -57,7 +57,7 @@ const caller = (actor: Actor) => ({ userId: requireUserId(actor, SIGN_IN_AGENT) 
 const idempotencyKey = (req: Request): string | undefined => req.get(IDEMPOTENCY_HEADER);
 
 /** Design §7.3: a PIN is never shown to an agent, so only its usability travels. */
-const pinStateOf = (pin: Awaited<ReturnType<typeof livePin>>) => ({
+const pinStateOf = (pin: Awaited<ReturnType<typeof livePinFacts>>) => ({
   issued: pin !== undefined,
   verified: pin?.verifiedAt !== undefined && pin.verifiedAt !== null,
   locked: pin?.lockedAt !== undefined && pin.lockedAt !== null,
@@ -184,7 +184,7 @@ export const parcelDetailHandler = async (deps: AgentHttpDeps, ctx: { actor: Act
   const codes = await custody.ports.tradeCodes([parcel.tradeId]);
   const legs: PinLeg[] = ['DROPOFF', 'PICKUP'];
   const [dropoff, pickup] = await Promise.all(
-    legs.map((leg) => livePin(custody.db, { parcelId: parcel.id, leg })),
+    legs.map((leg) => livePinFacts(custody.db, { parcelId: parcel.id, leg })),
   );
   return {
     id: parcel.id,

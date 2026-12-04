@@ -85,6 +85,41 @@ export async function livePin(
 }
 
 /**
+ * What anyone outside this file may know about a live PIN: whether it works, never what it is.
+ *
+ * `livePin` returns the row, `pin_hash` and `pin_enc` included, because validating and revealing
+ * need them. Nothing above the service layer does, and a caller that forwarded the row would ship
+ * the sealed PIN to a client. This projection is what the agent surface reads, so that mistake
+ * cannot be made by forgetting something.
+ */
+export interface PinFacts {
+  id: string;
+  parcelId: string;
+  leg: PinLeg;
+  attemptsCount: number;
+  maxAttempts: number;
+  lockedAt: Date | null;
+  verifiedAt: Date | null;
+}
+
+export async function livePinFacts(
+  tx: Pick<Tx, 'select'>,
+  input: { parcelId: string; leg: PinLeg },
+): Promise<PinFacts | undefined> {
+  const pin = await livePin(tx, input);
+  if (!pin) return undefined;
+  return {
+    id: pin.id,
+    parcelId: pin.parcelId,
+    leg: pin.leg,
+    attemptsCount: pin.attemptsCount,
+    maxAttempts: pin.maxAttempts,
+    lockedAt: pin.lockedAt,
+    verifiedAt: pin.verifiedAt,
+  };
+}
+
+/**
  * The four digits, for the leg's rightful party ONLY.
  *
  * This function cannot tell who is asking, and deliberately does not try: the party check is the

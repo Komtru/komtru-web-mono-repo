@@ -29,6 +29,6 @@ export { SEAL_STATES, type SealState } from './domain/seal.js';
  * reveal `pin_enc` to the seller (`DROPOFF`) and the buyer (`PICKUP`) — `revealPin` cannot tell who
  * is asking and does not try, so the caller must prove the party first (AB1, AB2).
  */
-export { issuePin, livePin, revealPin, type PinDeps } from './services/pin.service.js';
+export { issuePin, livePinFacts, revealPin, type PinDeps, type PinFacts } from './services/pin.service.js';
 export { decisionLine, type DecisionNotice } from './domain/notification.js';
 export { createParkModule, parkModule } from './module.js';

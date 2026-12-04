@@ -777,13 +777,16 @@ export async function listParcels(
   const hubIds = assignments.map((a) => a.hub.id);
   if (hubIds.length === 0) return { rows: [], total: 0, hubIds };
 
-  const atMyHubs = sql`
+  const atMyHubs = inArray(
+    sql<string>`
     CASE
       WHEN coalesce(${parkParcels.statusBeforeException}, ${parkParcels.status})
            IN ('AWAITING_SOURCE_DROPOFF', 'AT_SOURCE_HUB')
         THEN coalesce(${parkParcels.originHubId}, ${parkParcels.destinationHubId})
       ELSE ${parkParcels.destinationHubId}
-    END = ANY(${hubIds}::uuid[])`;
+    END`,
+    hubIds,
+  );
   const where =
     input.statuses && input.statuses.length > 0
       ? and(atMyHubs, inArray(parkParcels.status, [...input.statuses]))
