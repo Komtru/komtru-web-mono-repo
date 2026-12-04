@@ -6,6 +6,8 @@ cost and to find work to resume.
 
 ## Waiting on the owner
 
+- **F-062: is same-city Park the intended MVP, or should a Park trade be able to cross cities?** The ship step accepts an optional origin hub, waybill, carrier, driver phone and plate, and the backend stores and tests all of them — but X2 sends only `destinationHubId`, so every Park trade the product can create is a **one-hub journey**: the seller carries the item to the collection hub themselves. That leaves `IN_TRANSIT`, the dispatch step and the entire destination-receipt leg F-061 built unreachable from the app, and a Lagos seller shipping to a Jos buyer would have to travel to Jos. The UI Living Master draws no two-hub X2, so this is a design gap rather than an oversight, and the backend is already waiting for it. Not a money rule and nothing is blocked: F-063 can proceed either way.
+
 - **F-060, two staging-check questions that together decide whether Park onboarding can ever be proven end to end.** The applicant half passes 61/61 on staging; the TrustOps half cannot be reached at all.
   - **May the staging-check staff persona hold `PARK_OPERATIONS`?** The console gates Park reads on `park.view` and every decision on `park.manage`, and both are held only by `SUPER_ADMIN`, `OPERATIONS_ADMIN` and `PARK_OPERATIONS` (verified in `identity/domain/rbac/catalog.ts`). The persona holds `DISPUTE_REVIEWER` and `FRAUD_ANALYST`, so OP-07 draws "Park applications are not part of your role". The grant is one line in `tools/staging-check/src/personas.ts` plus a re-run of the provisioner on the staging host, and the role carries `requiresDualApproval: false`, so a fixture grant breaks no dual-control rule. Granting it widens what a staging-check session could do on the console if that password ever leaked; refusing it means F-060, F-061 and the rest of the Park chain can never have their staff half proven by a walk.
   - **May a persona be raised to `IDENTITY_VERIFIED` as a fixture?** Even with the role, activation is refused: `unresolvedChecks` pushes an `IDENTITY` check while `users.verification_level` is below 2, and the provisioner pins every persona at `CONTACT_VERIFIED` (1). The honest alternative is a real NIN/BVN plus a selfie against the national record, which no fixture can fake and no walk can drive. Writing level 2 straight into the row would make the check assert a verification that never happened — which is why this is yours and not mine.
@@ -1174,3 +1176,43 @@ owner)` section. MVP features go 66 → 67; the headline reads **MVP 33/67 (49%)
 - Eight walks now exist. Verified by the orchestrator rather than taken on report: 91 package tests pass,
   the RBAC holders and the missing withdraw route were read in the source, and `targets.ts` and
   `personas.ts` were confirmed unchanged by the merge.
+
+## 2026-12-04 — F-062 safe handover at the hub, interactive run
+
+- **F-062 merged**, both layers in one cycle, built alongside the four staging checks; two agents at a
+  time, never three. One implementer (resumed as its own fixer, so it kept its context) and one opus
+  reviewer. No migration, so `0063` is still free.
+- **The review earned its cost three times over.** Its first finding was a money defect the codebase had
+  predicted in capital letters: `ledger/infrastructure/postgres/tradeRelease.ts` carries a CONTRACT that
+  whoever writes a `trade_hold` must lock the trade `FOR UPDATE` in the same transaction, and ends
+  "Nothing writes this table yet, which is the only reason the gap is theoretical today; it stops being
+  theoretical the day it does." F-062 is the day it does, and the hold went in on a plain read — so a
+  release posted at the same instant could settle to the seller **and** hold the trade. The sibling
+  handler ten lines above took the lock; the pattern was known and not applied where it guards money.
+  **No test anywhere would have gone red.** Both writers now lock first, and two concurrent-transaction
+  tests prove it.
+- Second: a `PARK_EXCEPTION` hold had **no exit in the product at all** — `clearException` had zero
+  callers and zero tests, so an agent reporting a crushed box would have frozen escrow with no payout,
+  no cancellation, and the overdue sweep waiting forever. Fixed with a STAFF route borrowed from T-095,
+  which keeps the screen with T-095.
+- **The defect neither the implementer nor the reviewer found, and what caught it.** Four subscriber
+  names carried two dots; the bus's name rule allows one and throws inside `start()`. The park module
+  would have **crashed every API and worker process at boot** — i.e. taken the staging backend down on
+  deploy. It surfaced only when the fixer ran whole directories rather than its own files, because
+  exactly one suite boots a real server. A test now starts the module against a real `createEventBus`.
+  **Third cycle running, the escaped defect was at a boundary a stub hides** (F-061: a route scope no
+  backend test crossed; F-062: a process that never actually booted). The lesson is holding: run the
+  thing, not the unit.
+- Also fixed: a C23 assertion that regexed `/fee/i` over JSON full of random UUIDs and failed about one
+  run in twenty (`fee` is three valid hex characters); coverage never invalidated by an agent event,
+  which T-093 requires and whose own test passed only by hand-calling the invalidator; a red route-label
+  test that would have failed the workflow on push; queue head-of-line blocking on a locked PIN; two
+  unpaginated reads; and an ageing sweep that opened HIGH-priority cases against hubs for parcels no
+  seller had dropped off yet.
+- History kept as ten commits rather than squashed: the tip is green, `--no-ff` preserves the branch as
+  a unit, and rebasing a branch that touches the escrow hold paths to make two intermediate commits
+  bisect-clean is risk without payoff.
+- Verified by the orchestrator rather than taken on report: the bus name rule and the four renamed
+  subscribers, `lockTrade` as the first statement of both hold writers, the staff clear route's scope
+  and permission, no migration, no `trades → park` import, and the suites re-run here — **73 files,
+  1036 tests** across park and trades against the real database.

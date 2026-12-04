@@ -111,11 +111,11 @@ The same work counted per ticket. Useful for the detail in `docs/tickets/`, not 
 it counts backend and frontend layers separately, which is how the build drifted.
 
 ```
-MVP   █████████████████████·············  84/138  (61%)
-Total █████████████████·················  84/168  (50%)
+MVP   █████████████████████·············  86/138  (62%)
+Total █████████████████·················  86/168  (51%)
 ```
 
-54 MVP tickets left, 30 deferred past it.
+52 MVP tickets left, 30 deferred past it.
 
 ### Tickets in progress
 
@@ -132,7 +132,8 @@ Total █████████████████···········�
 | T-076  | Chargebacks, reconciliation and settlement operations             | yes |
 | T-080  | Disputes core                                                     | yes |
 | T-085  | Logistics schema and Park seed                                    | yes |
-| T-093  | Park and trade integration                                        | yes |
+| T-094  | Park cash-fee notices and handover log                            | yes |
+| T-095  | Park TrustOps read models                                         | yes |
 | T-101  | Risk and fraud (M13)                                              | yes |
 | T-103  | Administration: impersonation and admin action log (M14, adapted) | yes |
 | T-171  | Hub dashboard and log arrival                                     | yes |
@@ -169,7 +170,6 @@ Total █████████████████···········�
 | T-087  | Package pipeline and ship-to-company                               | yes |
 | T-090  | Park schema                                                        | yes |
 | T-091  | Hub onboarding, activation and lifecycle                           | yes |
-| T-093  | Park and trade integration                                         | yes |
 | T-094  | Park cash-fee notices and handover log                             | yes |
 | T-095  | Park TrustOps read models                                          | yes |
 | T-101  | Risk and fraud (M13)                                               | yes |
@@ -195,7 +195,6 @@ Total █████████████████···········�
 | T-161  | Team management                                                    | yes |
 | T-162  | Packages                                                           | yes |
 | T-171  | Hub dashboard and log arrival                                      | yes |
-| T-173  | Safe handover                                                      | yes |
 | T-174  | Handover log, hub profile and staff                                | yes |
 | T-180  | End-to-end critical paths                                          | yes |
 | T-182  | Security review                                                    | yes |
