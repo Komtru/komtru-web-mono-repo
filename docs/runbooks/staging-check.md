@@ -1,5 +1,11 @@
 # Staging check: proving a feature on the deployed app
 
+> **Since 2026-12-04 this is a release gate, not the bar for `Done`.** The owner replaced it with the
+> local end-to-end walk — [local-check.md](local-check.md) — because staging's personas cannot be put
+> into the states the product gates on, which had left thirteen features built and unprovable at once.
+> A staging check still answers the one question a local check never can: whether the thing that is
+> actually deployed works. Run it before a release, and whenever a deploy touches a feature.
+
 A feature in [FEATURE_MAP.md](../tickets/FEATURE_MAP.md) is **Done** only when a user can do the thing in an app.
 Merged, deployed and green on CI is `Built, awaiting staging check` — the gap between the two is this runbook. A
 staging check signs a persona in to the real deployment through the real login form, walks the feature's flow,

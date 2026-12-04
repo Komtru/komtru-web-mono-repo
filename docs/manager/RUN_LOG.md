@@ -1293,3 +1293,30 @@ owner)` section. MVP features go 66 → 67; the headline reads **MVP 33/67 (49%)
   `platformWords`' condition, both 409 call sites before and after, the corrected fixture, the added
   scope assertion, and the suites re-run here — **64 reputation tests** with infra on, **140 files and
   1915 tests** in web-app-ui.
+
+## 2026-12-04 — owner ruling: the local walk replaces the staging check as the bar for Done
+
+- **The owner replaced the staging check with the local end-to-end walk as the requirement for `Done`**, and
+  granted permission to seed whatever users the walks need, generate their tokens, and drive a real local stack
+  with Playwright. New runbook: `docs/runbooks/local-check.md`. `docs/runbooks/staging-check.md` is re-scoped in
+  place as a **release gate** — it still answers the one question a local check never can, but it no longer
+  holds a feature back.
+- **Why it had to change.** Thirteen features were built, merged and unprovable at once, and almost none for a
+  reason in the code. Staging's personas cannot be put into the states the product gates on: §6.3 refuses to
+  fund a trade until the seller is `IDENTITY_VERIFIED`, the provisioner pins every persona at
+  `CONTACT_VERIFIED`, and level 2 needs a passed liveness check behind a camera with deliberately no file
+  input. The `merchant` persona was never provisioned, nobody exists half-verified, and the Park console needs
+  `PARK_OPERATIONS` the staff persona does not hold. Every fix needed a remote shell plus an owner's blessing.
+  The gate had stopped being a proof and become a queue.
+- **Status vocabulary renamed with it**, in `FEATURE_MAP.md` and in the guarded list in
+  `scripts/test/progress-tickets.test.ts`: `Built, awaiting staging check` → **`Built, awaiting check`** (6
+  features), `Built, staging check passed` → **`Built, check passed`** (7). Only the `- **Status:**` bullets
+  were touched; prose in progress notes and every entry in this log keeps the words it was written with,
+  because they were true then.
+- **What I flagged to the owner and they can still overrule:** a local check cannot see a red pipeline that
+  never shipped the build, a host serving the wrong branch, an env var that differs in production, or DNS
+  pointing at the wrong project — this repo has been bitten by all four, including today, when F-061's backend
+  sat undeployed for hours behind a red shard. That is exactly why the staging check was kept rather than
+  deleted.
+- **Not applied to any feature yet.** The rule changed; no feature moves to `Done` until its local walk has
+  actually run and passed. The harness is being built now.

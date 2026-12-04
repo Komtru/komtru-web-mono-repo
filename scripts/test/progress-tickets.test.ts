@@ -79,17 +79,27 @@ describe('progress.py feature view', () => {
       number,
       string[],
     ];
-    // `Withdrawn` (2026-11-20): a feature the owner dropped, kept for its history. `Built, awaiting
-    // staging check`: code merged, not yet tried in the deployed app. `Built, staging check passed`
-    // (2026-12-03): walked on staging and passing, but something outside the walk still stops a real
-    // user reaching it — the feature's progress note names what. None of them counts as done.
+    // `Withdrawn` (2026-11-20): a feature the owner dropped, kept for its history.
+    //
+    // **The check that gates `Done` is the LOCAL end-to-end walk** (`docs/runbooks/local-check.md`),
+    // by the owner's ruling of 2026-12-04. It replaced the staging check, which had become the
+    // bottleneck rather than the proof: thirteen features sat built and unproven because staging's
+    // personas cannot be put into the states the product gates on — §6.3 will not fund a trade until
+    // the seller is IDENTITY_VERIFIED, and the provisioner pins every persona below it. Locally the
+    // seed user really is in that state, so the walk drives the real product, real Postgres and the
+    // provider's own test checkout. The staging check survives as a release gate; it no longer holds
+    // a feature back. The statuses were renamed with it — history in RUN_LOG keeps the old words.
+    //
+    // `Built, awaiting check`: code merged, not yet walked. `Built, check passed`: walked and passing,
+    // but something outside the walk still stops a real user reaching it — the progress note names
+    // what. Neither counts as done.
     const known = [
       'Done',
       'Backend done, UI outstanding',
       'Not started',
       'Withdrawn',
-      'Built, awaiting staging check',
-      'Built, staging check passed',
+      'Built, awaiting check',
+      'Built, check passed',
     ];
     expect(statuses.every((s) => known.includes(s))).toBe(true);
     expect(done).toBeLessThanOrEqual(mvp);

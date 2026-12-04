@@ -23,7 +23,12 @@ don't read ahead.
   and exists only in the main checkout. Never print its values in a log, a PR body or a reply.
 - **The unit of work is the feature** in [FEATURE_MAP.md](docs/tickets/FEATURE_MAP.md), not the
   T- ticket. A feature is **Done** only when a user can do the thing in an app. Backend alone
-  never closes one, and neither does UI over stubs.
+  never closes one, and neither does UI over stubs. **What proves it is the local end-to-end
+  walk** — [local-check.md](docs/runbooks/local-check.md) — against the real API, the real
+  worker and the real database, driven as a real user with a seeded account genuinely in the
+  state the product gates on. The owner replaced the staging check with it on 2026-12-04;
+  [staging-check.md](docs/runbooks/staging-check.md) stays as a release gate and no longer holds
+  a feature back.
 - **Run your own tests, not the full suite.** An implementer runs only the tests it created or
   changed, and lints and typechecks only the packages it touched. Never
   `turbo run lint typecheck test` across the repo, never `prettier --check .` over the whole
