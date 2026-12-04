@@ -8,11 +8,17 @@ import type {
   ParkPorts,
   StaffViewer,
 } from '../../../src/modules/park/services/ports.js';
+import { ApiError } from '../../../src/platform/errors.js';
 import { PARK_COMPANY_ID } from '../../../src/modules/logistics/domain/company.js';
 import { silentLogger } from '../trust/support.js';
 
 export interface StubPorts extends ParkPorts {
   files: Map<string, FileFacts>;
+  /** Trade code -> trade id, for `findTradeIdByCode` (T-092's arrival by code). */
+  trades: Map<string, string>;
+  /** File id -> the hub it was captured at, for `assertCustodyPhoto`. */
+  custodyPhotos: Map<string, { hubId: string; ready: boolean }>;
+  ticketed: { uploaderUserId: string; hubId: string; contentType: string }[];
   cities: Map<string, LocationLabel>;
   granted: string[];
   revoked: string[];
@@ -28,6 +34,9 @@ export const OTHER_STATE_ID = randomUUID();
 export function stubPorts(): StubPorts {
   const ports: StubPorts = {
     files: new Map(),
+    trades: new Map(),
+    custodyPhotos: new Map(),
+    ticketed: [],
     cities: new Map([
       [CITY_ID, { cityId: CITY_ID, stateId: STATE_ID, stateName: 'Lagos', cityName: 'Ikeja', active: true }],
       [
@@ -46,6 +55,41 @@ export function stubPorts(): StubPorts {
     signed: [],
     failGrant: false,
     findFile: (fileId) => Promise.resolve(ports.files.get(fileId)),
+
+    findTradeIdByCode: (tradeCode) => Promise.resolve(ports.trades.get(tradeCode.toUpperCase())),
+
+    tradeCodes: (tradeIds) =>
+      Promise.resolve(
+        new Map(
+          [...ports.trades.entries()]
+            .filter(([, id]) => tradeIds.includes(id))
+            .map(([code, id]) => [id, code]),
+        ),
+      ),
+
+    createCustodyUploadTicket: (input) => {
+      ports.ticketed.push(input);
+      const fileId = randomUUID();
+      ports.custodyPhotos.set(fileId, { hubId: input.hubId, ready: true });
+      return Promise.resolve({
+        fileId,
+        cloudName: 'test',
+        uploadUrl: 'https://upload.test/v1',
+        params: { api_key: 'test', signature: 'test' },
+        maxBytes: 15_000_000,
+        expiresAt: new Date(Date.now() + 600_000),
+      });
+    },
+
+    assertCustodyPhoto: (fileId, hubId) => {
+      const photo = ports.custodyPhotos.get(fileId);
+      if (!photo || !photo.ready || photo.hubId !== hubId) {
+        return Promise.reject(
+          new ApiError(422, 'VALIDATION_FAILED', 'That photo cannot be used as custody evidence'),
+        );
+      }
+      return Promise.resolve();
+    },
     grantReviewerAccess: (fileId) => {
       if (ports.failGrant) return Promise.reject(new Error('grant failed'));
       ports.granted.push(fileId);

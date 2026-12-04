@@ -33,6 +33,16 @@ export interface StaffViewer {
   roles: readonly string[];
 }
 
+/** M20's upload ticket, as much of it as this module hands to a client. */
+export interface CustodyUploadTicket {
+  fileId: string;
+  cloudName: string;
+  uploadUrl: string;
+  params: Record<string, string>;
+  maxBytes: number;
+  expiresAt: Date;
+}
+
 export interface ParkPorts {
   findFile(fileId: string): Promise<FileFacts | undefined>;
   /**
@@ -50,4 +60,30 @@ export interface ParkPorts {
   cityIdsOfState(stateId: string): Promise<string[]>;
   /** M20's one authorised path from a file id to bytes. Undefined when the file cannot be served. */
   signDocument(fileId: string, viewer: StaffViewer): Promise<SignedDocument | undefined>;
+
+  /** The trade behind a trade code (`KMT-7398512-NG`), for logging an arrival by code (U2). */
+  findTradeIdByCode(tradeCode: string): Promise<string | undefined>;
+
+  /** Trade codes for a page of parcels, so an agent reads the reference the parties quote. */
+  tradeCodes(tradeIds: readonly string[]): Promise<Map<string, string>>;
+
+  /**
+   * A `CUSTODY_EVIDENCE` upload ticket with the capture hub stamped on it.
+   *
+   * The hub is this module's to supply (design §7.3): M20 takes `captureHubId` precisely so that a
+   * client never gets to claim one.
+   */
+  createCustodyUploadTicket(input: {
+    uploaderUserId: string;
+    hubId: string;
+    contentType: string;
+  }): Promise<CustodyUploadTicket>;
+
+  /**
+   * Refuses a photo that is not a finished `CUSTODY_EVIDENCE` file captured at this hub.
+   *
+   * Without it an agent could attach any file id they know to a custody event — including another
+   * hub's photo of an intact seal, which is exactly the evidence a custody dispute turns on.
+   */
+  assertCustodyPhoto(fileId: string, hubId: string): Promise<void>;
 }

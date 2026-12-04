@@ -1,13 +1,20 @@
 // Binds the park module's questions (services/ports.ts) to the real barrels. The only file in the module
 // that names `files`, `geo` or the RBAC catalogue.
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type { AppConfig } from '../../../config/env.js';
 import type { Db } from '../../../db/index.js';
 import { ApiError } from '../../../platform/errors.js';
 import type { Logger } from '../../../platform/logger.js';
-import { findFile, grantKycReviewerAccess, retrieveFile, revokeAllGrants } from '../../files/index.js';
+import {
+  createUploadTicket,
+  findFile,
+  grantKycReviewerAccess,
+  retrieveFile,
+  revokeAllGrants,
+} from '../../files/index.js';
 import { cities, getCitiesByIds } from '../../geo/index.js';
 import { rolesWithPermission } from '../../identity/index.js';
+import { trades } from '../../trades/index.js';
 import { parkApplicationDocuments } from './postgres/schema/applications.js';
 import type { ParkPorts } from '../services/ports.js';
 
@@ -75,6 +82,54 @@ export function bindPorts(runtime: PortsRuntime): ParkPorts {
       (await db.select({ id: cities.id }).from(cities).where(eq(cities.stateId, stateId))).map(
         (row) => row.id,
       ),
+
+    findTradeIdByCode: async (tradeCode) => {
+      const [trade] = await db
+        .select({ id: trades.id })
+        .from(trades)
+        .where(eq(trades.tradeCode, tradeCode))
+        .limit(1);
+      return trade?.id;
+    },
+
+    tradeCodes: async (tradeIds) => {
+      if (tradeIds.length === 0) return new Map();
+      const rows = await db
+        .select({ id: trades.id, tradeCode: trades.tradeCode })
+        .from(trades)
+        .where(inArray(trades.id, [...new Set(tradeIds)]));
+      return new Map(rows.map((row) => [row.id, row.tradeCode]));
+    },
+
+    createCustodyUploadTicket: async ({ uploaderUserId, hubId, contentType }) =>
+      createUploadTicket(
+        db,
+        { files: config.files },
+        {
+          uploaderUserId,
+          category: 'CUSTODY_EVIDENCE',
+          // The only class the platform accepts for a custody photo: buyer, seller and the assigned
+          // reviewer, resolved through case grants (M20 D2).
+          visibility: 'PRIVATE_CASE',
+          contentType,
+          // Design §7.3: the hub comes from the agent's assignment, never from the request.
+          captureHubId: hubId,
+          scope: 'LOGISTICS',
+        },
+      ),
+
+    assertCustodyPhoto: async (fileId, hubId) => {
+      const file = await findFile(db, fileId);
+      const refuse = (detail: string): never => {
+        throw new ApiError(422, 'VALIDATION_FAILED', 'That photo cannot be used as custody evidence', detail);
+      };
+      if (!file || file.status !== 'ACTIVE') refuse('Upload the photo again and retry.');
+      if (file?.category !== 'CUSTODY_EVIDENCE') refuse('Only a custody photo can be attached here.');
+      if (file?.captureHubId !== hubId) refuse('That photo was not taken at this hub.');
+      if (file?.uploadState !== 'READY') {
+        refuse('The photo has not finished uploading yet. Wait a moment and retry.');
+      }
+    },
 
     signDocument: async (fileId, viewer) => {
       try {
