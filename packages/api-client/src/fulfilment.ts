@@ -68,6 +68,95 @@ export const shipSelfArranged = defineEndpoint({
   schema: { params: tradeParams, body: selfArrangedBodySchema, response: tradeViewSchema },
 });
 
+// --- the Park branch (F-062, T-093) -------------------------------------------------------------
+//
+// No money anywhere (C23): the cash handling fee is settled between the buyer and the agent at the counter, and
+// no field below carries an amount. A PIN travels only to the party whose leg it is — the seller's drop-off PIN
+// on the ship answer, the buyer's pickup PIN on their own handover read — and the request can never name a leg.
+
+/** A Park hub as both Park answers carry it: where it is, when it is open, and nothing else. */
+export const parkHubSchema = z.object({
+  id: z.uuid(),
+  code: z.string(),
+  name: z.string(),
+  branch: z.string(),
+  cityId: z.uuid(),
+  addressLine: z.string(),
+  landmark: z.string().nullable(),
+  operatingHours: z.string().nullable(),
+});
+export type ParkHub = z.infer<typeof parkHubSchema>;
+
+/**
+ * X2's choice. `destinationHubId` is the hub the buyer will collect from; `originHubId` is the hub the seller
+ * will drop the parcel at, and omitting it means they will carry it to the collection hub themselves.
+ */
+export const parkShipmentBodySchema = z.object({
+  destinationHubId: z.uuid(),
+  originHubId: z.uuid().optional(),
+  waybill: z.string().optional(),
+  transitCarrier: z.string().optional(),
+  driverPhone: z.string().optional(),
+  vehiclePlate: z.string().optional(),
+});
+export type ParkShipmentBody = z.infer<typeof parkShipmentBodySchema>;
+
+/**
+ * The parcel the choice created, with the seller's own drop-off PIN.
+ *
+ * The trade does not ship here: it stays funded and awaiting shipment until a hub agent logs the parcel in,
+ * because until then the seller still has the item. Retrying answers with the same parcel and the same PIN.
+ */
+export const parkShipmentSchema = z.looseObject({
+  parcel: z.looseObject({
+    id: z.uuid(),
+    status: z.string(),
+    dropoffPin: z.string(),
+    dropoffHub: parkHubSchema,
+    collectionHub: parkHubSchema,
+  }),
+});
+export type ParkShipment = z.infer<typeof parkShipmentSchema>;
+
+export const shipViaPark = defineEndpoint({
+  method: 'post',
+  path: '/trades/:id/ship/park',
+  scope: 'CONSUMER',
+  retryable: true,
+  schema: { params: tradeParams, body: parkShipmentBodySchema, response: parkShipmentSchema },
+});
+
+/**
+ * AB1 and AB2: your hub and your own PIN on a trade going through Park.
+ *
+ * `leg` is the reader's role's — `DROPOFF` for the seller, `PICKUP` for the buyer — and `pin` is null once
+ * three wrong attempts have locked it, because then there is nothing left to show. 404 on a trade that is not
+ * going through Park.
+ */
+export const parkHandoverSchema = z.looseObject({
+  tradeId: z.uuid(),
+  parcelId: z.uuid(),
+  status: z.string(),
+  yourRole: z.string(),
+  leg: z.enum(['DROPOFF', 'PICKUP']),
+  pin: z.string().nullable(),
+  pinLocked: z.boolean(),
+  pinVerified: z.boolean(),
+  attemptsRemaining: z.number().int(),
+  dropoffHub: parkHubSchema,
+  collectionHub: parkHubSchema,
+  /** True when one hub is both ends of the journey, so the parcel never travels. */
+  sameHub: z.boolean(),
+});
+export type ParkHandover = z.infer<typeof parkHandoverSchema>;
+
+export const getParkHandover = defineEndpoint({
+  method: 'get',
+  path: '/trades/:id/park-handover',
+  scope: 'CONSUMER',
+  schema: { params: tradeParams, response: parkHandoverSchema },
+});
+
 /** The seller says the item arrived (SHIPPED only); the buyer is asked to confirm. Answers with the trade. */
 export const reportDelivered = defineEndpoint({
   method: 'post',

@@ -30,10 +30,12 @@ import {
   acceptDeliveryExtension,
   confirmDelivery,
   declineDeliveryExtension,
+  getParkHandover,
   getShipOptions,
   reportDelivered,
   requestDeliveryExtension,
   shipSelfArranged,
+  shipViaPark,
 } from '../fulfilment.js';
 import { getFile } from '../files.js';
 import { ProblemError } from '../problems.js';
@@ -52,6 +54,7 @@ export const tradeKeys = {
   deliveryDeadline: (id: string) => ['trades', id, 'delivery-deadline'] as const,
   inspection: (id: string) => ['trades', id, 'inspection'] as const,
   shipOptions: (id: string) => ['trades', id, 'ship-options'] as const,
+  parkHandover: (id: string) => ['trades', id, 'park-handover'] as const,
 };
 
 export const tradeQueryOptions = (client: ApiClient, id: string) => ({
@@ -171,6 +174,41 @@ export function useShipSelfArranged() {
       void queryClient.invalidateQueries({ queryKey: tradeKeys.activity(trade.id) });
       void queryClient.invalidateQueries({ queryKey: ['trades', 'list'] });
     },
+  });
+}
+
+/**
+ * Ships the trade through a Park hub (X2).
+ *
+ * The answer is the parcel and the seller's own drop-off PIN, not a trade: the trade stays funded until a hub
+ * agent logs the parcel in, so the trade itself is refetched rather than written from here. Retrying with the
+ * same key answers with the same parcel and the same PIN.
+ */
+export function useShipViaPark() {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string } & EndpointInput<typeof shipViaPark>['body']) =>
+      client.call(shipViaPark, { params: { id }, body }),
+    onSuccess: (_result, variables) => {
+      void queryClient.invalidateQueries({ queryKey: tradeKeys.one(variables.id) });
+    },
+  });
+}
+
+/**
+ * Your own hub and your own handover PIN on a trade going through Park (AB1, AB2).
+ *
+ * 404 on a trade that is not going through Park, which is a settled answer rather than a failure to retry, so
+ * the query does not retry and a screen reads `isError` as "this trade has no parcel".
+ */
+export function useParkHandover(id: string, enabled = true) {
+  const client = useApiClient();
+  return useQuery({
+    queryKey: tradeKeys.parkHandover(id),
+    queryFn: ({ signal }) => client.call(getParkHandover, { params: { id } }, { signal }),
+    enabled,
+    retry: false,
   });
 }
 
