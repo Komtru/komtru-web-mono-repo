@@ -1,7 +1,7 @@
 # F-031 — Lifecycle exceptions: expiry, withdrawal and inspection updates
 
 - **Result:** **PASS**
-- **Ran:** 2026-12-03T22:27:43.421Z
+- **Ran:** 2026-12-04T09:57:09.318Z
 - **App:** https://staging.komtru.com (target `app`) against https://staging-api.komtru.com
 - **Persona:** buyer — @stagingcheckbuyer, staging-check-buyer@komtru.invalid
 - **Side effects:**
@@ -30,7 +30,7 @@ A buyer can withdraw a trade request they sent before the other side answers: th
 13. pass — fill label:What are you buying?
 14. pass — fill label:Agreed price
 15. pass — the trade standard was matched
-16. pass — the buyer is not restricted
+16. pass — the account may take the buyer side of a trade
 17. pass — click button:Continue
 18. pass — see “Item & delivery”
 19. skip — fill label:Name for this address
@@ -102,6 +102,10 @@ A buyer can withdraw a trade request they sent before the other side answers: th
 64. pass — it is filed under the ended trades
 65. pass — the filter found it
 66. pass — screenshot SP-M21-history-cancelled
+
+## What this run found
+
+- A history row never names the item. It carries the counterparty, the amount and the outcome — so a person scanning their past trades cannot see WHAT was traded, while the search box directly above it offers to “Search by item, seller or code”.
 
 ## Screenshots
 

@@ -143,15 +143,20 @@ try {
     const handle = persona.username.toLowerCase();
 
     await client.query('begin');
-    const existing = await client.query('select id from identity.users where username = $1', [handle]);
+    const existing = await client.query('select id, public_id from identity.users where username = $1', [
+      handle,
+    ]);
     const userId = existing.rows[0]?.id ?? randomUUID();
+    // The `KMT-U-…` the console asks a reviewer for. Printed below because no consumer screen shows
+    // it, so a walk that has to name a persona to staff can only learn it from here.
+    const publicId = existing.rows[0]?.public_id ?? generatePublicId();
     if (existing.rowCount === 0) {
       await client.query(
         `insert into identity.users (id, public_id, username, username_skeleton, username_set_at, status,
                                      verification_level, discoverable_by_username, terms_version, privacy_version,
                                      consent_recorded_at, registered_via)
          values ($1,$2,$3,$4, now(), 'ACTIVE', 'CONTACT_VERIFIED', true, $5, $6, now(), 'staging-check')`,
-        [userId, generatePublicId(), handle, skeleton(handle), termsVersion, privacyVersion],
+        [userId, publicId, handle, skeleton(handle), termsVersion, privacyVersion],
       );
     } else {
       await client.query(
@@ -213,6 +218,7 @@ try {
     ids.set(persona.id, userId);
     console.log(
       `${persona.id}: @${handle} ready (${existing.rowCount === 0 ? 'created' : 'refreshed'})` +
+        `; reference ${publicId}` +
         (extras.length === 0 ? '' : `; ${extras.join('; ')}`),
     );
   }

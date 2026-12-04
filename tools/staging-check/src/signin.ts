@@ -16,13 +16,14 @@ import type { Page } from '@playwright/test';
 
 import { passwordFor, type Persona } from './personas.ts';
 import { assertStagingUrl } from './targets.ts';
+import { click } from './walk.ts';
 import { msUntilNextStep, totpNow, totpSecretFor } from './totp.ts';
 
 export interface SignInProfile {
   /** Where the form lives on this app. */
   path: string;
-  /** The button that submits the identifier and the password. */
-  submit: RegExp;
+  /** The words on the button that submits the identifier and the password. */
+  submit: string;
   /** What the identifier field is filled with: the apps differ in what they ask for. */
   identifier: (persona: Persona) => string;
   /**
@@ -31,7 +32,7 @@ export interface SignInProfile {
    * produced, so a staff persona without a seeded factor cannot be signed in at all and should say
    * so plainly rather than time out on a field that never appears.
    */
-  mfa?: { required: boolean; submit: RegExp };
+  mfa?: { required: boolean; submit: string };
 }
 
 /**
@@ -47,20 +48,20 @@ export interface SignInProfile {
 export const SIGN_IN: Readonly<Record<string, SignInProfile>> = Object.freeze({
   app: {
     path: '/login',
-    submit: /^log in$/i,
+    submit: 'Log in',
     identifier: (persona) => persona.username,
   },
   ops: {
     path: '/sign-in',
-    submit: /^continue$/i,
+    submit: 'Continue',
     identifier: (persona) => persona.username,
-    mfa: { required: true, submit: /^sign in$/i },
+    mfa: { required: true, submit: 'Sign in' },
   },
   logistics: {
     path: '/sign-in',
     // The portal's field is labelled "Email or phone"; the backend accepts a handle too, but the
     // email is what the label asks for and what a real operator would type.
-    submit: /^sign in$/i,
+    submit: 'Sign in',
     identifier: (persona) => persona.email,
   },
 });
@@ -102,15 +103,24 @@ export async function signIn(
     await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => undefined);
     await typeInto(page, 'input[autocomplete="username"]', profile.identifier(persona));
     await typeInto(page, 'input[autocomplete="current-password"]', secret);
-    await page.getByRole('button', { name: profile.submit }).first().click({ timeout: 20_000 });
+    await click(page, `button:${profile.submit}`);
   } catch (error) {
     const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);
     return `The sign-in form at ${loginUrl} could not be filled in: ${reason}`;
   }
 
   if (profile.mfa !== undefined && seed !== null) {
-    const refused = await presentCode(page, profile, seed);
-    if (refused !== null) return `${persona.id}: ${refused}`;
+    // In its own try, because everything inside it can throw a Playwright timeout and the catch above
+    // has already closed. A throw here used to come out of `signIn` uncaught and end the whole run
+    // with a stack trace, when the thing that happened — the console's second screen did not behave —
+    // is exactly the kind of finding this harness exists to report as a sentence.
+    try {
+      const refused = await presentCode(page, profile, seed);
+      if (refused !== null) return `${persona.id}: ${refused}`;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);
+      return `${persona.id}: the two-step screen at ${profile.path} could not be completed: ${reason}`;
+    }
   }
 
   // The app navigates away from its sign-in path on success. A failure leaves the form up with its
@@ -147,7 +157,10 @@ export async function signIn(
 async function presentCode(page: Page, profile: SignInProfile, seed: string): Promise<string | null> {
   const field = page.locator('input[autocomplete="one-time-code"]').first();
   try {
-    await field.waitFor({ state: 'visible', timeout: 25_000 });
+    // 60s, not 25s: on a cold staging backend the console's POST /api/auth/login has taken over half
+    // a minute to answer, and a harness that gives up first reports a two-step screen that "never
+    // appeared" when the only thing wrong was that nothing had woken the API up yet.
+    await field.waitFor({ state: 'visible', timeout: 60_000 });
   } catch {
     return profile.mfa?.required === true
       ? 'the password was accepted but the two-step screen never appeared. Either the account holds no ' +
@@ -158,13 +171,17 @@ async function presentCode(page: Page, profile: SignInProfile, seed: string): Pr
   for (let attempt = 0; attempt < 2; attempt += 1) {
     if (attempt > 0) await page.waitForTimeout(msUntilNextStep() + 1_000);
     await typeInto(page, 'input[autocomplete="one-time-code"]', totpNow(seed));
-    await page
-      .getByRole('button', { name: profile.mfa?.submit ?? /^sign in$/i })
-      .first()
-      .click({ timeout: 20_000 });
-    await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
-    const stillAsking = await field.isVisible().catch(() => false);
-    if (!stillAsking) return null;
+    await click(page, `button:${profile.mfa?.submit ?? 'Sign in'}`);
+    // Wait for the SCREEN to answer, not for the network to go quiet. Asking `isVisible` straight
+    // after the press samples a React tree that has not unmounted yet, reads a code field that is on
+    // its way out as "still asking", and sends the harness round for a second attempt it does not
+    // need — which then times out looking for a field on the page it successfully signed in to.
+    // Accepted means the field goes away; refused means it stays, with the form's own message.
+    const accepted = await field
+      .waitFor({ state: 'detached', timeout: 25_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (accepted || !(await field.isVisible().catch(() => false))) return null;
   }
   return 'the authenticator code was refused twice. The seed the harness holds is not the one sealed onto the account.';
 }

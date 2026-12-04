@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { assertSafeRecipient, PERSONAS, UnsafeRecipient, passwordFor, personaFor } from '../src/personas.ts';
+import {
+  assertSafeRecipient,
+  PERSONAS,
+  UnsafeRecipient,
+  passwordFor,
+  personaFor,
+  referenceOf,
+} from '../src/personas.ts';
 import { TARGET_IDS } from '../src/targets.ts';
 import { describeStep, looksAddressable, type Step } from '../src/walk.ts';
 import { NoSuchWalk, WALKS, walkFor } from '../src/walks.ts';
@@ -106,6 +113,19 @@ describe('persona safety', () => {
     const courier = PERSONAS.find((persona) => persona.id === 'logistics');
     expect(courier?.logisticsCompany?.name).toBeTruthy();
     expect(courier?.logisticsCompany?.name).not.toMatch(/komtru park/i);
+  });
+
+  it('carries the account reference a walk has to type into the console, for every provisioned persona', () => {
+    // Not cosmetic: F-052 names the buyer to staff by this string, and no consumer screen shows it, so a
+    // registry row without one means that walk cannot run at all.
+    for (const persona of PERSONAS.filter((candidate) => candidate.provisioned)) {
+      expect(persona.reference, persona.id).toMatch(/^KMT-U-[A-Z0-9]+$/);
+    }
+    expect(referenceOf('buyer')).toBe(personaFor('buyer').reference);
+  });
+
+  it('says what to do about a persona whose reference nobody has copied over yet', () => {
+    expect(() => referenceOf('merchant')).toThrow(/never been provisioned/);
   });
 
   it('reads the password from the environment and holds none itself', () => {

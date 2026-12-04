@@ -9,6 +9,7 @@ import {
   UnknownActor,
   actorFor,
   actorsOf,
+  click,
   resolve,
   runCleanup,
   runWalk,
@@ -110,7 +111,13 @@ describe('running steps across two contexts', () => {
     const outcome = await runWalk(steps, deps);
     expect(outcome.steps.every((step) => step.ok)).toBe(true);
     expect(deps.calls['buyer']).toEqual(['goto https://staging.komtru.com/trades']);
-    expect(deps.calls['seller']).toEqual(['goto https://staging.komtru.com/trades', 'click button']);
+    // The click waits for the control before pressing it, so that a target which was never on the
+    // screen fails loudly instead of being forgiven as "the press made it go".
+    expect(deps.calls['seller']).toEqual([
+      'goto https://staging.komtru.com/trades',
+      'waitFor button',
+      'click button',
+    ]);
   });
 
   it('records who did what, but only when there is more than one of them', async () => {
@@ -182,6 +189,68 @@ describe('naming the thing on the screen', () => {
   });
 });
 
+describe('clicking a button that renames itself', () => {
+  // The console's buttons carry a busy label: "Sign in" becomes "Checking…" the moment it is pressed.
+  // Playwright re-resolves the locator mid-click, finds no button under the old name, and times out on
+  // a press that already landed. A run was lost to that, reported as a sign-in that "could not be
+  // completed" while the screenshot showed the signed-in console.
+  const pageWhere = (options: { remaining: number; everThere?: boolean }) => {
+    const calls: string[] = [];
+    return {
+      calls,
+      page: {
+        getByRole: () => ({
+          first: () => ({
+            waitFor: () => {
+              calls.push('waitFor');
+              return options.everThere === false
+                ? Promise.reject(new Error('locator.waitFor: Timeout 20000ms exceeded.'))
+                : Promise.resolve(undefined);
+            },
+            click: () => {
+              calls.push('click');
+              return Promise.reject(new Error('locator.click: Timeout 20000ms exceeded.'));
+            },
+          }),
+          count: () => Promise.resolve(options.remaining),
+        }),
+      } as never,
+    };
+  };
+
+  it('accepts the click when the control is gone, because the press is what made it go', async () => {
+    const { page, calls } = pageWhere({ remaining: 0 });
+    await expect(click(page, 'button:Sign in')).resolves.toBeUndefined();
+    expect(calls).toEqual(['waitFor', 'click']);
+  });
+
+  it('refuses to forgive a control that was never on the screen at all', async () => {
+    // The bug this is here for: forgiving any unfindable target reported "lift the trade hold — pass"
+    // in a run whose walk never applied one, which is a pass for an undo that never ran.
+    const { page, calls } = pageWhere({ remaining: 0, everThere: false });
+    await expect(click(page, 'button:Lift early')).rejects.toThrow(/Timeout/);
+    expect(calls).toEqual(['waitFor']);
+  });
+
+  it('still fails when the button is sitting there under its own name', async () => {
+    const { page } = pageWhere({ remaining: 1 });
+    await expect(click(page, 'button:Sign in')).rejects.toThrow(/Timeout/);
+  });
+
+  it('never swallows an error that is not a timeout', async () => {
+    const page = {
+      getByRole: () => ({
+        first: () => ({
+          waitFor: () => Promise.resolve(undefined),
+          click: () => Promise.reject(new Error('strict mode violation: 2 elements')),
+        }),
+        count: () => Promise.resolve(0),
+      }),
+    } as never;
+    await expect(click(page, 'button:Sign in')).rejects.toThrow(/strict mode violation/);
+  });
+});
+
 describe('the sign-in profiles', () => {
   it('has one for every target, because guessing one is how a walk passes with no session', () => {
     for (const id of TARGET_IDS) expect(() => signInProfile(id)).not.toThrow();
@@ -199,6 +268,7 @@ describe('the sign-in profiles', () => {
 
   it('demands a second factor on the console and nowhere else', () => {
     expect(SIGN_IN['ops']?.mfa?.required).toBe(true);
+    expect(SIGN_IN['ops']?.mfa?.submit).toBe('Sign in');
     expect(SIGN_IN['app']?.mfa).toBeUndefined();
     expect(SIGN_IN['logistics']?.mfa).toBeUndefined();
   });

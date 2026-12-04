@@ -1,7 +1,7 @@
 # F-065 — Logistics companies, teams and the partner portal
 
 - **Result:** **PASS**
-- **Ran:** 2026-12-03T19:48:04.348Z
+- **Ran:** 2026-12-04T10:03:53.451Z
 - **App:** https://staging-logistics.komtru.com (target `logistics`) against https://staging-api.komtru.com
 - **Persona:** logistics — @stagingcheckcourier, staging-check-logistics@komtru.invalid
 - **Side effects:**

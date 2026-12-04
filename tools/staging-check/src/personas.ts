@@ -25,6 +25,19 @@ export interface Persona {
   id: string;
   /** The handle, which is also the persona's passport slug. */
   username: string;
+  /**
+   * The `KMT-U-…` on the account — what the TrustOps console asks a reviewer to type to find a person.
+   *
+   * A database fact, not a constant: the provisioner prints it on the persona's line, and that is the
+   * only way to learn it, because NO CONSUMER SCREEN SHOWS IT. The console's own helper text calls it
+   * "the reference on their account", and the account, verification, trust-history and passport screens
+   * were all read on 2026-12-04 without finding it anywhere — it surfaces only on the notice a
+   * suspended person is shown, which is after the fact. That gap is recorded against F-052.
+   *
+   * So: if staging's database is ever rebuilt, these change, and the walk that types one fails at the
+   * console's "we could not find that person". Re-run the provisioner and copy the new line.
+   */
+  reference?: string;
   email: string;
   phone: string;
   displayName: string;
@@ -73,6 +86,7 @@ export const PERSONAS: readonly Persona[] = Object.freeze([
   {
     id: 'buyer',
     username: 'stagingcheckbuyer',
+    reference: 'KMT-U-QGK77N',
     email: `staging-check-buyer@${SAFE_EMAIL_DOMAIN}`,
     phone: `${SAFE_PHONE_PREFIX}101`,
     displayName: 'Staging Check Buyer',
@@ -83,6 +97,7 @@ export const PERSONAS: readonly Persona[] = Object.freeze([
   {
     id: 'seller',
     username: 'stagingcheckseller',
+    reference: 'KMT-U-89DCFX',
     email: `staging-check-seller@${SAFE_EMAIL_DOMAIN}`,
     phone: `${SAFE_PHONE_PREFIX}102`,
     displayName: 'Staging Check Seller',
@@ -103,6 +118,7 @@ export const PERSONAS: readonly Persona[] = Object.freeze([
   {
     id: 'trustops',
     username: 'stagingcheckstaff',
+    reference: 'KMT-U-PY0XQ3',
     email: `staging-check-staff@${SAFE_EMAIL_DOMAIN}`,
     phone: `${SAFE_PHONE_PREFIX}104`,
     displayName: 'Staging Check TrustOps',
@@ -117,6 +133,7 @@ export const PERSONAS: readonly Persona[] = Object.freeze([
   {
     id: 'logistics',
     username: 'stagingcheckcourier',
+    reference: 'KMT-U-BJEBMS',
     email: `staging-check-logistics@${SAFE_EMAIL_DOMAIN}`,
     phone: `${SAFE_PHONE_PREFIX}105`,
     displayName: 'Staging Check Courier',
@@ -145,6 +162,25 @@ export function personaFor(id: string): Persona {
     );
   }
   return persona;
+}
+
+/**
+ * The reference a walk types into the console to name this persona, or a refusal that says what to do.
+ *
+ * Separate from `personaFor` because a missing reference is a different problem from a missing persona
+ * and has a different fix: one needs provisioning, the other needs the reference copied off the
+ * provisioner's output into the registry.
+ */
+export function referenceOf(id: string): string {
+  const persona = personaFor(id);
+  if (persona.reference === undefined || persona.reference === '') {
+    throw new Error(
+      `Persona "${id}" has no account reference in the registry, so no walk can name it to staff. ` +
+        'Run tools/staging-check/scripts/provision-personas.mjs: it prints "reference KMT-U-…" on the ' +
+        "persona's line. Copy that into the registry row (see docs/runbooks/staging-check.md).",
+    );
+  }
+  return persona.reference;
 }
 
 /**

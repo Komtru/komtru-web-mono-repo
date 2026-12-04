@@ -84,8 +84,31 @@ not a permanent fact.
 | `buyer`     | `@stagingcheckbuyer`    | `staging-check-buyer@komtru.invalid`     | app       | The reader in every read-only walk        | provisioned     |
 | `seller`    | `@stagingcheckseller`   | `staging-check-seller@komtru.invalid`    | app       | The subject of F-016's Trust Passport     | provisioned     |
 | `merchant`  | `@stagingcheckmerchant` | `staging-check-merchant@komtru.invalid`  | app       | Storefront and merchant-application walks | not provisioned |
-| `trustops`  | `@stagingcheckstaff`    | `staging-check-staff@komtru.invalid`     | ops       | TrustOps console walks                    | not provisioned |
-| `logistics` | `@stagingcheckcourier`  | `staging-check-logistics@komtru.invalid` | logistics | Partner portal walks                      | not provisioned |
+| `trustops`  | `@stagingcheckstaff`    | `staging-check-staff@komtru.invalid`     | ops       | TrustOps console walks                    | provisioned     |
+| `logistics` | `@stagingcheckcourier`  | `staging-check-logistics@komtru.invalid` | logistics | Partner portal walks                      | provisioned     |
+
+Two personas carry more than a password. `trustops` holds a **TOTP authenticator** — the console demands a second
+factor of every staff session (`IDENTITY_STAFF_REQUIRE_MFA=true`), so the seed is sealed onto the account by the
+provisioner and exported to the harness as `KOMTRU_STAGING_CHECK_TOTP_TRUSTOPS`; it also holds `DISPUTE_REVIEWER`
+and `FRAUD_ANALYST`, the two narrow roles F-035 and F-052 need, and deliberately not `SUPER_ADMIN`. `logistics`
+belongs to its own company, "Staging Check Logistics", as an ADMIN — never to Komtru Park, whose members the
+portal bounces out.
+
+### The account reference
+
+Each provisioned persona's row also carries a `reference`: the `KMT-U-…` the TrustOps console asks a reviewer to
+type to find a person. It is a **staging database fact**, not a constant. The provisioner prints it:
+
+```
+buyer: @stagingcheckbuyer ready (refreshed); reference KMT-U-QGK77N
+```
+
+Copy it into the registry row. If staging's database is ever rebuilt the references change, and the walk that
+types one fails at the console's "we could not find that person" — re-run the provisioner and copy the new line.
+
+It lives in the registry because **no consumer screen shows it.** Account, verification, trust history and the
+Trust Passport were all read on 2026-12-04 without finding it; it surfaces only on the notice a suspended person
+is given. That is recorded as a finding against F-052, and it is also why a walk cannot simply read it off a page.
 
 All five share `KOMTRU_STAGING_CHECK_PASSWORD` unless a `KOMTRU_STAGING_CHECK_PASSWORD_<ID>` is set. A persona
 marked "not provisioned" fails loudly when a walk names it, rather than at the login form.
@@ -108,8 +131,27 @@ ssh -i ~/.ssh/komtru-ec2 ubuntu@staging-api.komtru.com \
 # The password and the registry travel together on stdin, so neither is an argument another
 # process on the host could read out of `ps`.
 node --experimental-strip-types tools/staging-check/src/cli.ts --personas-json > /tmp/personas.json
-python3 -c 'import json,re,sys;pw=[m.group(1) for m in (re.match(r"^KOMTRU_STAGING_CHECK_PASSWORD=(.*)$",l.strip()) for l in open("docs/specs/backend-apis.env")) if m][0];p=[x for x in json.load(open("/tmp/personas.json")) if x["provisioned"]];json.dump({"password":pw,"personas":p},sys.stdout)' \
-  | ssh -i ~/.ssh/komtru-ec2 ubuntu@staging-api.komtru.com 'sudo -u komtru node /srv/komtru/provision-personas.mjs'
+# The password, the authenticator seeds and the registry travel together on stdin, so none of them is
+# an argument another process on the host could read out of `ps`.
+python3 -c '
+import json, re, sys
+env = {}
+for line in open("docs/specs/backend-apis.env"):
+    m = re.match(r"^([A-Z0-9_]+)=(.*)$", line.strip())
+    if m: env[m.group(1)] = m.group(2).strip("\"\x27")
+rows = [r for r in json.load(open("/tmp/personas.json")) if r["provisioned"]]
+totp = {r["id"]: env[k] for r in rows for k in ["KOMTRU_STAGING_CHECK_TOTP_" + r["id"].upper()] if env.get(k)}
+json.dump({"password": env["KOMTRU_STAGING_CHECK_PASSWORD"], "totp": totp, "personas": rows}, sys.stdout)
+' | ssh -i ~/.ssh/komtru-ec2 ubuntu@staging-api.komtru.com 'sudo -u komtru node /srv/komtru/provision-personas.mjs'
+```
+
+It prints one line per persona — the handle, whether it was created or refreshed, the account reference, and
+anything extra it sealed or attached:
+
+```
+buyer: @stagingcheckbuyer ready (refreshed); reference KMT-U-QGK77N
+trustops: @stagingcheckstaff ready (refreshed); reference KMT-U-PY0XQ3; authenticator refreshed
+trustops: roles DISPUTE_REVIEWER, FRAUD_ANALYST in force
 ```
 
 It refuses to run unless the host issues tokens as `https://staging-api.komtru.com`, and refuses any persona
@@ -127,9 +169,27 @@ A walk is data in `tools/staging-check/src/walks.ts`, keyed by the feature id. F
   cannot be written, the walk is not understood yet.
 - **`sideEffects`** — everything the walk writes, moves or sends on staging. `[]` means it only reads. This is the
   field somebody reads at 2am before running it.
-- **`steps`** — `go`, `click`, `fill`, `waitFor`, `expectText`, `expectNoText`, `expectUrl`, `shot`, in order. The
-  walk stops at the first failing step, because every assertion after it is about a screen the user never reached.
+- **`steps`** — `go`, `click`, `fill`, `select`, `waitFor`, `expectText`, `expectNoText`, `expectUrl`, `shot`, in
+  order. The walk stops at the first failing step, because every assertion after it is about a screen the user
+  never reached.
 - **`status`** — `implemented` or `stub`.
+
+Four more fields matter once a walk does anything:
+
+- **`alsoAs`** — further personas, each signed in in a browser context of its own. A step's `actor` says who
+  performs it. This is what makes a two-party feature provable: F-052 holds a staff session on the console and a
+  consumer session on the app at the same time, and asserts that one acted on the other.
+- **`cleanup`** — steps that run after the walk, **pass or fail**, to put staging back. Every undo is attempted
+  even after one fails, and a failed clean-up turns the whole run red. F-052's lifts the trade hold it applied
+  first, before anything else, because a hold left in force stops every later walk that trades.
+- **`findings`** — what the walk found that a pass does not say, one sentence each in a user's words. A check that
+  passes is not a check that found nothing, and these are printed in the record under _What this run found_. A
+  finding left in a code comment is a finding nobody meets again.
+- **`optional: true`** on a step — skip it, and say so in the record, when its control is not on the screen. For
+  one situation only: a control that legitimately appears on one path and not another, where both are a pass. The
+  delivery-address block is the case it exists for — the picker shows its form on an account with no saved
+  address and a chosen address on every run after. **Never on an assertion**: a skipped `expectText` would turn a
+  broken screen into a pass, which is the one thing this harness must not do.
 
 ```ts
 'F-0xx': {
@@ -155,9 +215,8 @@ a deployed app answers a broken read with an empty state that contains none of t
 the record reads as a list of what a user did, and that is its whole value.
 
 A **stub** is a row with `status: 'stub'`, no steps, a filled-in `proves` and `sideEffects`, and a `blockedBy`
-saying what stands in the way. `walkFor` refuses to run one rather than passing it silently. Stubs exist today for
-F-031, F-035, F-052 and F-065 — read them before writing one of those walks, and read `sideEffects` before running
-anything that is not read-only.
+saying what stands in the way. `walkFor` refuses to run one rather than passing it silently. One stub is left:
+**F-035**, and its `blockedBy` says exactly why. Read `sideEffects` before running anything that is not read-only.
 
 ## How a result is recorded
 
@@ -167,51 +226,77 @@ anything that is not read-only.
 - what a pass means, copied from the walk;
 - every step, numbered, with the reason the failing one failed;
 - the side effects the run had on staging;
+- **What this run found**, from the walk's `findings`, on a pass as well as a failure;
 - for a failure, a **What a user sees** section to fill in by hand.
 
 That last section is the point. A failing staging check is a finding about the product, not a bug in the harness,
 until the harness is proven to be the cause — so the record asks for the symptom in a user's words, and the fix
-belongs to the feature's owner. When a check passes, the feature's `Status:` in FEATURE_MAP.md can move from
-`Built, awaiting staging check` to `Done`, and the record is the evidence for that line.
+belongs to the feature's owner. When a check passes, the feature's `Status:` in FEATURE_MAP.md moves to
+`Built, staging check passed`, and the record is the evidence for that line.
+
+**A passed check is not a Done feature.** Done means a user can do the whole thing, and a walk proves the part it
+walks. Every progress note written after one of these runs says, in the same breath, what the run did _not_ prove
+— write yours the same way, or the status is worth less than nothing.
 
 ## What has been proven, and what has not
 
-`F-016 — View a seller's profile and Trust Passport` passed against `https://staging.komtru.com` on 2026-12-03:
-24 of 24 steps, `docs/staging-check/F-016/result.md`. The buyer signs in through the form, reads the seller's
-Trust Passport (I1), the profile's About tab (I2), the Report or Block page (I4) and their own trust history
-(Customer-6).
+Four walks pass. Each one is a statement about one deployment at one time, not a permanent fact — re-run after
+every deploy that touches the feature.
 
-Be exact about what that does **not** prove. The two personas are new accounts with no history, so the record the
-passport draws is the zero state: `0` trades completed, `—` fulfilment rate, `New` active since, score 50, no
-reviews, and the Verified Email and Verified Phone badges. The page renders the record correctly; whether a
-counter moves when a real trade completes is F-016's reputation half, and this walk does not reach it. A walk
-that proved that would need a completed trade on staging, which is F-017 to F-029 and is not read-only.
+| Feature | Steps | Against                         | Last run   |
+| ------- | ----- | ------------------------------- | ---------- |
+| F-016   | 24/24 | `staging.komtru.com`            | 2026-12-04 |
+| F-031   | 66/66 | `staging.komtru.com`            | 2026-12-04 |
+| F-052   | 75/75 | `staging-ops` **and** `staging` | 2026-12-04 |
+| F-065   | 20/20 | `staging-logistics.komtru.com`  | 2026-12-04 |
 
-Also not done yet:
+Be exact about what they do not prove. Each record's own _What a pass means_ is the long form; the short form:
 
-- **Writes of any kind.** Every implemented step reads. No walk funds, cancels, disputes, or submits a form.
-- **The ops and logistics apps.** Both are allowlisted targets and neither has been driven. `staging-ops` and
-  `staging-logistics` were reachable on 2026-12-03 (logistics answers 307 to its own `/sign-in`, so the DNS move
-  the deploy runbook left open has happened), but no persona exists on either and the logistics portal's sign-in
-  is a different route with an MFA step.
-- **A second browser context.** Every two-party feature — F-031, F-035, F-065 — needs the buyer and the seller
-  signed in at once. The harness runs one context.
-- **A persona with a real inbox.** Anything that verifies an address, accepts an invitation or follows an email
-  link needs a mailbox that exists. `komtru.invalid` does not deliver, by design. That is an open question for
-  the owner, not a thing to solve by typing a real address into a walk.
+- **F-016** reads a Trust Passport whose record is the zero state — the personas have no trading history, so the
+  page renders `0` trades, `—` fulfilment and `New` active since. Whether a counter moves when a real trade
+  completes is F-016's reputation half, and no walk reaches it. Separately, **no screen sets a username**, so a
+  real seller cannot have a reachable passport at all; the personas have handles only because the provisioner
+  wrote them.
+- **F-031** withdraws a trade that was never funded. IE-03 (inspection extension) needs a funded, shipped and
+  delivered trade; SP-M22 is untouched; expiry cannot be observed on staging at all.
+- **F-052** opens its review **by hand**. Nothing here proves a rule firing — only one rule is seeded — and a
+  FULL_FREEZE cannot be walked, because it needs a second approver who is not the person who asked and the
+  harness has one staff persona. OP-44 and OP-45 are untouched.
+- **F-065** reads without writing. Sending an invitation would send real email, and the console still has no
+  screen for onboarding a logistics company.
+
+**F-035 cannot be walked in one run, and that is a finding about the shape of the check, not about the feature.**
+The staff half is solved — `trustops` signs in to the console and F-052 drives that session end to end — but a
+dispute reaches the queue only when its evidence window closes. Funding is possible (staging holds Paystack
+**test** keys, so the checkout can be driven with a test card); the window cannot be waited out, because
+`disputes.evidence_window_days` is an INTEGER with `min: 1` and `evidenceDeadline` takes whole days, so the
+shortest window the platform can be configured to is **24 hours**. Proving F-035 needs a two-phase check — a
+`stage` run that funds and disputes a trade, and a `decide` run a day later — which is a change to this harness,
+not a walk. Writing the dispute straight into the database would make the check a lie about the thing it checks.
+
+Still true of every walk here:
+
+- **A persona with a real inbox.** Anything that verifies an address, accepts an email invitation or follows an
+  email link needs a mailbox that exists. `komtru.invalid` does not deliver, by design. That is an open question
+  for the owner, not a thing to solve by typing a real address into a walk.
+- **Money.** No walk has funded anything. Staging's Paystack keys are test keys, so a walk could; none does yet,
+  and the first one to try should be read carefully before it runs.
 
 ## Troubleshooting
 
-| Symptom                                                      | Cause and fix                                                                                                                                |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Refusing to run against app.komtru.com: that is production` | Working as intended. Do not add a production host to `TARGETS`.                                                                              |
-| `KOMTRU_STAGING_CHECK_PASSWORD is not set`                   | Export it from `docs/specs/backend-apis.env` (see _One-time setup_).                                                                         |
-| `Persona "trustops" … has never been provisioned`            | Provision it on the host and flip its `provisioned` flag.                                                                                    |
-| `Signing in as buyer … left the browser on /login`           | Either the password on staging is not the one you exported — re-run the provisioner — or the app did not hydrate before the form was filled. |
-| `input[…] would not keep what was typed into it`             | The page never hydrated. Usually a deploy in flight; re-run. If it persists, the app is broken on staging and that is the finding.           |
-| `F-031 is a stub`                                            | By design. The row says what the walk must prove and what it would cost; writing it is the work.                                             |
-| A step times out on text that is plainly on the screen       | `expectText` matches a single text node. A sentence split across elements needs the fragment inside one node, or a `waitFor` on a selector.  |
-| The record says PASS and you do not believe it               | Open the screenshots beside it. They are the only thing that cannot be argued with.                                                          |
+| Symptom                                                      | Cause and fix                                                                                                                                                                                                                       |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Refusing to run against app.komtru.com: that is production` | Working as intended. Do not add a production host to `TARGETS`.                                                                                                                                                                     |
+| `KOMTRU_STAGING_CHECK_PASSWORD is not set`                   | Export it from `docs/specs/backend-apis.env` (see _One-time setup_).                                                                                                                                                                |
+| `Persona "trustops" … has never been provisioned`            | Provision it on the host and flip its `provisioned` flag.                                                                                                                                                                           |
+| `Signing in as buyer … left the browser on /login`           | Either the password on staging is not the one you exported — re-run the provisioner — or the app did not hydrate before the form was filled.                                                                                        |
+| `input[…] would not keep what was typed into it`             | The page never hydrated. Usually a deploy in flight; re-run. If it persists, the app is broken on staging and that is the finding.                                                                                                  |
+| `F-035 is a stub`                                            | By design, and its `blockedBy` says why: the evidence window is a whole day, so no single run can reach it.                                                                                                                         |
+| A click times out on a button that plainly worked            | It renamed itself. "Record decision" becomes "Recording…" mid-press, so the locator stops matching. `click` in `walk.ts` already forgives this — but only for a control it SAW first. If you are hand-rolling a click, do the same. |
+| A click times out on a radio                                 | The ui-kit draws a choice as a card with the real `<input type="radio">` `sr-only` inside it. A person presses the card; `click` sends a `radio:` press to the enclosing `<label>` for exactly this reason.                         |
+| The trade form will not go past "About"                      | The category was not detected from the item name and nothing was chosen, so Continue does nothing and the screen still reads "Choose a category to carry on". Use an item name the detector places, and assert the detection.       |
+| A step times out on text that is plainly on the screen       | `expectText` matches a single text node. A sentence split across elements needs the fragment inside one node, or a `waitFor` on a selector.                                                                                         |
+| The record says PASS and you do not believe it               | Open the screenshots beside it. They are the only thing that cannot be argued with.                                                                                                                                                 |
 
 ## Its own tests
 
