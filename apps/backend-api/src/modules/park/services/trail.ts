@@ -22,9 +22,18 @@ export interface CustodyEventInput {
 }
 
 /**
- * One row of the parcel's custody history. `occurred_at` is the column default, which is Postgres's
- * clock: design §7.2 asks for the server's time on every custody event, and a client's idea of when
- * it scanned a parcel is exactly the thing a custody dispute turns on.
+ * One row of the parcel's custody history, timed by the server.
+ *
+ * `occurred_at` is written as `clock_timestamp()` and NOT left to the column's `now()` default.
+ * `now()` is the TRANSACTION's start time, so the PIN attempt and the receipt that a single drop-off
+ * writes would share it to the microsecond, and the only tiebreak left would be a random uuid — which
+ * means the P0-05 accountability panel could show "released" above "PIN checked" on one page load and
+ * below it on the next. `clock_timestamp()` advances inside a transaction, so the order rows were
+ * written in is the order they read back in. The column default stays as it is; nothing here needs a
+ * migration, but every custody row must be written through this function to inherit the guarantee.
+ *
+ * A client's idea of when it scanned a parcel never appears: that is the thing a custody dispute
+ * turns on, and a park agent's device clock is not evidence.
  */
 export async function recordCustody(tx: Tx, input: CustodyEventInput): Promise<ParkCustodyEvent> {
   const [row] = await tx
@@ -37,13 +46,19 @@ export async function recordCustody(tx: Tx, input: CustodyEventInput): Promise<P
       sealState: input.sealState ?? null,
       photoFileId: input.photoFileId ?? null,
       detail: input.detail ?? {},
+      occurredAt: sql`clock_timestamp()`,
     })
     .returning();
   if (!row) throw new Error('park: a custody event insert returned no row');
   return row;
 }
 
-/** The parcel's timeline, newest first. Paginated by the caller; this takes a limit and an offset. */
+/**
+ * The parcel's timeline, newest first.
+ *
+ * Ordered by `occurred_at` alone-plus-id: `recordCustody` writes a per-statement clock, so this is
+ * the order the events were written in, including two written in one transaction.
+ */
 export async function custodyTimeline(
   tx: Pick<Tx, 'select'>,
   parcelId: string,
