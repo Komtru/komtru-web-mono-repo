@@ -20,6 +20,7 @@ import { publish, type Tx } from '../../../platform/events/publish.js';
 import { PARK_COMPANY_ID, logisticsCompanyMembers } from '../../logistics/index.js';
 import {
   FLAGS_FOR_ACTION,
+  canInspect,
   canMove,
   canRelease,
   custodyHubId,
@@ -394,8 +395,7 @@ export async function inspectParcel(
       action: 'INSPECT',
     });
     // Nothing to inspect before the parcel is in a hub's hands, or after it has left them.
-    const inspectable: ParcelStatus[] = ['AT_SOURCE_HUB', 'AT_DESTINATION_HUB'];
-    if (!inspectable.includes(parcel.status)) throw invalidTransition(parcel.status, 'inspected');
+    if (!canInspect(parcel)) throw invalidTransition(parcel.status, 'inspected');
 
     await deps.ports.assertCustodyPhoto(input.photoFileId, hubId);
 

@@ -5,9 +5,11 @@ import { describe, expect, it } from 'vitest';
 import {
   CUSTODY_FLAGS,
   FLAGS_FOR_ACTION,
+  INSPECTABLE,
   PIN_DIGITS,
   PIN_HMAC_DOMAIN,
   PIN_MAX_ATTEMPTS,
+  canInspect,
   canMove,
   canRelease,
   custodyHubId,
@@ -139,6 +141,14 @@ describe('the state machine, as the services ask it', () => {
 
   it('refuses a release of a parcel that is already released', () => {
     expect(canRelease(parcel({ status: 'RELEASED' }))).toBe(false);
+  });
+
+  it('allows an inspection only while a hub has the parcel in its hands', () => {
+    for (const status of PARCEL_STATUSES) {
+      expect(canInspect(parcel({ status, statusBeforeException: 'AT_SOURCE_HUB' })), status).toBe(
+        INSPECTABLE.includes(status),
+      );
+    }
   });
 });
 

@@ -137,3 +137,14 @@ export const sealRaisesException = (seal: 'INTACT' | 'DAMAGED' | 'TAMPERED'): bo
 
 /** The states a release may be reached from, as the machine sees them (`sameHub` included). */
 export const canRelease = (parcel: ParcelFacts): boolean => canMove(parcel, 'RELEASED');
+
+/**
+ * The states a parcel can be inspected in: the two in which a hub actually has it in its hands.
+ *
+ * An inspection is a judgement rather than a step, so it moves nothing and `canTransition` has no
+ * arrow to ask about — which is exactly why the rule is written here, beside the transitions, and
+ * not as a condition in a service.
+ */
+export const INSPECTABLE: readonly ParcelStatus[] = ['AT_SOURCE_HUB', 'AT_DESTINATION_HUB'];
+
+export const canInspect = (parcel: ParcelFacts): boolean => INSPECTABLE.includes(parcel.status);
