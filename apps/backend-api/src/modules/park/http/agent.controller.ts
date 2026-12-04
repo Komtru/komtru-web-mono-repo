@@ -5,8 +5,10 @@
 // comes from `canTransition`, and the PIN verdict comes from `validatePin`. The one thing it does
 // decide is which 4xx a PIN outcome is, because that is a presentation question — the attempt is
 // already spent and committed by the time it is asked.
+import type { Request } from 'express';
 import type { z } from 'zod';
 import { ApiError } from '../../../platform/errors.js';
+import { IDEMPOTENCY_HEADER } from '../../../platform/http/idempotency.js';
 import { requireUserId, type Actor } from '../../../platform/http/principal.js';
 import type { ParcelStatus } from '../domain/parcel.js';
 import { PIN_MAX_ATTEMPTS, custodyHubId, intakeStep } from '../domain/custody.js';
@@ -44,6 +46,15 @@ export interface AgentHttpDeps {
 const SIGN_IN_AGENT = 'Sign in to the Park agent app';
 
 const caller = (actor: Actor) => ({ userId: requireUserId(actor, SIGN_IN_AGENT) });
+
+/**
+ * The key the client sent, if any.
+ *
+ * The platform gate already replays a COMPLETED response under it. A refusal is not a completed
+ * response — the gate releases its claim when a handler throws — so the PIN service is told the key
+ * too, and answers a retried wrong PIN from the attempt it already charged.
+ */
+const idempotencyKey = (req: Request): string | undefined => req.get(IDEMPOTENCY_HEADER);
 
 /** Design §7.3: a PIN is never shown to an agent, so only its usability travels. */
 const pinStateOf = (pin: Awaited<ReturnType<typeof livePin>>) => ({
@@ -238,7 +249,7 @@ export const custodyEventsHandler = async (
 
 export const arrivalHandler = async (
   deps: AgentHttpDeps,
-  ctx: { actor: Actor },
+  ctx: { actor: Actor; req: Request },
   body: z.output<typeof arrivalBody>,
 ) => {
   const result = await logArrival(deps.custody(), caller(ctx.actor), {
@@ -246,6 +257,7 @@ export const arrivalHandler = async (
     pin: body.pin,
     sealState: body.sealState,
     photoFileId: body.photoFileId,
+    idempotencyKey: idempotencyKey(ctx.req),
   });
   if (result.outcome !== 'RECEIVED') {
     return pinRefusal(
@@ -311,11 +323,15 @@ export const dispatchHandler = async (
 
 export const releaseHandler = async (
   deps: AgentHttpDeps,
-  ctx: { actor: Actor },
+  ctx: { actor: Actor; req: Request },
   parcelId: string,
   body: z.output<typeof releaseBody>,
 ) => {
-  const result = await releaseParcel(deps.custody(), caller(ctx.actor), { parcelId, pin: body.pin });
+  const result = await releaseParcel(deps.custody(), caller(ctx.actor), {
+    parcelId,
+    pin: body.pin,
+    idempotencyKey: idempotencyKey(ctx.req),
+  });
   if (result.outcome !== 'RELEASED') {
     return pinRefusal(
       result.outcome,

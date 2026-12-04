@@ -244,6 +244,8 @@ export interface CustodyResult {
 
 export interface ArrivalInput {
   reference: string;
+  /** The caller's `Idempotency-Key`, so a retry does not re-charge the drop-off attempt. */
+  idempotencyKey?: string | undefined;
   /** Required on the source leg: the seller's drop-off PIN. Ignored on the destination leg. */
   pin?: string | undefined;
   sealState?: SealState | undefined;
@@ -304,6 +306,7 @@ export async function logArrival(
         hubId: step.hubId,
         actorAgentId: agent.id,
         alreadyDone: false,
+        idempotencyKey: input.idempotencyKey,
       });
       switch (result.outcome) {
         case 'WRONG':
@@ -525,7 +528,7 @@ export type ReleaseResult =
 export async function releaseParcel(
   deps: CustodyDeps,
   caller: AgentCaller,
-  input: { parcelId: string; pin: string },
+  input: { parcelId: string; pin: string; idempotencyKey?: string | undefined },
 ): Promise<ReleaseResult> {
   return deps.db.transaction(async (tx) => {
     const parcel = await lockParcel(tx, input.parcelId);
@@ -551,6 +554,7 @@ export async function releaseParcel(
       hubId,
       actorAgentId: agent.id,
       alreadyDone,
+      idempotencyKey: input.idempotencyKey,
     });
 
     switch (result.outcome) {

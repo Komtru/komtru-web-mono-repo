@@ -369,6 +369,35 @@ describe.runIf(infraEnabled)('custody operations (T-092)', () => {
       expect(await custodyKinds(parcelId)).toEqual(Array(PIN_MAX_ATTEMPTS).fill('PIN_ATTEMPT'));
     });
 
+    it('charges a wrong attempt once per Idempotency-Key, however many times the client retries', async () => {
+      const { custody, caller, parcelId } = await scene({ status: 'AT_DESTINATION_HUB' });
+      const pin = await newPin(custody, parcelId, 'PICKUP');
+      const wrong = pin === '0000' ? '1111' : '0000';
+      const key = randomUUID();
+
+      const first = await releaseParcel(custody, caller, { parcelId, pin: wrong, idempotencyKey: key });
+      const retry = await releaseParcel(custody, caller, { parcelId, pin: wrong, idempotencyKey: key });
+
+      expect(retry).toEqual(first);
+      expect((await pinRow(parcelId, 'PICKUP'))?.attempts_count).toBe(1);
+      expect(await custodyKinds(parcelId)).toEqual(['PIN_ATTEMPT']);
+
+      // A NEW key is a new guess and does cost an attempt.
+      await releaseParcel(custody, caller, { parcelId, pin: wrong, idempotencyKey: randomUUID() });
+      expect((await pinRow(parcelId, 'PICKUP'))?.attempts_count).toBe(2);
+    });
+
+    it('charges a keyless repeat, because nothing can tell it from a second guess', async () => {
+      const { custody, caller, parcelId } = await scene({ status: 'AT_DESTINATION_HUB' });
+      const pin = await newPin(custody, parcelId, 'PICKUP');
+      const wrong = pin === '0000' ? '1111' : '0000';
+
+      await releaseParcel(custody, caller, { parcelId, pin: wrong });
+      await releaseParcel(custody, caller, { parcelId, pin: wrong });
+
+      expect((await pinRow(parcelId, 'PICKUP'))?.attempts_count).toBe(2);
+    });
+
     it('charges the attempt even when the caller gives up, because it is charged before the compare', async () => {
       const { custody, caller, parcelId } = await scene({ status: 'AT_DESTINATION_HUB' });
       const pin = await newPin(custody, parcelId, 'PICKUP');

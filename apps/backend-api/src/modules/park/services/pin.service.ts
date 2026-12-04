@@ -16,7 +16,7 @@ import type { Tx } from '../../../platform/events/publish.js';
 import { PIN_DIGITS, PIN_MAX_ATTEMPTS } from '../domain/custody.js';
 import { hashPin, matchesPin, type PinLeg } from '../domain/pin.js';
 import { parkHandoverPins, type ParkHandoverPin } from '../infrastructure/postgres/schema/parcels.js';
-import { openCustodyCase, recordCustody } from './trail.js';
+import { openCustodyCase, priorPinAttempt, recordCustody } from './trail.js';
 
 export interface PinDeps {
   hasher: HmacHasher;
@@ -125,6 +125,11 @@ export interface ValidateInput {
   actorAgentId: string;
   /** True when the step this PIN authorises has already happened — see `REPLAYED`. */
   alreadyDone: boolean;
+  /**
+   * The caller's `Idempotency-Key`, when it sent one. An attempt already charged under this key is
+   * never charged again, whatever its verdict was — see `priorPinAttempt`.
+   */
+  idempotencyKey?: string | undefined;
 }
 
 /**
@@ -138,6 +143,29 @@ export interface ValidateInput {
 export async function validatePin(tx: Tx, deps: PinDeps, input: ValidateInput): Promise<PinOutcome> {
   const pin = await livePin(tx, { parcelId: input.parcelId, leg: input.leg, forUpdate: true });
   if (!pin) return { outcome: 'MISSING' };
+
+  // A retry under the key that already paid for this attempt, answered from the attempt itself
+  // rather than from the gate's stored response — which a thrown refusal does not leave behind.
+  // Checked before the lock, so the third attempt's own retry still answers "wrong", with zero
+  // remaining, rather than the flat `LOCKED` of a fresh fourth guess.
+  if (input.idempotencyKey !== undefined) {
+    const prior = await priorPinAttempt(tx, {
+      parcelId: input.parcelId,
+      leg: input.leg,
+      idempotencyKey: input.idempotencyKey,
+    });
+    const detail = prior?.detail as { matched?: boolean; attemptsCount?: number } | undefined;
+    if (detail) {
+      if (detail.matched === true) return { outcome: 'REPLAYED', pin };
+      return {
+        outcome: 'WRONG',
+        attemptsRemaining: Math.max(0, pin.maxAttempts - (detail.attemptsCount ?? pin.attemptsCount)),
+        locked: pin.lockedAt !== null,
+        caseId: null,
+      };
+    }
+  }
+
   if (pin.lockedAt !== null) return { outcome: 'LOCKED' };
 
   const subject = { parcelId: input.parcelId, leg: input.leg, pin: input.pin };
@@ -174,7 +202,13 @@ export async function validatePin(tx: Tx, deps: PinDeps, input: ValidateInput): 
     hubId: input.hubId,
     actorAgentId: input.actorAgentId,
     kind: 'PIN_ATTEMPT',
-    detail: { leg: input.leg, matched, attemptsCount, locked: exhausted },
+    detail: {
+      leg: input.leg,
+      matched,
+      attemptsCount,
+      locked: exhausted,
+      ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey }),
+    },
   });
 
   if (matched) return { outcome: 'MATCHED', pin: updated };

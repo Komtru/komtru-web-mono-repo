@@ -58,6 +58,35 @@ export async function custodyTimeline(
     .offset(page.offset);
 }
 
+/**
+ * A PIN attempt already recorded under this idempotency key, if any.
+ *
+ * The platform's idempotency gate stores a handler's RESPONSE, and releases its claim when a handler
+ * throws — so a retried wrong PIN would run again and burn a second of the three attempts, which is
+ * the field case the key exists to stop (a dropped response on a motor-park connection, not a second
+ * guess). The attempt is charged in the same transaction as this row, so this row IS the record of
+ * whether the key has been charged, and it survives the claim being released.
+ */
+export async function priorPinAttempt(
+  tx: Pick<Tx, 'select'>,
+  input: { parcelId: string; leg: string; idempotencyKey: string },
+): Promise<ParkCustodyEvent | undefined> {
+  const [row] = await tx
+    .select()
+    .from(parkCustodyEvents)
+    .where(
+      and(
+        eq(parkCustodyEvents.parcelId, input.parcelId),
+        eq(parkCustodyEvents.kind, 'PIN_ATTEMPT'),
+        sql`${parkCustodyEvents.detail}->>'leg' = ${input.leg}`,
+        sql`${parkCustodyEvents.detail}->>'idempotencyKey' = ${input.idempotencyKey}`,
+      ),
+    )
+    .orderBy(desc(parkCustodyEvents.occurredAt), desc(parkCustodyEvents.id))
+    .limit(1);
+  return row;
+}
+
 /** How many custody events a parcel has, for the timeline's page count. */
 export async function countCustody(tx: Pick<Tx, 'select'>, parcelId: string): Promise<number> {
   const [row] = await tx
