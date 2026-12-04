@@ -8,7 +8,7 @@
 //    and a wrong "yes" costs a refusal at the next step, not a lost parcel;
 //  - **parcel creation** asks again inside its own transaction and NEVER reads the cache, because
 //    that answer is a promise about a physical item somebody is about to hand over.
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../../../db/index.js';
 import type { Tx } from '../../../platform/events/publish.js';
 import { isCovered } from '../domain/coverage.js';
@@ -49,21 +49,36 @@ async function agentExists(tx: Reader, hubId: string, flag: 'canReceive' | 'canR
   return row !== undefined;
 }
 
+/**
+ * §7.8 as a WHERE clause, narrowed by whatever the caller adds.
+ *
+ * One expression, three readers (the city set, the hub list, the city list), so a change to what
+ * "covers" means cannot land in one of them and not the others.
+ */
+const covering = (extra?: SQL) =>
+  and(
+    eq(parkHubs.status, 'ACTIVE'),
+    eq(parkHubs.operatingState, 'OPEN'),
+    hasAgentWith('canReceive'),
+    hasAgentWith('canRelease'),
+    extra,
+  );
+
+const countOf = async (db: Db, where: SQL | undefined, column?: SQL): Promise<number> => {
+  const [row] = await db
+    .select({ n: column ?? sql<string>`count(*)` })
+    .from(parkHubs)
+    .where(where);
+  return Number(row?.n ?? 0);
+};
+
 /** The hubs of these cities that cover them, with nothing cached. The one source of the truth. */
 async function coveringHubs(tx: Reader, cityIds: readonly string[]): Promise<ParkHub[]> {
   if (cityIds.length === 0) return [];
   return tx
     .select()
     .from(parkHubs)
-    .where(
-      and(
-        inArray(parkHubs.cityId, [...cityIds]),
-        eq(parkHubs.status, 'ACTIVE'),
-        eq(parkHubs.operatingState, 'OPEN'),
-        hasAgentWith('canReceive'),
-        hasAgentWith('canRelease'),
-      ),
-    )
+    .where(covering(inArray(parkHubs.cityId, [...cityIds])))
     .orderBy(parkHubs.code);
 }
 
@@ -164,11 +179,14 @@ export async function hubsServingCity(
   cityId: string,
   page: { limit: number; offset: number },
 ): Promise<{ items: CoverageHubView[]; total: number }> {
-  const hubs = await coveringHubs(deps.db, [cityId]);
-  return {
-    items: hubs.slice(page.offset, page.offset + page.limit).map(hubView),
-    total: hubs.length,
-  };
+  // LIMIT/OFFSET in the query, not a slice of every hub in the city: the page is what crosses the
+  // wire and what the database should be asked for, however small a city's list is today.
+  const where = covering(eq(parkHubs.cityId, cityId));
+  const [hubs, total] = await Promise.all([
+    deps.db.select().from(parkHubs).where(where).orderBy(parkHubs.code).limit(page.limit).offset(page.offset),
+    countOf(deps.db, where),
+  ]);
+  return { items: hubs.map(hubView), total };
 }
 
 /**
@@ -181,24 +199,22 @@ export async function serviceableCities(
   deps: CoverageDeps,
   page: { limit: number; offset: number },
 ): Promise<{ items: { cityId: string; hubCount: number }[]; total: number }> {
-  const rows = await deps.db
-    .select({ cityId: parkHubs.cityId, hubCount: sql<string>`count(*)` })
-    .from(parkHubs)
-    .where(
-      and(
-        eq(parkHubs.status, 'ACTIVE'),
-        eq(parkHubs.operatingState, 'OPEN'),
-        hasAgentWith('canReceive'),
-        hasAgentWith('canRelease'),
-      ),
-    )
-    .groupBy(parkHubs.cityId)
-    .orderBy(parkHubs.cityId);
+  const where = covering();
+  const [rows, total] = await Promise.all([
+    deps.db
+      .select({ cityId: parkHubs.cityId, hubCount: sql<string>`count(*)` })
+      .from(parkHubs)
+      .where(where)
+      .groupBy(parkHubs.cityId)
+      .orderBy(parkHubs.cityId)
+      .limit(page.limit)
+      .offset(page.offset),
+    // The groups, not the hubs: a city with four hubs is one row of this list.
+    countOf(deps.db, where, sql<string>`count(DISTINCT ${parkHubs.cityId})`),
+  ]);
   return {
-    items: rows
-      .slice(page.offset, page.offset + page.limit)
-      .map((row) => ({ cityId: row.cityId, hubCount: Number(row.hubCount) })),
-    total: rows.length,
+    items: rows.map((row) => ({ cityId: row.cityId, hubCount: Number(row.hubCount) })),
+    total,
   };
 }
 
