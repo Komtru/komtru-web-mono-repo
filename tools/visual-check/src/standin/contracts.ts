@@ -69,6 +69,7 @@ import {
   viewerFactsFor,
 } from './fixtures.ts';
 import { checkLogisticsFixtures } from './logistics.ts';
+import { checkParkAgentFixtures } from './parkAgent.ts';
 import { checkDisputeOpsFixtures } from './disputesOps.ts';
 import { checkRiskOpsFixtures } from './riskOps.ts';
 import {
@@ -131,6 +132,7 @@ export function checkFixtures(): void {
     });
   }
   checkLogisticsFixtures(failures, check);
+  checkParkAgentFixtures(failures, check);
   checkDisputeOpsFixtures(failures, check);
   checkRiskOpsFixtures(failures, check);
   if (failures.length > 0) {

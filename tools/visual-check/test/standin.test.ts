@@ -160,6 +160,38 @@ describe('the logistics portal (F-065)', () => {
   });
 });
 
+describe('the Park Agent app (F-061)', () => {
+  it('answers a park agent on the custody reads, as a Park member, with no PIN and no money', async () => {
+    const standin = await startStandin({ port: 0, log: () => undefined });
+    try {
+      const refresh = await fetch(`${standin.apiUrl}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ refreshToken: 'vc.park-agent.with-trades' }),
+      });
+      const auth = {
+        authorization: `Bearer ${((await refresh.json()) as { accessToken: string }).accessToken}`,
+      };
+      const me = await fetch(`${standin.apiUrl}/logistics/me`, { headers: auth });
+      expect(await me.json()).toMatchObject({ company: { name: 'Park', isDefault: true } });
+      const hubs = (await (await fetch(`${standin.apiUrl}/park/agent/me`, { headers: auth })).json()) as {
+        items: { hub: { code: string } }[];
+      };
+      expect(hubs.items[0]?.hub.code).toBe('H-JIB-004');
+      const parcels = await fetch(`${standin.apiUrl}/park/agent/parcels`, { headers: auth });
+      const text = await parcels.text();
+      expect(text).toContain('KMT-88213');
+      expect(text).not.toMatch(/"pin"|price|₦/);
+      expect(
+        (await fetch(`${standin.apiUrl}/park/agent/parcels/not-a-parcel`, { headers: auth })).status,
+      ).toBe(404);
+      expect((await fetch(`${standin.apiUrl}/me/viewer`, { headers: auth })).status).toBe(403);
+    } finally {
+      await standin.close();
+    }
+  });
+});
+
 describe('the TrustOps dispute screens (F-035)', () => {
   const tokenFor = async (apiUrl: string, persona: string): Promise<string> => {
     const refresh = await fetch(`${apiUrl}/auth/refresh`, {

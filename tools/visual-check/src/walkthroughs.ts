@@ -4,6 +4,7 @@
 import { DISPUTE_CASE_IDS } from './standin/disputesOps.ts';
 import { RISK_CASE_IDS } from './standin/riskOps.ts';
 import { TRADE_IDS } from './standin/fixtures.ts';
+import { PARK_PARCEL_IDS } from './standin/parkAgent.ts';
 import type { Walkthrough } from './walk.ts';
 
 export const WALKTHROUGHS: Readonly<Record<string, Walkthrough>> = {
@@ -410,6 +411,23 @@ export const WALKTHROUGHS: Readonly<Record<string, Walkthrough>> = {
     path: '/risk/watchlists',
     content: 'main',
   },
+  // F-061 the Park Agent app (T-171, T-172). The stand-in serves reads only, so the screens are the ones a URL
+  // reaches: U6 is the result of a saved inspection, a write, and has no walk.
+  U1: { screen: 'U1', persona: 'park-agent', scenario: 'with-trades', path: '/' },
+  U2: {
+    screen: 'U2',
+    persona: 'park-agent',
+    scenario: 'with-trades',
+    path: '/arrival',
+    steps: [{ fill: 'input[autocapitalize="characters"]', value: 'KMT-88319' }],
+  },
+  U3: {
+    screen: 'U3',
+    persona: 'park-agent',
+    scenario: 'with-trades',
+    path: `/parcels/${PARK_PARCEL_IDS.inspect}/inspect`,
+  },
+  PA10: { screen: 'PA10', persona: 'park-agent', scenario: 'with-trades', path: '/incident' },
 };
 
 /** The walk for a screen, or a message listing the ones that exist. */

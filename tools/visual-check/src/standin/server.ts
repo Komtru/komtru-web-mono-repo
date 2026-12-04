@@ -40,6 +40,14 @@ import {
   verificationStatusFor,
   viewerFactsFor,
 } from './fixtures.ts';
+import {
+  isParkAgent,
+  parkAgentEvents,
+  parkAgentHubs,
+  parkAgentParcel,
+  parkAgentParcels,
+  parkLogisticsMe,
+} from './parkAgent.ts';
 import { isCourier, logisticsInvitationsFor, logisticsMeFor, logisticsMembersFor } from './logistics.ts';
 import { disputeQueue, settlementSummary, settlements, staffDisputeFor, staffMe } from './disputesOps.ts';
 import { complianceHits, riskQueue, riskReviewFor, watchlist } from './riskOps.ts';
@@ -178,7 +186,37 @@ const ROUTES: readonly Route[] = [
     path: '/logistics/me',
     kind: 'logistics',
     handle: (identity) =>
-      courierOnly(identity, (persona) => ({ status: 200, body: logisticsMeFor(persona) })),
+      isParkAgent(identity.persona.id)
+        ? { status: 200, body: parkLogisticsMe() }
+        : courierOnly(identity, (persona) => ({ status: 200, body: logisticsMeFor(persona) })),
+  },
+  // F-061: the Park Agent app's reads. Writes are not served (see the runbook).
+  {
+    method: 'GET',
+    path: '/park/agent/me',
+    kind: 'logistics',
+    handle: () => ({ status: 200, body: parkAgentHubs() }),
+  },
+  {
+    method: 'GET',
+    path: '/park/agent/parcels',
+    kind: 'logistics',
+    handle: (_identity, _params, query) => ({ status: 200, body: parkAgentParcels(query.get('status')) }),
+  },
+  {
+    method: 'GET',
+    path: '/park/agent/parcels/:id/events',
+    kind: 'logistics',
+    handle: () => ({ status: 200, body: parkAgentEvents() }),
+  },
+  {
+    method: 'GET',
+    path: '/park/agent/parcels/:id',
+    kind: 'logistics',
+    handle: (_identity, params) => {
+      const found = parkAgentParcel(params['id'] ?? '');
+      return found === undefined ? problem(404, 'Not found') : { status: 200, body: found };
+    },
   },
   {
     method: 'GET',
