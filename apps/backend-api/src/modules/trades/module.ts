@@ -91,6 +91,12 @@ export interface TradesModuleOptions {
   isBlockedBy?: TradeDeps['isBlockedBy'];
   /** M13: a trade hold or a freeze stops a person sending or accepting a proposal. Wired from risk. */
   isTradeRestricted?: TradeDeps['isTradeRestricted'];
+  /**
+   * T-093: Park's coverage, parcel creation and handover reads. Wired by `createModules` from the
+   * park module's barrel, because trades cannot import park (park imports trades). Absent in a
+   * process built without park, where `noParkCoverage` truthfully reports no coverage.
+   */
+  park?: FulfilmentDeps['park'];
 }
 
 export function buildTradeDeps({
@@ -129,18 +135,19 @@ export function buildTradeDeps({
 }
 
 /**
- * Fulfilment's ports. The two seams are explicit: until the logistics schema (T-085, T-087) and Park's
- * coverage service (T-093) exist there are no companies to offer and no serviceable city, which is
- * what the ship step then truthfully reports.
+ * Fulfilment's ports. The logistics seam (T-085, T-087) is still open, so there are no companies to
+ * offer; the Park seam was closed by T-093 and `createModules` passes the real port. A process built
+ * without park keeps `noParkCoverage`, which reports no serviceable city — the truthful answer
+ * there, not a placeholder.
  */
-export function buildFulfilmentDeps(deps: TradeDeps): FulfilmentDeps {
+export function buildFulfilmentDeps(deps: TradeDeps, park?: FulfilmentDeps['park']): FulfilmentDeps {
   return {
     db: deps.db,
     cities: deps.cities,
     proofFiles: (tx, ids) => deps.proofFiles(tx, ids),
     standards: deps.standards,
     logistics: noLogisticsCompanies,
-    park: noParkCoverage,
+    park: park ?? noParkCoverage,
     now: () => new Date(),
   };
 }
@@ -174,7 +181,7 @@ export function createTradesModule(options: TradesModuleOptions): KomtruModule {
   // A trade's share link opens on this backend's app: staging.komtru.com on staging, not production.
   configureTradeAppOrigin(options.config.notify.appUrl);
   const deps = buildTradeDeps(options);
-  const fulfilment = buildFulfilmentDeps(deps);
+  const fulfilment = buildFulfilmentDeps(deps, options.park);
   const inspection = buildInspectionDeps(deps, options.hasOpenDispute);
   const evidence = buildEvidenceDeps(deps);
 

@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, type Db } from '../../../src/db/index.js';
 import { createIdentityAuth } from '../../../src/modules/identity/index.js';
 import { parkRoutes } from '../../../src/modules/park/http/routes.js';
+import { NO_COVERAGE_CACHE } from '../../../src/modules/park/infrastructure/redis/coverage-cache.js';
 import { errorHandler, notFound } from '../../../src/platform/errors.js';
 import { mountRoutes } from '../../../src/platform/http/mount.js';
 import { actorFor, type Actor } from '../../../src/platform/http/principal.js';
@@ -69,6 +70,8 @@ describe.runIf(infraEnabled)('the park routes (T-091)', () => {
         ports: () => ports,
         logger: () => testLogger,
         custody: () => custodyDeps(db(), ports),
+        // T-093's coverage reads share the mount; this suite never calls them.
+        coverage: () => ({ db: db(), cache: NO_COVERAGE_CACHE }),
       }),
       {
         logger: testLogger,

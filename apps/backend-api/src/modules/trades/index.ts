@@ -27,6 +27,7 @@ export * from './services/proposal.service.js';
 export * from './services/fulfilment.service.js';
 export * from './services/fulfilmentPorts.js';
 export * from './services/deliverySignal.service.js';
+export * from './services/hold.service.js';
 export * from './services/deadline.service.js';
 export * from './services/inspection.service.js';
 export * from './services/inspectionDeadline.service.js';

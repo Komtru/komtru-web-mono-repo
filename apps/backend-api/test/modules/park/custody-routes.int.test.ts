@@ -14,6 +14,7 @@ import { createDb, type Db } from '../../../src/db/index.js';
 import { createIdentityAuth } from '../../../src/modules/identity/index.js';
 import { PIN_BUDGETS, createPinBudget } from '../../../src/modules/park/infrastructure/redis/pin-budget.js';
 import { parkRoutes } from '../../../src/modules/park/http/routes.js';
+import { NO_COVERAGE_CACHE } from '../../../src/modules/park/infrastructure/redis/coverage-cache.js';
 import { issuePin } from '../../../src/modules/park/services/pin.service.js';
 import { errorHandler, notFound } from '../../../src/platform/errors.js';
 import { createIdempotencyGate } from '../../../src/platform/http/idempotency.js';
@@ -70,6 +71,8 @@ describe.runIf(infraEnabled)('the park agent routes (T-092)', () => {
         ports: () => ports,
         logger: () => testLogger,
         custody: () => custody,
+        // T-093's coverage reads share the mount; these suites never call them.
+        coverage: () => ({ db: db(), cache: NO_COVERAGE_CACHE }),
       }),
       {
         logger: testLogger,

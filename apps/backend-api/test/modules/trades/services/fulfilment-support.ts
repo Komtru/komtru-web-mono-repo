@@ -79,8 +79,12 @@ export const fulfilmentDeps = (t: TestDatabase, world: FakeWorld): FulfilmentDep
     ),
   standards: { current: () => Promise.resolve(standard), pinned: () => Promise.resolve(standard) },
   logistics: { enabledCompanies: () => Promise.resolve(world.companies) },
+  // T-093's port. These suites only ever ask the coverage question; the two write paths are proved
+  // against the real park module in test/modules/park, because a stub of them would agree with itself.
   park: {
     serviceableCityIds: (_tx, ids) => Promise.resolve(new Set(ids.filter((id) => world.serviceable.has(id)))),
+    createParcel: () => Promise.reject(new Error('fulfilment-support: no park parcel in this world')),
+    handover: () => Promise.resolve(undefined),
   },
   now: () => world.clock.now,
 });

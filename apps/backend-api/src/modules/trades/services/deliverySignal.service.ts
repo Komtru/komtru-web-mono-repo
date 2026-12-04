@@ -2,9 +2,11 @@
 // (T-093) and the two human entry points below all arrive here in the same payload, and only this
 // function decides what a signal does to a trade (M7 §6). The publishers never touch trade state.
 //
-// SEAM(T-087, T-093): `logistics.package.delivered` and `park.parcel.released` are not published by
-// anything yet. When those modules land, each subscribes to its own event in its module's `start()`
-// and calls `applyDeliverySignal` with the payload; nothing in this file changes.
+// SEAM(T-087): `logistics.package.delivered` is not published by anything yet. When that module
+// lands it subscribes to its own event in its module's `start()` and calls `applyDeliverySignal`.
+// T-093 closed the Park half: the park module's `park.parcel.released` subscriber calls
+// `applyDeliverySignalIn` in the event's own transaction with `source: 'PARK_CUSTODY'`. Neither
+// publisher decides anything; this is still the only place a signal moves a trade.
 import { eq } from 'drizzle-orm';
 import { ApiError } from '../../../platform/errors.js';
 import type { Tx } from '../../../platform/events/publish.js';
@@ -43,11 +45,23 @@ export async function applyDeliverySignal(
   deps: Pick<FulfilmentDeps, 'db' | 'now'>,
   raw: unknown,
 ): Promise<SignalOutcome> {
+  return deps.db.transaction(async (tx) => applyDeliverySignalIn(tx, deps.now, raw));
+}
+
+/**
+ * The same thing, in a transaction the caller already has.
+ *
+ * Park's `park.parcel.released` subscriber (T-093) runs inside the event's own transaction, so the
+ * signal, the transition and the claim on the event commit or roll back together — the pattern every
+ * other cross-module subscriber here uses. Nothing about the decision changes: this IS
+ * `applyDeliverySignal`, and the wrapper above is the one that opens a transaction.
+ */
+export async function applyDeliverySignalIn(tx: Tx, clock: () => Date, raw: unknown): Promise<SignalOutcome> {
   // A payload that cannot be read is a publisher's bug and retrying cannot fix it: refuse it quietly.
   const parsed = deliverySignalPayloadSchema.safeParse(raw);
   if (!parsed.success) return { outcome: 'REJECTED', why: 'INVALID_PAYLOAD' };
   const payload = parsed.data;
-  return deps.db.transaction(async (tx) => {
+  return (async () => {
     const [trade] = await tx.select().from(trades).where(eq(trades.id, payload.tradeId)).for('update');
     if (!trade) return { outcome: 'REJECTED', why: 'TRADE_NOT_FOUND' };
 
@@ -105,7 +119,7 @@ export async function applyDeliverySignal(
       return { outcome: 'RECORDED', why: decision.why };
     }
 
-    const now = deps.now();
+    const now = clock();
     const actor: TradeActor =
       actorType === 'BUYER' && payload.actorUserId
         ? { type: 'BUYER', id: payload.actorUserId }
@@ -150,7 +164,7 @@ export async function applyDeliverySignal(
       to: decision.to,
     });
     return { outcome: 'MOVED', from: trade.status, to: decision.to };
-  });
+  })();
 }
 
 const logSignal = (

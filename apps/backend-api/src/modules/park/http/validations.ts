@@ -489,3 +489,34 @@ export const evidenceTicketResponse = z.object({
   maxBytes: z.number().int(),
   expiresAt: z.date(),
 });
+
+// --- coverage (T-093, design §7.8) ---------------------------------------------------------
+
+export const coverageQuery = pageRequestSchema;
+
+export const cityHubsParams = z.object({ cityId: z.uuid() });
+
+export const coverageResponse = pagedSchema(
+  z.object({
+    cityId: z.uuid(),
+    cityName: z.string(),
+    stateId: z.uuid(),
+    stateName: z.string(),
+    /** How many hubs stand behind the answer. Never who works at them (C23 and §7.3). */
+    hubCount: z.number().int().min(1),
+  }),
+);
+
+/** A hub as a seller choosing one sees it: where it is and when it is open. No money, no people. */
+export const cityHubsResponse = pagedSchema(
+  z.object({
+    id: z.uuid(),
+    code: z.string(),
+    name: z.string(),
+    branch: z.string(),
+    cityId: z.uuid(),
+    addressLine: z.string(),
+    landmark: z.string().nullable(),
+    operatingHours: z.string().nullable(),
+  }),
+);

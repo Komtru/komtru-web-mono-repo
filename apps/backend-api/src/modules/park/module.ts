@@ -1,27 +1,52 @@
-// The park module (T-090, T-091): hubs, their onboarding and lifecycle. Custody operations (T-092) and the
-// trade integration (T-093) build on this schema.
+// The park module (T-090, T-091): hubs, their onboarding and lifecycle. Custody operations (T-092)
+// and the trade integration (T-093) build on this schema.
 //
-// The composition root: the one file that binds the services to the process's connections and to the other
-// modules (through `infrastructure/ports.ts`). Resolved in start(), never at import: the platform reads
-// `routes` off a module BEFORE start runs, so a handler can only reach for any of this when it is called.
+// The composition root: the one file that binds the services to the process's connections and to the
+// other modules (through `infrastructure/ports.ts`). Resolved in start(), never at import: the
+// platform reads `routes` off a module BEFORE start runs, so a handler can only reach for any of this
+// when it is called.
 import type { Db } from '../../db/index.js';
 import { createEncryption } from '../../platform/crypto/encryption.js';
 import { createHmacHasher } from '../../platform/crypto/hmac.js';
 import type { Logger } from '../../platform/logger.js';
 import { defineModule, type KomtruModule, type ModuleContext } from '../../platform/module.js';
+import { createConfigAccessor } from '../config/index.js';
 import { logisticsMemberActivated } from '../logistics/index.js';
 import { parkRoutes } from './http/routes.js';
 import { bindPorts } from './infrastructure/ports.js';
+import { createCoverageCache } from './infrastructure/redis/coverage-cache.js';
 import { createPinBudget } from './infrastructure/redis/pin-budget.js';
+import { ageingJob } from './jobs/ageing.job.js';
+import {
+  parkHubActivated,
+  parkHubCreated,
+  parkHubLifecycleChanged,
+  parkHubSuspended,
+  parkParcelException,
+  parkParcelExceptionCleared,
+  parkParcelReceived,
+  parkParcelReleased,
+} from './domain/events.js';
+import type { CoverageDeps } from './services/coverage.service.js';
+import { invalidateCity } from './services/coverage.service.js';
 import type { CustodyDeps } from './services/custody.service.js';
+import { openRedirectionCases } from './services/parcel.service.js';
 import type { ParkPorts } from './services/ports.js';
 import { onMemberActivated } from './services/subscribers.js';
+import {
+  onParcelException,
+  onParcelExceptionCleared,
+  onParcelReceived,
+  onParcelReleased,
+} from './services/tradeLink.js';
 
 interface Runtime {
   db: Db;
   logger: Logger;
   ports: ParkPorts;
   custody: CustodyDeps;
+  coverage: CoverageDeps;
+  ageingHours: () => Promise<number>;
 }
 
 export function createParkModule(): KomtruModule {
@@ -39,7 +64,16 @@ export function createParkModule(): KomtruModule {
       ports: () => need().ports,
       logger: () => need().logger,
       custody: () => need().custody,
+      coverage: () => need().coverage,
     }),
+
+    schedules: [
+      ageingJob(() => ({
+        db: need().db,
+        ageingHours: need().ageingHours,
+        now: () => new Date(),
+      })),
+    ],
 
     start: (ctx: ModuleContext) => {
       // T-092's PINs need both: a pepper to HMAC them with, and a key to seal the copy the rightful
@@ -54,10 +88,17 @@ export function createParkModule(): KomtruModule {
         logger: ctx.logger,
         queues: ctx.queues,
       });
+      const accessor = createConfigAccessor(ctx.db, ctx.redis, ctx.logger);
+      const coverage: CoverageDeps = {
+        db: ctx.db,
+        cache: createCoverageCache({ redis: ctx.redis, logger: ctx.logger }),
+      };
       runtime = {
         db: ctx.db,
         logger: ctx.logger,
         ports,
+        coverage,
+        ageingHours: () => accessor.getInteger('park', 'custody_ageing_hours'),
         custody: {
           db: ctx.db,
           ports,
@@ -72,6 +113,125 @@ export function createParkModule(): KomtruModule {
         event: logisticsMemberActivated,
         handler: (event, tx) => onMemberActivated(tx, { memberId: event.payload.memberId }),
       });
+
+      // --- T-093: what a custody event means to the trade behind the parcel --------------------
+      //
+      // Each handler runs in the event's own transaction, so the trade's change and the claim on the
+      // event commit together, and each is safe to receive twice (see services/tradeLink.ts).
+
+      ctx.events.subscribe({
+        name: 'park.ship-trade-on-dropoff',
+        event: parkParcelReceived,
+        handler: async ({ payload }, tx) => {
+          const outcome = await onParcelReceived(tx, payload);
+          if (outcome === 'NOT_FUNDED' || outcome === 'UNKNOWN_TRADE') {
+            // The parcel really is at the hub, so refusing the event would not undo it. A person has
+            // to look: the trade moved on, or was refunded while the seller was at the counter.
+            ctx.logger.warn(
+              { tradeId: payload.tradeId, parcelId: payload.parcelId, outcome },
+              'park: a drop-off did not ship its trade',
+            );
+          }
+        },
+      });
+
+      ctx.events.subscribe({
+        name: 'park.signal-delivery-on-release',
+        event: parkParcelReleased,
+        handler: async ({ payload }, tx) => {
+          const outcome = await onParcelReleased(tx, () => new Date(), payload);
+          if (outcome.outcome === 'REJECTED') {
+            ctx.logger.warn(
+              { tradeId: payload.tradeId, parcelId: payload.parcelId, why: outcome.why },
+              'park: a release was not accepted as a delivery signal',
+            );
+          }
+        },
+      });
+
+      ctx.events.subscribe({
+        name: 'park.hold-trade-on-exception',
+        event: parkParcelException,
+        handler: async ({ payload }, tx) => {
+          const outcome = await onParcelException(tx, payload);
+          if (outcome === 'UNKNOWN_TRADE') {
+            ctx.logger.error(
+              { tradeId: payload.tradeId, parcelId: payload.parcelId },
+              'park: a frozen parcel points at no trade',
+            );
+          }
+        },
+      });
+
+      ctx.events.subscribe({
+        name: 'park.lift-hold-on-exception-cleared',
+        event: parkParcelExceptionCleared,
+        handler: async ({ payload }, tx) => {
+          await onParcelExceptionCleared(tx, payload);
+        },
+      });
+
+      // --- T-093: coverage follows the hubs ----------------------------------------------------
+      //
+      // A cached "Park serves Jos" has to stop being true the moment the Jos hub is suspended or
+      // closed, so every hub event forgets its city. Each event carries the city, which is why none
+      // of these needs a read.
+
+      const forgetCity = async ({ payload }: { payload: { cityId: string } }): Promise<void> => {
+        await invalidateCity(coverage, payload.cityId);
+      };
+      ctx.events.subscribe({
+        name: 'park.coverage-cache.created',
+        event: parkHubCreated,
+        handler: forgetCity,
+      });
+      ctx.events.subscribe({
+        name: 'park.coverage-cache.activated',
+        event: parkHubActivated,
+        handler: forgetCity,
+      });
+      ctx.events.subscribe({
+        name: 'park.coverage-cache.suspended',
+        event: parkHubSuspended,
+        handler: forgetCity,
+      });
+      ctx.events.subscribe({
+        name: 'park.coverage-cache.lifecycle',
+        event: parkHubLifecycleChanged,
+        handler: forgetCity,
+      });
+
+      // A hub that stops serving with parcels on their way to it: one redirection case per parcel, so
+      // TrustOps decides each buyer's answer rather than one case standing for all of them.
+      ctx.events.subscribe({
+        name: 'park.redirect-on-suspension',
+        event: parkHubSuspended,
+        handler: async ({ payload }, tx) => {
+          const affected = await openRedirectionCases(tx, {
+            hubId: payload.hubId,
+            reason: `Hub ${payload.code} suspended: ${payload.reason}`,
+          });
+          if (affected > 0) {
+            ctx.logger.warn({ hubId: payload.hubId, affected }, 'park: parcels need redirecting');
+          }
+        },
+      });
+
+      ctx.events.subscribe({
+        name: 'park.redirect-on-close',
+        event: parkHubLifecycleChanged,
+        handler: async ({ payload }, tx) => {
+          if (payload.action !== 'CLOSED') return;
+          const affected = await openRedirectionCases(tx, {
+            hubId: payload.hubId,
+            reason: `Hub ${payload.code} closed: ${payload.reason}`,
+          });
+          if (affected > 0) {
+            ctx.logger.warn({ hubId: payload.hubId, affected }, 'park: parcels need redirecting');
+          }
+        },
+      });
+
       return Promise.resolve();
     },
 

@@ -34,7 +34,7 @@ import { ledgerModule, placePayoutHold, releasePayoutHold } from './ledger/index
 import { acceptOnLogin, activeMembership, hasLogisticsAccess, logisticsModule } from './logistics/index.js';
 import { merchantModule } from './merchant/index.js';
 import { notifyModule } from './notify/index.js';
-import { parkModule } from './park/index.js';
+import { createCoverageCache, createParkFulfilmentPort, parkModule } from './park/index.js';
 import { isBlockedBy, reputationModule } from './reputation/index.js';
 import { createRiskModule, isTradeRestricted } from './risk/index.js';
 import { createHmacHasher } from '../platform/crypto/hmac.js';
@@ -214,6 +214,14 @@ export const createModules: ModuleBuilder = (deps) => {
       // M13: a person under a trade hold or a freeze cannot send or accept a proposal. Passed as a function, so
       // trades depends on nothing of risk but one read.
       isTradeRestricted: (userId) => isTradeRestricted(deps.db, userId),
+      // T-093 closing the `noParkCoverage` seam: the ship step can offer Park, create the parcel and
+      // show each party their own handover PIN. Passed as a port rather than the module, because
+      // park imports the trades barrel and the arrow cannot point both ways.
+      park: createParkFulfilmentPort({
+        db: deps.db,
+        config: deps.config,
+        cache: createCoverageCache({ redis: deps.redis, logger: deps.logger }),
+      }),
     }),
     // After identity, whose audit log and role grants every staff change to a case reads and writes.
     casesModule,

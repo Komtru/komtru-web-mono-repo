@@ -30,5 +30,17 @@ export { SEAL_STATES, type SealState } from './domain/seal.js';
  * is asking and does not try, so the caller must prove the party first (AB1, AB2).
  */
 export { issuePin, livePinFacts, revealPin, type PinDeps, type PinFacts } from './services/pin.service.js';
+/**
+ * T-093's seam into the trades module. `createModules` builds one of these and hands it to
+ * `createTradesModule`, which is the only way trades can ask Park anything: park imports the trades
+ * barrel, so the arrow cannot also point the other way.
+ */
+export { createParkFulfilmentPort, type ParkFulfilmentPortOptions } from './services/fulfilmentPort.js';
+export { COVERAGE_TTL_SECONDS, isCovered, type CoverageHub } from './domain/coverage.js';
+export {
+  createCoverageCache,
+  NO_COVERAGE_CACHE,
+  type CoverageCache,
+} from './infrastructure/redis/coverage-cache.js';
 export { decisionLine, type DecisionNotice } from './domain/notification.js';
 export { createParkModule, parkModule } from './module.js';
