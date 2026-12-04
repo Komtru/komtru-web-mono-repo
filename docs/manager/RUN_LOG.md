@@ -6,6 +6,8 @@ cost and to find work to resume.
 
 ## Waiting on the owner
 
+- **Paystack refuses `@komtru.invalid` as a payer address, so no staging run can ever fund a trade until the buyer persona's address changes.** Confirmed by curl: `.invalid`, `.example` and `.test` are all rejected as "not a valid email". The local walk pays as `staging-check-buyer@example.com` through a new `localEmail` on the persona; the staging registry was left untouched, because changing it touches the "nobody real is messaged" rule that `assertSafeRecipient` enforces. `example.com` is IANA-reserved and reaches nobody, so it is probably the right answer — but it is a change to a safety rule and therefore yours.
+
 - **F-038, three deviations from the reference, none of them guessable.** The feature is built and reachable; these are design calls.
   - **The rating control is five stars; the reference draws Positive / Mixed / Negative.** T-102 stores a `smallint` constrained 1-5, the rate endpoint takes `stars`, and F-016's shipped Trust Passport already draws stars from live data. Three buttons would have to invent a mapping, and a "Mixed" stored as 3 would read back as three-of-five beside other people's genuine 4s. Shipped as the reference's segmented row with words under the stars (Bad/Poor/Mixed/Good/Great). **Recommendation: the reference changes, not the scale** — changing the scale now would rewrite what existing ratings mean. Both the reviewer and I reached this independently.
   - **SR1's "What specifically went well?" tags are not built.** There is no column and no contract field for them, and T-127 says build no backend. Folding them into the free-text comment would put words in the seller's mouth. Say if they should exist, and they become a schema change.
@@ -1320,3 +1322,41 @@ owner)` section. MVP features go 66 → 67; the headline reads **MVP 33/67 (49%)
   deleted.
 - **Not applied to any feature yet.** The rule changed; no feature moves to `Done` until its local walk has
   actually run and passed. The harness is being built now.
+
+## 2026-12-05 — the local check lands, and three features reach Done
+
+- **A trade has been funded.** F-024 passes **98/98** locally against the real API, the real worker and
+  local Postgres: the provider's own test checkout opens and the trade ends on "Funds protected —
+  ₦50,750 is now held in escrow". Nobody had ever done this anywhere, on any deployment, in the life of
+  the project. The §6.3 gate was **satisfied, not removed** — the seeder never writes
+  `verification_level`; it submits a NIN, uploads a selfie through M20, submits the liveness check and
+  polls until the worker decides, and `trust.verification_level_changes` records `1 → 2, GRANT,
+PROVIDER_AUTO`. I verified that by reading the seeder rather than taking the claim.
+- **Five walks, five passes**: F-024 98/98, F-031 167/167, F-082 33/33, F-083 24/24, F-084 32/32.
+  **F-082, F-083 and F-084 move to `Done`** — every gap their records named is now closed. **F-031 does
+  not**: the walk closed IE-03, the largest of its three gaps, but SP-M22 is still a placeholder because
+  no rule allows a delivery address to change after funding, and expiry has not been observed anywhere.
+  **MVP 33/67 → 36/67 (49% → 54%).** First movement in the number since this session began.
+- The seeder prints a **WRITTEN / DECIDED** split per persona and the records quote it: identity level 2
+  is DECIDED by the platform; merchant capability, the Park hub and agent, and the account rows are
+  WRITTEN, and no record claims anything about an application it did not drive. That distinction is the
+  whole integrity of a local check and it is worth keeping as a convention.
+- **F-082's per-day cap needed machinery, not a number.** The day is committed by sending nine real
+  trades through the platform's own routes, reading `sellLimit` off the preview before each and leaving
+  ₦100,000 deliberately. The walk then proves the refusal at **₦200,000 — exactly the per-trade cap** —
+  so only the day can be refusing it. It never writes a total, and must be re-run each Lagos day.
+- **A third false guard in two days, and the sharpest one yet.** The staging F-024 walk's three
+  post-payment assertions had never executed anywhere, and two are wrong: `Your funds are protected` is
+  V1's promise, not V3's heading, and an `expectNoText` guard spells its apostrophe `’` where the app
+  ships `'` — **so that guard could never have fired, in any run, ever.** Corrected in the local walk
+  only; correcting a staging walk is a claim about a deployed screen nobody has looked at. Add it to the
+  pattern: the hidden-duplicate match, the assertion that passed before the answer arrived, the fixture
+  shaped as the API cannot send, and now a guard whose text could never match. **Every one of them was a
+  check that passed while the thing it denied was true.**
+- Safety held: `targets.test.ts` unchanged and passing (141 tests). `targets.ts` carries two allowlists
+  and never their union; production hosts are refused by name, first, in both environments; a local URL
+  must also be on a loopback hostname; the seeder refuses unless both the database and the API are on
+  loopback. Video recorded to a git-ignored directory, never committed.
+- The local stack is left running: API 7813, worker, web-app-ui 3001, operations-app 3002.
+  `park-agent-app` (3004) was never started, so no Park walk has run locally yet — that is the next one,
+  and it is what F-060, F-061 and F-062 are waiting for.

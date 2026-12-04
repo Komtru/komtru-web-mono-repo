@@ -7,11 +7,11 @@ behind it is [`BUILD_PLAN.md`](BUILD_PLAN.md). The unit of work is the feature, 
 thing in an app.
 
 ```
-MVP   █████████████████·················  33/67   (49%)
-Total █████████████·····················  33/84   (39%)
+MVP   ██████████████████················  36/67   (54%)
+Total ███████████████···················  36/84   (43%)
 ```
 
-34 MVP features left, 17 deferred past it.
+31 MVP features left, 17 deferred past it.
 
 ## Backend done, UI outstanding
 
@@ -39,7 +39,7 @@ None.
 | Park network                            | 0    | 5     | 0        | 5         |
 | Logistics partner                       | 0    | 2     | 0        | 2         |
 | Desktop & tablet journeys               | 0    | 8     | 0        | 6         |
-| Launch & assurance (not a user journey) | 2    | 10    | 2        | 8         |
+| Launch & assurance (not a user journey) | 5    | 10    | 5        | 8         |
 
 ## Ready features (every dependency done), MVP first
 
@@ -101,9 +101,6 @@ None.
 | F-076   | End-to-end critical paths                                       | Launch & assurance (not a user journey) | yes |
 | F-077   | Security review                                                 | Launch & assurance (not a user journey) | yes |
 | F-078   | Definition-of-done audit and first push                         | Launch & assurance (not a user journey) | yes |
-| F-082   | One account: choose your side per trade, and the selling limit  | Launch & assurance (not a user journey) | yes |
-| F-083   | Buy and Sell dashboards behind a switch                         | Launch & assurance (not a user journey) | yes |
-| F-084   | Tell people which verification step they still owe              | Launch & assurance (not a user journey) | yes |
 
 ## Ticket layer (detail view)
 
