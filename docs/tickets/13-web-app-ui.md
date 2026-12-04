@@ -152,6 +152,8 @@ One app for every consumer with no buyer or seller views (design C22, §6.3), pl
 
 - **Screens (v2):** AC5, SR1, SR2
 - **Depends on:** T-102, T-110, T-190
+- **Status:** Built (2026-12-04), not yet verified against the deployed backend. `api-client` binds both writes and a new read; AC5, SR1 and SR2 are built; the rating is offered from the completed trade itself and from the trade workspace, and the offer is the platform's answer, so it disappears once rated or once the window closes. One notification, `trades.rating.invited`, asks both parties when a trade completes and deep-links to the form. Visual check: `docs/ui-review/T-127/` (AC5 14.23%, SR1 15.91%, SR2 15.52%). Open for the owner: the reference's three-way rating against the platform's 1–5 stars, SR1's three "what went well" tags (the platform has no field for them), and the reference's "can't be edited after 24 hours" (there is no edit route at all).
+- **One backend addition:** `GET /trades/:id/rating` — whether this party may still rate, why not, when the window shuts, what they gave and what they received. Nothing told a screen that before, and without it the entry point could only be drawn by computing the window on the device, which the acceptance criteria forbid.
 - **In the MVP since 2026-12-04** (owner). The backend is already built and deployed: T-102 shipped the rating window, `POST /trades/:id/rate` and `POST /ratings/:id/respond`. Build no backend unless something below is genuinely missing.
 - **Acceptance criteria:**
   - `api-client` binds both write endpoints. `packages/api-client/src/reputation.ts` currently binds the passport reads, block and report, and neither write; the React hooks in `react/reputation.ts` follow the same shape.

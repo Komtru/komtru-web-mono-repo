@@ -344,6 +344,30 @@ export const WALKTHROUGHS: Readonly<Record<string, Walkthrough>> = {
     path: '/account/trust-history',
     content: 'main',
   },
+  // F-038 reviews (T-127). Each is reached from a trade and from nowhere else, so each walk is the route under a
+  // FINISHED trade: the buyer's settled trade for AC5, the seller's for SR1, and the seller's again for SR2 —
+  // that is the one the fixtures give an unanswered review to answer.
+  AC5: {
+    screen: 'AC5',
+    persona: 'buyer',
+    scenario: 'with-trades',
+    path: `/trade/${TRADE_IDS.buyerSettled}/review`,
+    content: 'main',
+  },
+  SR1: {
+    screen: 'SR1',
+    persona: 'seller',
+    scenario: 'with-trades',
+    path: `/trade/${TRADE_IDS.sellerSettled}/review`,
+    content: 'main',
+  },
+  SR2: {
+    screen: 'SR2',
+    persona: 'seller',
+    scenario: 'with-trades',
+    path: `/trade/${TRADE_IDS.sellerSettled}/review/respond`,
+    content: 'main',
+  },
   // onboarding desktop & tablet
   // OB5 is only reached through OB4 (a deep link goes to the app), so the walk gets past the notification ask first
   // (a headless browser reports notifications as blocked, so the way on is Continue, otherwise Not now).
