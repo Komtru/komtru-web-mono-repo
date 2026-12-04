@@ -19,5 +19,16 @@ export {
   type OperatingState,
 } from './domain/hub.js';
 export { PARCEL_STATUSES, canTransition as canTransitionParcel, type ParcelStatus } from './domain/parcel.js';
+export { CUSTODY_LEGS, PIN_DIGITS, PIN_MAX_ATTEMPTS, isSameHub, type CustodyLeg } from './domain/custody.js';
+export { PIN_LEGS, type PinLeg } from './domain/pin.js';
+export { SEAL_STATES, type SealState } from './domain/seal.js';
+/**
+ * The T-092 seam T-093 builds on.
+ *
+ * The ship step issues both legs' PINs when it creates the parcel, and the parties' own endpoints
+ * reveal `pin_enc` to the seller (`DROPOFF`) and the buyer (`PICKUP`) — `revealPin` cannot tell who
+ * is asking and does not try, so the caller must prove the party first (AB1, AB2).
+ */
+export { issuePin, livePin, revealPin, type PinDeps } from './services/pin.service.js';
 export { decisionLine, type DecisionNotice } from './domain/notification.js';
 export { createParkModule, parkModule } from './module.js';
