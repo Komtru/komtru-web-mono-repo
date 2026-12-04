@@ -102,16 +102,22 @@ describe.runIf(infraEnabled)('the park agent routes (T-092)', () => {
 
   const kinds = async (parcelId: string) =>
     (
-      await t
-        .owner()
-        .query<Row>(
-          `SELECT kind FROM park.park_custody_events WHERE parcel_id = $1 ORDER BY occurred_at, id`,
-          [parcelId],
-        )
+      await t.owner().query<Row>(
+        // The same order the timeline reads in: `recordCustody` writes a per-statement clock, so
+        // two events from one transaction are ordered by when they were written (M1).
+        `SELECT kind FROM park.park_custody_events WHERE parcel_id = $1 ORDER BY occurred_at, id`,
+        [parcelId],
+      )
     ).rows.map((row) => row.kind);
 
+  // `platform.outbox` has no `id`: its primary key is `seq` (bigserial, so publication order
+  // survives clock skew) and the event's own identifier is `event_id`.
   const outbox = async (type: string) =>
-    (await t.owner().query<Row>(`SELECT id FROM platform.outbox WHERE event_type = $1`, [type])).rows;
+    (
+      await t
+        .owner()
+        .query<Row>(`SELECT seq, event_id FROM platform.outbox WHERE event_type = $1 ORDER BY seq`, [type])
+    ).rows;
 
   const attempts = async (parcelId: string, leg: string) =>
     (

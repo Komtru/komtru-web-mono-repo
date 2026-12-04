@@ -76,12 +76,12 @@ describe.runIf(infraEnabled)('custody operations (T-092)', () => {
 
   const custodyKinds = async (parcelId: string) =>
     (
-      await t
-        .owner()
-        .query<Row>(
-          `SELECT kind FROM park.park_custody_events WHERE parcel_id = $1 ORDER BY occurred_at, id`,
-          [parcelId],
-        )
+      await t.owner().query<Row>(
+        // The same order the timeline reads in: `recordCustody` writes a per-statement clock, so
+        // two events from one transaction are ordered by when they were written (M1).
+        `SELECT kind FROM park.park_custody_events WHERE parcel_id = $1 ORDER BY occurred_at, id`,
+        [parcelId],
+      )
     ).rows.map((row) => row.kind);
 
   const pinRow = async (parcelId: string, leg: string) =>
@@ -129,18 +129,25 @@ describe.runIf(infraEnabled)('custody operations (T-092)', () => {
       expect(await custodyKinds(parcelId)).toEqual([]);
     });
 
-    it('refuses an agent whose Park membership is no longer ACTIVE', async () => {
-      const { custody, caller, hub, parcelId } = await scene();
-      await t
-        .owner()
-        .query(`UPDATE logistics.logistics_company_members SET status = 'SUSPENDED' WHERE id = $1`, [
-          hub.memberId,
-        ]);
-      await expect(
-        requireAssignment(custody.db, { userId: caller.userId, hubId: hub.hubId, action: 'RECEIVE' }),
-      ).rejects.toMatchObject({ status: 403 });
-      expect(await custodyKinds(parcelId)).toEqual([]);
-    });
+    // `logistics.member_status` is INVITED, ACTIVE, REMOVED — there is no SUSPENDED membership, so
+    // "no longer ACTIVE" is REMOVED (the membership ended) and "not yet ACTIVE" is INVITED (the
+    // agent has never signed in, which T-091 leaves them at until they do).
+    it.each(['REMOVED', 'INVITED'] as const)(
+      'refuses an agent whose Park membership is %s rather than ACTIVE',
+      async (status) => {
+        const { custody, caller, hub, parcelId } = await scene();
+        await t
+          .owner()
+          .query(
+            `UPDATE logistics.logistics_company_members SET status = $2, removed_at = $3 WHERE id = $1`,
+            [hub.memberId, status, status === 'REMOVED' ? new Date() : null],
+          );
+        await expect(
+          requireAssignment(custody.db, { userId: caller.userId, hubId: hub.hubId, action: 'RECEIVE' }),
+        ).rejects.toMatchObject({ status: 403 });
+        expect(await custodyKinds(parcelId)).toEqual([]);
+      },
+    );
 
     it('refuses the action the agent’s flags do not cover, and allows the ones they do', async () => {
       const { custody, caller, hub } = await scene({
