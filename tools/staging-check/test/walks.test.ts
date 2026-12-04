@@ -5,14 +5,26 @@ import { describe, expect, it } from 'vitest';
 import {
   assertSafeRecipient,
   PERSONAS,
+  SAFE_LOCAL_EMAIL_DOMAIN,
+  STAGING_PERSONAS,
   UnsafeRecipient,
   passwordFor,
   personaFor,
   referenceOf,
 } from '../src/personas.ts';
-import { TARGET_IDS } from '../src/targets.ts';
-import { UnsafeFixture, describeStep, fixturePath, looksAddressable, type Step } from '../src/walk.ts';
-import { NoSuchWalk, WALKS, walkFor } from '../src/walks.ts';
+import { LOCAL_TARGET_IDS, TARGET_IDS } from '../src/targets.ts';
+import {
+  UnsafeFixture,
+  actorsOf,
+  describeStep,
+  fixturePath,
+  looksAddressable,
+  type Step,
+} from '../src/walk.ts';
+import { NoSuchWalk, WALKS, walkFor, walksFor } from '../src/walks.ts';
+import { localWalks } from '../src/walks-local.ts';
+
+const LOCAL_WALKS = localWalks(WALKS);
 
 const walks = Object.values(WALKS);
 
@@ -215,5 +227,86 @@ describe('steps', () => {
     expect(looksAddressable('+442079460101')).toBe(true);
     expect(looksAddressable('0803 123 4567')).toBe(true);
     expect(looksAddressable('A blue kettle')).toBe(false);
+  });
+});
+
+describe('the local-only personas', () => {
+  it('are kept out of what the staging provisioner is handed', () => {
+    expect(STAGING_PERSONAS.some((persona) => persona.localOnly === true)).toBe(false);
+    expect(PERSONAS.some((persona) => persona.localOnly === true)).toBe(true);
+    // A deployment must never hold these accounts: the provisioner creates every row it is given.
+    for (const persona of PERSONAS.filter((candidate) => candidate.localOnly === true)) {
+      expect(STAGING_PERSONAS.map((row) => row.id)).not.toContain(persona.id);
+    }
+  });
+
+  it('are refused on a staging run and offered on a local one', () => {
+    expect(() => personaFor('halfverified')).toThrow(/only on a local stack/);
+    expect(personaFor('halfverified', 'local').id).toBe('halfverified');
+    // And the unprovisioned-on-staging rule still bites where it always did.
+    expect(() => personaFor('merchant')).toThrow(/never been provisioned/);
+    expect(personaFor('merchant', 'local').id).toBe('merchant');
+  });
+
+  it('are on the same unreachable domain and number range as every other persona', () => {
+    for (const persona of PERSONAS.filter((candidate) => candidate.localOnly === true)) {
+      expect(persona.email.endsWith('@komtru.invalid')).toBe(true);
+      expect(persona.phone.startsWith('+442079460')).toBe(true);
+      expect(assertSafeRecipient(persona.email)).toBe(persona.email);
+    }
+  });
+
+  it('keeps PARK_OPERATIONS out of what staging grants, because that one is the owner’s call', () => {
+    const staff = PERSONAS.find((persona) => persona.id === 'trustops');
+    expect(staff?.staffRoles).not.toContain('PARK_OPERATIONS');
+    expect(staff?.localStaffRoles).toContain('PARK_OPERATIONS');
+  });
+});
+
+describe('the local walk table', () => {
+  it('lays local walks over the staging ones and leaves the rest alone', () => {
+    const local = walksFor('local');
+    for (const [key, walk] of Object.entries(local)) expect(walk.feature).toBe(key);
+    for (const [key, walk] of Object.entries(WALKS)) {
+      if (!(key in LOCAL_WALKS)) expect(local[key]).toBe(walk);
+    }
+  });
+
+  it('gives every local walk a known persona and a target that exists locally', () => {
+    for (const walk of Object.values(LOCAL_WALKS)) {
+      expect(LOCAL_TARGET_IDS).toContain(walk.target);
+      for (const actor of actorsOf(walk)) {
+        expect(PERSONAS.map((persona) => persona.id)).toContain(actor);
+      }
+      expect(walk.proves.length).toBeGreaterThan(40);
+    }
+  });
+
+  it('asserts, and does not merely click, in every local walk', () => {
+    for (const walk of Object.values(LOCAL_WALKS)) {
+      const asserts = walk.steps.filter(
+        (step) => 'expectText' in step || 'expectNoText' in step || 'expectUrl' in step,
+      );
+      expect(asserts.length, walk.feature).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('the address a local account carries', () => {
+  it('is on the one reserved domain the payment provider accepts, and only where there is one', () => {
+    for (const persona of PERSONAS) {
+      if (persona.localEmail === undefined) continue;
+      expect(persona.localEmail.endsWith(`@${SAFE_LOCAL_EMAIL_DOMAIN}`), persona.id).toBe(true);
+      // The staging address is untouched: changing what a deployed account carries is the owner's.
+      expect(persona.email.endsWith('@komtru.invalid')).toBe(true);
+    }
+  });
+
+  it('is addressable by a walk, so a step may name it without being refused', () => {
+    const buyer = PERSONAS.find((persona) => persona.id === 'buyer');
+    expect(buyer?.localEmail).toBeDefined();
+    expect(assertSafeRecipient(buyer?.localEmail ?? '')).toBe(buyer?.localEmail);
+    // And nothing else on that domain is.
+    expect(() => assertSafeRecipient('someone-else@example.com')).toThrow(UnsafeRecipient);
   });
 });

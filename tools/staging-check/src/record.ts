@@ -12,6 +12,15 @@ export interface RecordInput {
   title: string;
   /** What a pass means, from the walk. */
   proves: string;
+  /**
+   * Which stack this ran against. Absent means `staging`, which is what every record written before
+   * the local environment existed meant.
+   *
+   * It is rendered as a whole paragraph rather than a word, because the difference between the two
+   * claims is the single most important thing about a local record and the one a reader skimming for
+   * a PASS will otherwise miss.
+   */
+  environment?: 'staging' | 'local';
   target: { id: string; app: string; api: string };
   persona: { id: string; username: string; email: string } | null;
   /**
@@ -50,6 +59,10 @@ export interface RecordInput {
   findings?: readonly string[];
 }
 
+/** What to call the thing that answered: a local run has no deployment to blame or credit. */
+const where = (input: RecordInput): string =>
+  input.environment === 'local' ? 'local backend' : 'deployment';
+
 const tick = (step: { ok: boolean; skipped?: boolean }): string =>
   step.skipped === true ? 'skip' : step.ok ? 'pass' : 'FAIL';
 
@@ -66,9 +79,37 @@ export function renderRecord(input: RecordInput): string {
   for (const member of input.cast ?? []) {
     lines.push(`- **Also signed in:** ${member.id} — @${member.username}, ${member.email}, on ${member.app}`);
   }
-  if (input.commit !== undefined) lines.push(`- **Staging commit:** \`${input.commit}\``);
-  lines.push(`- **Side effects:** ${input.sideEffects.length === 0 ? 'none — this walk only reads' : ''}`);
+  if (input.commit !== undefined) {
+    lines.push(`- **${input.environment === 'local' ? 'Commit' : 'Staging commit'}:** \`${input.commit}\``);
+  }
+  // No trailing space when the list follows: `prettier --check` fails on one, and a record that is
+  // born unformatted has to be reformatted by hand after every single run.
+  lines.push(
+    input.sideEffects.length === 0
+      ? '- **Side effects:** none — this walk only reads'
+      : '- **Side effects:**',
+  );
   for (const effect of input.sideEffects) lines.push(`  - ${effect}`);
+  if (input.environment === 'local') {
+    lines.push(
+      '',
+      '## This ran on a local stack, not on a deployment',
+      '',
+      'Every process in this run was on one laptop: the API and the BullMQ worker from this worktree, the Next',
+      'dev servers, and the Docker Postgres and Redis of `pnpm infra:up`. The accounts it signed in as were',
+      'created by `tools/staging-check/scripts/seed-local.mjs` in that local database, and the KYC provider is',
+      'the deterministic `FAKE` adapter that development defaults to (`TRUST_KYC_PROVIDER`), not a real one.',
+      '',
+      '**What that proves:** the platform\u2019s own code — this commit\u2019s backend, this commit\u2019s screens, the real',
+      'migrations, the real jobs and the real money guard — carries a real user through this flow end to end, and',
+      'every gate on the way was satisfied rather than removed.',
+      '',
+      '**What it does not prove:** that the DEPLOYED apps do, on the deployed database, against the deployed',
+      'providers. A staging record under `docs/staging-check/` is the only thing that says that, and this file is',
+      'deliberately not one. Anything that depends on a real provider (a real NIN against the national record, a',
+      'real liveness camera, a real courier) is out of this run\u2019s reach by construction.',
+    );
+  }
   lines.push('', '## What a pass means', '', input.proves, '', '## Steps', '');
   let cleanupHeaded = false;
   for (const step of input.steps) {
@@ -96,18 +137,18 @@ export function renderRecord(input: RecordInput): string {
     lines.push('', '## Money', '');
     if (input.funding.seen) {
       lines.push(
-        `The deployment issued a checkout, and its Paystack public key is a **${input.funding.mode}**-mode key.`,
+        `The ${where(input)} issued a checkout, and its Paystack public key is a **${input.funding.mode}**-mode key.`,
       );
     } else if (input.funding.declined !== undefined) {
       lines.push(
-        'The deployment was asked for a checkout and **refused to issue one**, so no payment key exists for ' +
-          'this run and nothing could be paid. It answered:',
+        `The ${where(input)} was asked for a checkout and **refused to issue one**, so no payment key exists ` +
+          'for this run and nothing could be paid. It answered:',
         '',
         `> ${input.funding.declined}`,
       );
     } else {
       lines.push(
-        'The deployment was never asked for a checkout, so no payment key was issued and nothing could be paid.',
+        `The ${where(input)} was never asked for a checkout, so no payment key was issued and nothing could be paid.`,
       );
     }
     if (input.funding.refusal !== undefined) lines.push('', `**Refused:** ${input.funding.refusal}`);

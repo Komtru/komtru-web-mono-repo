@@ -4,6 +4,19 @@
 // money and a stranger's inbox, so the allowlist is in code and the refusal is a thrown error rather
 // than a sentence in a runbook. Everything not named here is refused, including a host that merely
 // looks like staging: an allowlist cannot be defeated by a new production hostname nobody told it about.
+//
+// There are two allowlists, not one, and they never merge. `staging` is the deployed apps; `local` is
+// this laptop's own stack against its own Postgres (docs/local-check). Adding localhost did not widen
+// the staging list by a single host — `environmentOf` picks ONE of the two, and a host that is not in
+// the chosen one is refused by the same thrown error it always was. The production refusal runs FIRST
+// and in BOTH environments, so `--env local --app https://app.komtru.com` is refused by name rather
+// than falling through to "not a known local host": the operator who typed that needs to be told what
+// they nearly did, not corrected on a hostname.
+
+/** Which allowlist a run is bound to. Never inferred from a URL — a run states it, once. */
+export type Environment = 'staging' | 'local';
+
+export const ENVIRONMENTS: readonly Environment[] = Object.freeze(['staging', 'local']);
 
 /** A deployment the harness may drive. One row per app, because a walk names the app it walks. */
 export interface Target {
@@ -43,7 +56,44 @@ export const TARGETS: readonly Target[] = Object.freeze([
   },
 ]);
 
+/**
+ * This laptop's own stack: the ports in README.md's dev-server table, against the local Postgres.
+ *
+ * A local run is a DIFFERENT CLAIM from a staging run and is kept apart everywhere — its records go
+ * to `docs/local-check/`, not `docs/staging-check/` — but it is the same harness, the same walk DSL
+ * and the same money guard. The API is here for the record only, exactly as it is for staging.
+ *
+ * `logistics` has no row: `apps/logistics-ops` still has no dev server (README), so there is nothing
+ * on this machine to drive, and an id that resolved to a dead port would fail as "sign-in timed out"
+ * rather than "that app does not run here".
+ */
+export const LOCAL_TARGETS: readonly Target[] = Object.freeze([
+  {
+    id: 'app',
+    app: 'http://localhost:3001',
+    api: 'http://localhost:7813',
+    label: 'Consumer app (web-app-ui), local',
+  },
+  {
+    id: 'ops',
+    app: 'http://localhost:3002',
+    api: 'http://localhost:7813',
+    label: 'TrustOps console (operations-app), local',
+  },
+  {
+    id: 'park',
+    app: 'http://localhost:3004',
+    api: 'http://localhost:7813',
+    label: 'Park Agent custody app (park-agent-app), local',
+  },
+]);
+
 export const TARGET_IDS: readonly string[] = TARGETS.map((target) => target.id);
+export const LOCAL_TARGET_IDS: readonly string[] = LOCAL_TARGETS.map((target) => target.id);
+
+/** The allowlist for an environment. One of two tables, never their union. */
+export const targetsFor = (env: Environment): readonly Target[] =>
+  env === 'local' ? LOCAL_TARGETS : TARGETS;
 
 /**
  * Hosts this harness must never drive, named so the refusal can say which one it is.
@@ -63,6 +113,19 @@ export const PRODUCTION_HOSTS: readonly string[] = Object.freeze([
 ]);
 
 const ALLOWED_HOSTS = new Set(TARGETS.flatMap((target) => [hostOf(target.app), hostOf(target.api)]));
+const LOCAL_HOSTS = new Set(LOCAL_TARGETS.flatMap((target) => [hostOf(target.app), hostOf(target.api)]));
+
+const allowedHostsFor = (env: Environment): ReadonlySet<string> =>
+  env === 'local' ? LOCAL_HOSTS : ALLOWED_HOSTS;
+
+/**
+ * The hostnames a `local` URL may carry, whatever port is on it.
+ *
+ * Belt and braces over the port allowlist above, and the brace that matters: a second check on the
+ * HOSTNAME is what makes it impossible for a future row in `LOCAL_TARGETS` to quietly point the
+ * "local" environment at something on the network. A local run drives this machine or nothing.
+ */
+const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
 function hostOf(url: string): string {
   return new URL(url).host.toLowerCase();
@@ -74,29 +137,50 @@ export class UnsafeTarget extends Error {}
  * The guard every entry point runs before a browser exists.
  *
  * Takes a URL rather than a target id, so a `--app` override, a redirect followed mid-walk and a link
- * a page offers all go through the same check. HTTPS is required: a staging session cookie sent in
- * clear is a real credential on a real deployment.
+ * a page offers all go through the same check.
+ *
+ * On `staging`, HTTPS is required: a staging session cookie sent in clear is a real credential on a
+ * real deployment. On `local` it is not, and that is not a relaxation of the staging rule — it is a
+ * different rule for a different fact. `next dev` serves http on loopback, the bytes never leave the
+ * machine, and the session belongs to a user this laptop's own seeder created. Requiring https there
+ * would mean no local run at all, which is the outcome this environment exists to avoid.
  */
-export function assertStagingUrl(raw: string): URL {
+export function assertSafeUrl(raw: string, env: Environment = 'staging'): URL {
   let url: URL;
   try {
     url = new URL(raw);
   } catch {
-    throw new UnsafeTarget(`${raw} is not a URL. Pass an origin such as https://staging.komtru.com.`);
+    throw new UnsafeTarget(
+      `${raw} is not a URL. Pass an origin such as ${env === 'local' ? 'http://localhost:3001' : 'https://staging.komtru.com'}.`,
+    );
   }
   const host = url.host.toLowerCase();
+  const allowed = allowedHostsFor(env);
+  // FIRST, and in both environments. `--env local https://app.komtru.com` must be told it aimed at
+  // production, not merely that localhost was expected.
   if (PRODUCTION_HOSTS.includes(host)) {
     throw new UnsafeTarget(
       `Refusing to run against ${host}: that is production. This harness logs in as a persona and can write. ` +
-        `Allowed: ${[...ALLOWED_HOSTS].join(', ')}.`,
+        `Allowed: ${[...allowed].join(', ')}.`,
     );
   }
-  if (!ALLOWED_HOSTS.has(host)) {
+  if (!allowed.has(host)) {
     throw new UnsafeTarget(
-      `Refusing to run against ${host}: it is not a known staging host. ` +
-        `Add it to TARGETS in tools/staging-check/src/targets.ts if it is one. ` +
-        `Allowed: ${[...ALLOWED_HOSTS].join(', ')}.`,
+      `Refusing to run against ${host}: it is not a known ${env} host. ` +
+        `Add it to ${env === 'local' ? 'LOCAL_TARGETS' : 'TARGETS'} in tools/staging-check/src/targets.ts if it is one. ` +
+        `Allowed: ${[...allowed].join(', ')}.`,
     );
+  }
+  if (env === 'local') {
+    if (!LOOPBACK_HOSTNAMES.has(url.hostname.toLowerCase())) {
+      throw new UnsafeTarget(
+        `Refusing ${raw}: a local run drives this machine, so its host must be loopback.`,
+      );
+    }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      throw new UnsafeTarget(`Refusing ${raw}: a walk opens http or https, not ${url.protocol}.`);
+    }
+    return url;
   }
   if (url.protocol !== 'https:') {
     throw new UnsafeTarget(
@@ -106,13 +190,20 @@ export function assertStagingUrl(raw: string): URL {
   return url;
 }
 
-/** The named deployment, guarded. */
-export function targetFor(id: string): Target {
-  const target = TARGETS.find((candidate) => candidate.id === id);
+/** The staging guard, unchanged, and the name every existing caller already uses. */
+export const assertStagingUrl = (raw: string): URL => assertSafeUrl(raw, 'staging');
+
+/** The named deployment in the named environment, guarded. */
+export function targetFor(id: string, env: Environment = 'staging'): Target {
+  const table = targetsFor(env);
+  const target = table.find((candidate) => candidate.id === id);
   if (!target) {
-    throw new UnsafeTarget(`No target "${id}". Known targets: ${TARGET_IDS.join(', ')}.`);
+    throw new UnsafeTarget(
+      `No target "${id}"${env === 'local' ? ' on the local stack' : ''}. ` +
+        `Known targets: ${table.map((row) => row.id).join(', ')}.`,
+    );
   }
-  assertStagingUrl(target.app);
-  assertStagingUrl(target.api);
+  assertSafeUrl(target.app, env);
+  assertSafeUrl(target.api, env);
   return target;
 }

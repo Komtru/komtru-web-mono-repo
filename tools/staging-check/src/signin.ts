@@ -15,7 +15,7 @@
 import type { Page } from '@playwright/test';
 
 import { passwordFor, type Persona } from './personas.ts';
-import { assertStagingUrl } from './targets.ts';
+import { assertSafeUrl, type Environment } from './targets.ts';
 import { click } from './walk.ts';
 import { msUntilNextStep, totpNow, totpSecretFor } from './totp.ts';
 
@@ -57,6 +57,13 @@ export const SIGN_IN: Readonly<Record<string, SignInProfile>> = Object.freeze({
     identifier: (persona) => persona.username,
     mfa: { required: true, submit: 'Sign in' },
   },
+  // The Park Agent custody app, which runs locally only (README: no Vercel project, no DNS yet).
+  // One step and a handle, like the consumer app it shares its sign-in with.
+  park: {
+    path: '/login',
+    submit: 'Log in',
+    identifier: (persona) => persona.username,
+  },
   logistics: {
     path: '/sign-in',
     // The portal's field is labelled "Email or phone"; the backend accepts a handle too, but the
@@ -85,6 +92,7 @@ export async function signIn(
   origin: string,
   persona: Persona,
   targetId: string,
+  env: Environment = 'staging',
 ): Promise<string | null> {
   const profile = signInProfile(targetId);
   const secret = passwordFor(persona);
@@ -97,7 +105,7 @@ export async function signIn(
     );
   }
 
-  const loginUrl = assertStagingUrl(new URL(profile.path, origin).toString()).toString();
+  const loginUrl = assertSafeUrl(new URL(profile.path, origin).toString(), env).toString();
   try {
     await page.goto(loginUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
     await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => undefined);

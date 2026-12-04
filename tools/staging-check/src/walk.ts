@@ -13,11 +13,11 @@
 // refused on `staging`.
 import { fileURLToPath } from 'node:url';
 
-import type { Page } from '@playwright/test';
+import type { FrameLocator, Locator, Page } from '@playwright/test';
 
 import { TEST_CARD, testCardExpiry } from './payments.ts';
 import { assertSafeRecipient } from './personas.ts';
-import { assertStagingUrl } from './targets.ts';
+import { assertSafeUrl, type Environment } from './targets.ts';
 
 /** One action. `as` names it for the record; `actor` says who performs it. */
 type Action =
@@ -343,6 +343,12 @@ export interface Actor {
   id: string;
   origin: string;
   page: Page;
+  /**
+   * Which allowlist this actor's navigation is checked against. Defaults to `staging`, so an Actor
+   * built without one — every call site that existed before the local environment — is guarded
+   * exactly as it was.
+   */
+  env?: Environment;
 }
 
 export interface RunDeps {
@@ -436,7 +442,7 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
   const actor = actorFor(step, deps);
   const { page } = actor;
   if ('go' in step) {
-    const url = assertStagingUrl(new URL(step.go, actor.origin).toString());
+    const url = assertSafeUrl(new URL(step.go, actor.origin).toString(), actor.env ?? 'staging');
     await page.goto(url.toString(), { waitUntil: 'domcontentloaded', timeout: TIMEOUT });
     await settle(page);
     return;
@@ -533,13 +539,24 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
  *
  * The safety, again, is not here: `guardFunding` has already refused a key that is not a test key,
  * and this function is only ever reached once that has passed.
+ *
+ * Two first screens, not one. A checkout opened for a payer the provider has never seen asks for a
+ * card; one opened for a payer who has paid this integration before offers the card it kept and
+ * skips straight to the simulator below. Which of the two a run gets is therefore a fact about the
+ * history of that email address, not about the build — so the walk waits for EITHER and carries on,
+ * rather than timing out on a card field that was never going to be drawn. The first local run of
+ * F-024 failed exactly that way, on a screen the screenshot showed working.
  */
 async function payWithTestCard(page: Page): Promise<void> {
   const checkout = page.frameLocator('iframe[src*="paystack"]').first();
   const number = checkout.getByLabel(/card number/i).first();
-  try {
-    await number.waitFor({ state: 'visible', timeout: 60_000 });
-  } catch (error) {
+  const opened = await Promise.any([
+    number.waitFor({ state: 'visible', timeout: 60_000 }).then(() => 'card' as const),
+    testOutcomes(checkout)
+      .waitFor({ state: 'visible', timeout: 60_000 })
+      .then(() => 'saved-card' as const),
+  ]).catch(() => undefined);
+  if (opened === undefined) {
     // The checkout never opened, and the reason is almost always on the screen behind it: the
     // platform refused to issue one and the app is showing its own banner. Reporting the timeout
     // alone would make a product refusal read as a harness fault, and that is the one mistake a
@@ -559,20 +576,23 @@ async function payWithTestCard(page: Page): Promise<void> {
       words === ''
         ? 'the payment provider’s checkout never opened, and the screen gave no reason'
         : `the payment provider’s checkout never opened. The screen says: ${words}`,
-      { cause: error },
     );
   }
-  await number.fill(TEST_CARD.number, { timeout: TIMEOUT });
-  const expiry = testCardExpiry();
-  await checkout
-    .getByLabel(/expiry|valid (thru|until)/i)
-    .first()
-    .fill(`${expiry.month}${expiry.year}`, { timeout: TIMEOUT });
-  await checkout
-    .getByLabel(/cvv|security code/i)
-    .first()
-    .fill(TEST_CARD.cvv, { timeout: TIMEOUT });
-  await checkout.getByRole('button', { name: /pay/i }).first().click({ timeout: TIMEOUT });
+  if (opened === 'card') {
+    await number.fill(TEST_CARD.number, { timeout: TIMEOUT });
+    const expiry = testCardExpiry();
+    await checkout
+      .getByLabel(/expiry|valid (thru|until)/i)
+      .first()
+      .fill(`${expiry.month}${expiry.year}`, { timeout: TIMEOUT });
+    await checkout
+      .getByLabel(/cvv|security code/i)
+      .first()
+      .fill(TEST_CARD.cvv, { timeout: TIMEOUT });
+    await checkout.getByRole('button', { name: /pay/i }).first().click({ timeout: TIMEOUT });
+  }
+
+  await chooseTestOutcome(checkout);
 
   // What the test card is asked for next, if anything. Each is skipped when its field is not there,
   // never retried: a PIN screen that did not appear is a flow that did not need one.
@@ -592,6 +612,47 @@ async function payWithTestCard(page: Page): Promise<void> {
       .first()
       .click({ timeout: TIMEOUT });
   }
+}
+
+/**
+ * The provider's test-mode outcome picker, by the sentence it heads itself with.
+ *
+ * Addressed by its own words rather than by a radio's label because the three choices — Success,
+ * Bank Authentication, Declined — are generic enough to appear elsewhere, while this sentence is
+ * the provider's and belongs to this screen alone. If the provider rewords it the walk fails with
+ * "the checkout never opened", which is the right failure: nobody should be guessing which outcome
+ * an unrecognised screen is about to take with money.
+ */
+const testOutcomes = (checkout: FrameLocator): Locator =>
+  checkout.getByText(/test the payment flow/i).first();
+
+/**
+ * Answers the provider's test-mode simulator, choosing the successful outcome.
+ *
+ * In test mode Paystack does not move money; it asks which of its outcomes to pretend. Choosing
+ * `Success` is therefore not the walk faking a payment — the payment is simulated either way, by
+ * the provider, because the key is a test key and `guardFunding` refused to let it be anything
+ * else. What the walk is proving is everything on this side of that: that the platform minted a
+ * real checkout for a real trade at the right amount, and that it does the right thing with the
+ * provider's answer. `Declined` would prove a different thing and belongs in its own walk.
+ *
+ * Skipped silently when the screen is not there: a card typed into a fresh checkout can be
+ * authorised with a PIN instead, and that is a payment that went through too.
+ */
+async function chooseTestOutcome(checkout: FrameLocator): Promise<void> {
+  const asked = await testOutcomes(checkout)
+    .waitFor({ state: 'visible', timeout: 20_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!asked) return;
+  await checkout
+    .getByText(/^\s*Success\s*$/)
+    .first()
+    .click({ timeout: TIMEOUT });
+  await checkout
+    .getByRole('button', { name: /^pay\b/i })
+    .first()
+    .click({ timeout: TIMEOUT });
 }
 
 export class UnsafeFixture extends Error {}
