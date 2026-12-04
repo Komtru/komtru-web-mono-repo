@@ -22,6 +22,7 @@ import {
   type AgentCaller,
   type CustodyDeps,
 } from '../../../src/modules/park/services/custody.service.js';
+import { clearParcelException } from '../../../src/modules/park/services/exception.service.js';
 import { issuePin, livePinFacts, revealPin } from '../../../src/modules/park/services/pin.service.js';
 import { bindPorts } from '../../../src/modules/park/infrastructure/ports.js';
 import type { Queue } from 'bullmq';
@@ -936,6 +937,45 @@ describe.runIf(infraEnabled)('custody operations (T-092)', () => {
       // One event for the hold, not two: the trade is already on hold.
       expect(
         (await outboxEventTypes(t.owner())).filter((type) => type === 'park.parcel.exception'),
+      ).toHaveLength(1);
+    });
+
+    it('lets staff lift the exception, which is the only way out of a frozen parcel (TO-PA5)', async () => {
+      const { custody, caller, parcelId } = await scene({ status: 'AT_DESTINATION_HUB' });
+      await reportIncident(custody, caller, { parcelId, note: 'Box is wet' });
+      const staff = { userId: (await seedUser(t.app())).userId, roles: ['PARK_OPERATIONS'] };
+
+      const cleared = await clearParcelException(db(), {
+        actor: staff,
+        parcelId,
+        reason: 'Repacked at the hub, contents intact',
+      });
+
+      expect(cleared).toMatchObject({ parcelId, status: 'AT_DESTINATION_HUB', cleared: true });
+      const parcel = await parcelRow(parcelId);
+      expect(parcel?.status).toBe('AT_DESTINATION_HUB');
+      expect(parcel?.status_before_exception).toBeNull();
+      // The event the trade's hold is lifted by, and the audit row naming who lifted it.
+      expect(await outboxEventTypes(t.owner())).toContain('park.parcel.exception_cleared');
+      const audit = (
+        await t
+          .owner()
+          .query<Row>(`SELECT action, actor_user_id FROM identity.identity_audit_log WHERE action = $1`, [
+            'PARK_PARCEL_EXCEPTION_CLEARED',
+          ])
+      ).rows;
+      expect(audit).toHaveLength(1);
+      expect(audit[0]?.actor_user_id).toBe(staff.userId);
+
+      // Twice is not twice: a second clear says so and publishes nothing further.
+      const again = await clearParcelException(db(), {
+        actor: staff,
+        parcelId,
+        reason: 'Repacked at the hub, contents intact',
+      });
+      expect(again.cleared).toBe(false);
+      expect(
+        (await outboxEventTypes(t.owner())).filter((type) => type === 'park.parcel.exception_cleared'),
       ).toHaveLength(1);
     });
 

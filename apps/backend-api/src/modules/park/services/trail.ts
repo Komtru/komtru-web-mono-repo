@@ -134,10 +134,21 @@ export async function countCustody(tx: Pick<Tx, 'select'>, parcelId: string): Pr
  * a fresh incident after a closed one registers under `<parcelId>:<incidentId>` and becomes staff
  * work of its own — the same shape T-091 uses for a resubmitted application.
  */
+export interface OpenedCase {
+  caseId: string;
+  /**
+   * Whether this call created the case, as opposed to joining one the parcel already had.
+   *
+   * A sweep that runs hourly over the same parcel reports work it did, not work it found: `opened`
+   * is what a count of "cases opened" may add up, and the caller's own total is what it found.
+   */
+  opened: boolean;
+}
+
 export async function openCustodyCase(
   tx: Tx,
   input: { parcelId: string; incidentId: string; title: string; facts: CaseFacts },
-): Promise<string> {
+): Promise<OpenedCase> {
   const first = await registerCase(tx, {
     type: 'CUSTODY',
     subjectType: CUSTODY_CASE_SUBJECT_TYPE,
@@ -146,7 +157,7 @@ export async function openCustodyCase(
     priority: 'HIGH',
     facts: input.facts,
   });
-  if (!first.reopenRequired) return first.case.id;
+  if (!first.reopenRequired) return { caseId: first.case.id, opened: first.created };
 
   const again = await registerCase(tx, {
     type: 'CUSTODY',
@@ -156,5 +167,5 @@ export async function openCustodyCase(
     priority: 'HIGH',
     facts: input.facts,
   });
-  return again.case.id;
+  return { caseId: again.case.id, opened: again.created };
 }

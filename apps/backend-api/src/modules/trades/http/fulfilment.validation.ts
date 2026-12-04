@@ -14,6 +14,64 @@ export const extensionBodySchema = z.object({
   note: z.string().trim().min(1).max(500).optional(),
 });
 
+/**
+ * X2's Park branch (T-093). The destination hub is required and the origin optional: a seller who
+ * will carry the parcel to the collection hub themselves names one hub, which the server stores as a
+ * null origin — the same journey as origin = destination, and the one `canTransition` skips
+ * `IN_TRANSIT` for.
+ *
+ * The carrier fields are optional here because on the Park route they are normally filled in by the
+ * origin hub's agent at dispatch; a seller who already has a waybill from the lorry park may supply
+ * one.
+ */
+export const parkShipmentBodySchema = z.strictObject({
+  destinationHubId: z.uuid(),
+  originHubId: z.uuid().optional(),
+  waybill: z.string().trim().min(3).max(60).optional(),
+  transitCarrier: z.string().trim().min(2).max(120).optional(),
+  driverPhone: z.string().trim().min(7).max(24).optional(),
+  vehiclePlate: z.string().trim().min(3).max(16).optional(),
+});
+
+/** A hub exactly as the two Park responses carry it: where it is, when it is open, nothing else. */
+const parkHubSchema = z.object({
+  id: z.uuid(),
+  code: z.string(),
+  name: z.string(),
+  branch: z.string(),
+  cityId: z.uuid(),
+  addressLine: z.string(),
+  landmark: z.string().nullable(),
+  operatingHours: z.string().nullable(),
+});
+
+/** No money: the cash handling fee is T-094's to put on a read model (C23). */
+export const parkShipmentResponseSchema = z.looseObject({
+  parcel: z.looseObject({
+    id: z.uuid(),
+    status: z.string(),
+    dropoffPin: z.string(),
+    dropoffHub: parkHubSchema,
+    collectionHub: parkHubSchema,
+  }),
+});
+
+export const parkHandoverResponseSchema = z.looseObject({
+  tradeId: z.uuid(),
+  parcelId: z.uuid(),
+  status: z.string(),
+  yourRole: z.string(),
+  leg: z.enum(['DROPOFF', 'PICKUP']),
+  /** Null once the PIN has been locked by three wrong attempts: there is nothing to show. */
+  pin: z.string().nullable(),
+  pinLocked: z.boolean(),
+  pinVerified: z.boolean(),
+  attemptsRemaining: z.number().int(),
+  dropoffHub: parkHubSchema,
+  collectionHub: parkHubSchema,
+  sameHub: z.boolean(),
+});
+
 export const shipOptionsResponseSchema = z.looseObject({
   tradeId: z.uuid(),
   tradeCode: z.string(),

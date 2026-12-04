@@ -18,8 +18,10 @@ import {
   countParkApplications,
   getMyParkApplication,
   getParkApplication,
+  getParkCoverage,
   getParkDocument,
   getParkHub,
+  listParkCityHubs,
   listParkApplications,
   listParkHubs,
   registerParkHub,
@@ -48,7 +50,44 @@ export const parkKeys = {
   detail: (id: string) => ['admin', 'park', 'application', id] as const,
   hubs: (query: object) => ['admin', 'park', 'hubs', query] as const,
   hub: (id: string) => ['admin', 'park', 'hub', id] as const,
+  /** Coverage is a consumer read, so it sits outside the `admin` keys. */
+  coverage: ['park', 'coverage'] as const,
+  cityHubs: (cityId: string) => ['park', 'coverage', 'city', cityId] as const,
 };
+
+// --- coverage, for the ship step (F-062) -------------------------------------------------------
+
+/** Every city Park serves today. Cached for a few minutes: the server caches it too. */
+export function useParkCoverage(enabled = true) {
+  const client = useApiClient();
+  return useQuery({
+    queryKey: parkKeys.coverage,
+    queryFn: ({ signal }) => client.call(getParkCoverage, { query: { limit: 100 } }, { signal }),
+    enabled,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+/**
+ * The hubs in one city a seller may choose between.
+ *
+ * Empty when Park does not serve the city, which is the same answer the ship step's own options give — a
+ * screen shows the reason it was handed rather than working coverage out from this list.
+ */
+export function useParkCityHubs(cityId: string | undefined, enabled = true) {
+  const client = useApiClient();
+  return useQuery({
+    queryKey: parkKeys.cityHubs(cityId ?? ''),
+    enabled: enabled && cityId !== undefined,
+    queryFn: ({ signal }) =>
+      client.call(
+        listParkCityHubs,
+        { params: { cityId: cityId as string }, query: { limit: 50 } },
+        { signal },
+      ),
+    staleTime: 60 * 1000,
+  });
+}
 
 // --- applicant ---------------------------------------------------------------------------------
 

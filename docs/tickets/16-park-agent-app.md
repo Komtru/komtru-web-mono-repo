@@ -30,6 +30,7 @@ Mobile-web, used at motor-park counters on unreliable connections. Same definiti
 
 ### T-173 — Safe handover
 
+- **Status:** Done (2026-12-04). Plan: `docs/superpowers/plans/2026-12-04-f-062-park-handover.md`. `/parcels/<id>/handover` in park-agent-app, with U5 drawn from the server's own 422 and the locked state from its 409. Visual check: U4 3.47%, U5 4.65% of 224,400 pixels; deviations in `docs/ui-review/T-173/`.
 - **Screens (v2):** U4, U5
 - **Depends on:** T-171, T-190
 - **Acceptance criteria:** after a PIN match, a reminder to collect the handling fee from the buyer in cash, recording nothing; remaining-attempts copy matches the reference ("Two more attempts before this gets flagged for TrustOps review"); locked state after the cap; "Flag this pickup attempt" opens an incident.

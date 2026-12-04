@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fulfilmentRoutes } from '../../../../src/modules/trades/http/fulfilment.routes.js';
 import {
   extensionBodySchema,
+  parkShipmentBodySchema,
   selfArrangedBodySchema,
 } from '../../../../src/modules/trades/http/fulfilment.validation.js';
 import { routeLabel } from '../../../../src/platform/http/route.js';
@@ -15,6 +16,8 @@ describe('fulfilment routes (T-064)', () => {
     expect(routes.map(routeLabel)).toEqual([
       'GET /trades/:id/ship-options',
       'POST /trades/:id/ship/self-arranged',
+      'POST /trades/:id/ship/park',
+      'GET /trades/:id/park-handover',
       'POST /trades/:id/confirm-delivery',
       'POST /trades/:id/report-delivered',
       'GET /trades/:id/delivery-deadline',
@@ -33,6 +36,17 @@ describe('fulfilment routes (T-064)', () => {
 });
 
 describe('fulfilment request bodies', () => {
+  it('takes a collection hub for Park, an origin hub at most, and no money (C23)', () => {
+    const hub = '0199a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a01';
+    expect(parkShipmentBodySchema.safeParse({}).success).toBe(false);
+    expect(parkShipmentBodySchema.safeParse({ destinationHubId: hub }).success).toBe(true);
+    expect(parkShipmentBodySchema.safeParse({ destinationHubId: hub, originHubId: hub }).success).toBe(true);
+    // Strict: a fee, an amount or anything else a caller invents is refused rather than ignored.
+    expect(parkShipmentBodySchema.safeParse({ destinationHubId: hub, handlingFeeMinor: 30000 }).success).toBe(
+      false,
+    );
+  });
+
   it('needs all four self-arranged fields', () => {
     expect(selfArrangedBodySchema.safeParse({}).success).toBe(false);
     expect(

@@ -140,6 +140,27 @@ export const parkParcelException = defineEvent(
 );
 
 /**
+ * The hold is over: staff have looked at the incident and the parcel resumes the state it was frozen
+ * in (TO-PA5). T-093's subscriber releases the trade's `PARK_EXCEPTION` hold on it — which is the
+ * other half of "an exception holds the trade, clearing lifts it", and the reason this event exists
+ * rather than the hold being lifted by whoever happens to touch the parcel next.
+ */
+export const parkParcelExceptionCleared = defineEvent(
+  'park.parcel.exception_cleared',
+  1,
+  z.object({
+    parcelId: z.uuid(),
+    tradeId: z.uuid(),
+    hubId: z.uuid(),
+    /** The state the parcel has resumed: the one stored when the exception was raised. */
+    resumedStatus: z.enum(PARCEL_STATUSES),
+    reason: z.string().min(1),
+    /** Null when the system cleared it rather than a staff member. */
+    clearedByUserId: z.uuid().nullable(),
+  }),
+);
+
+/**
  * The buyer has their parcel (U4). Park's equivalent of `logistics.package.delivered`: T-093 turns
  * this into the one `DeliverySignalPayload` with `source: 'PARK_CUSTODY'`, which is why every field
  * that payload needs is here. The agent collects the cash handling fee at this moment and Komtru

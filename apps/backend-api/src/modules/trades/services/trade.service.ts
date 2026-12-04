@@ -70,7 +70,12 @@ export async function recordActivity(
   input: {
     tradeId: string;
     type: typeof tradeActivity.$inferInsert.type;
-    actorType: 'BUYER' | 'SELLER' | 'SYSTEM';
+    /**
+     * The whole `trade_actor_type` vocabulary, which is what the column has always held. Narrowed to
+     * the three human-or-system values until F-062, whose Park holds are placed by a `LOGISTICS`
+     * agent or by `STAFF` and would otherwise have had to log themselves as the system.
+     */
+    actorType: typeof tradeActivity.$inferInsert.actorType;
     actorId?: string;
     termsVersionId?: string;
     summary?: string;

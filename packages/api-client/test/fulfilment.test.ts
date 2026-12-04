@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '../src/client.js';
-import { getShipOptions, reportDelivered, shipOptionsSchema, shipSelfArranged } from '../src/fulfilment.js';
+import {
+  getParkHandover,
+  getShipOptions,
+  parkHandoverSchema,
+  reportDelivered,
+  shipOptionsSchema,
+  shipSelfArranged,
+  shipViaPark,
+} from '../src/fulfilment.js';
 
 const id = (n: number) => `0190b0a0-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const json = (body: unknown) =>
@@ -25,6 +33,17 @@ const options = {
   ],
 };
 
+const hub = (n: number) => ({
+  id: id(n),
+  code: 'H-JIB-004',
+  name: 'Jibowu Park Hub',
+  branch: 'Jibowu',
+  cityId: id(90),
+  addressLine: '12 Ikorodu Road, Jibowu',
+  landmark: 'Beside the bus terminal',
+  operatingHours: 'Mon to Sat, 7am to 7pm',
+});
+
 const recording = (body: unknown) => {
   const calls: { url: string; method: string; headers: Headers; body: string | null }[] = [];
   const fetch = vi.fn((input: URL | RequestInfo, init?: RequestInit) => {
@@ -39,6 +58,68 @@ const recording = (body: unknown) => {
   });
   return { calls, client: createApiClient({ baseUrl: 'https://api.test/v1', fetch }) };
 };
+
+describe('the Park branch (T-093)', () => {
+  it('mirrors the two routes: consumer scope, and the ship call keyed for retries', () => {
+    expect(shipViaPark).toMatchObject({
+      method: 'post',
+      path: '/trades/:id/ship/park',
+      scope: 'CONSUMER',
+      retryable: true,
+    });
+    expect(getParkHandover).toMatchObject({
+      method: 'get',
+      path: '/trades/:id/park-handover',
+      scope: 'CONSUMER',
+    });
+  });
+
+  it('sends the chosen hubs and reads back the parcel and the seller’s own drop-off PIN', async () => {
+    const { calls, client } = recording({
+      parcel: {
+        id: id(7),
+        status: 'AWAITING_SOURCE_DROPOFF',
+        dropoffPin: '4471',
+        dropoffHub: hub(3),
+        collectionHub: hub(3),
+      },
+    });
+    const answer = await client.call(shipViaPark, {
+      params: { id: id(1) },
+      body: { destinationHubId: id(3) },
+    });
+    expect(calls[0]).toMatchObject({ method: 'POST', url: `https://api.test/v1/trades/${id(1)}/ship/park` });
+    expect(calls[0]?.headers.get('idempotency-key')).toBeTruthy();
+    expect(answer.parcel.dropoffPin).toBe('4471');
+    expect(answer.parcel.collectionHub.addressLine).toContain('Ikorodu Road');
+    // C23: no money in the contract at all.
+    expect(JSON.stringify(answer)).not.toMatch(/fee|amount|minor|price|payout/i);
+  });
+
+  it('reads the buyer’s own leg, with the hub to collect from and no other party’s PIN', async () => {
+    const view = {
+      tradeId: id(1),
+      parcelId: id(7),
+      status: 'AT_DESTINATION_HUB',
+      yourRole: 'BUYER',
+      leg: 'PICKUP',
+      pin: '8810',
+      pinLocked: false,
+      pinVerified: false,
+      attemptsRemaining: 3,
+      dropoffHub: hub(3),
+      collectionHub: hub(3),
+      sameHub: true,
+    };
+    const { calls, client } = recording(view);
+    const answer = await client.call(getParkHandover, { params: { id: id(1) } });
+    expect(calls[0]?.url).toBe(`https://api.test/v1/trades/${id(1)}/park-handover`);
+    expect(answer.leg).toBe('PICKUP');
+    expect(answer.pin).toBe('8810');
+    // A locked PIN has nothing to show, so the field is nullable rather than absent.
+    expect(parkHandoverSchema.parse({ ...view, pin: null, pinLocked: true }).pin).toBeNull();
+  });
+});
 
 describe('the ship step endpoints (T-064)', () => {
   it('mirror the routes: consumer scope, and shipping keyed for retries', () => {

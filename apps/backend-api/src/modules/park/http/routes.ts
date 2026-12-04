@@ -21,6 +21,9 @@
 //   PUT  /admin/park/registrations/:id                   fill it in and attach evidence
 //   POST /admin/park/registrations/:id/submit
 //
+//   GET  /park/coverage                                  the cities Park serves today (X2, §7.8)
+//   GET  /park/coverage/cities/:cityId/hubs              the hubs a seller may choose in one city
+//
 //   GET  /park/agent/me                                  the caller's hubs and permission flags (U1)
 //   GET  /park/agent/parcels                             parcels at the caller's hubs
 //   GET  /park/agent/parcels/:id                         one parcel, with each leg's PIN state (never a PIN)
@@ -35,15 +38,24 @@
 //   GET  /admin/park/hubs                                all hubs, with state, city and status filters (OP-09)
 //   GET  /admin/park/hubs/:id                            one hub, its agents and its history
 //   POST /admin/park/hubs/:id/{suspend,reinstate,reverify,change-primary,close,reopen}
+//   POST /admin/park/parcels/:id/clear-exception        lift a custody hold, which lifts the trade's (TO-PA5)
 import { pageRequestSchema } from '@komtru/shared-types';
 import { defineRoute, type RouteDefinition } from '../../../platform/http/route.js';
 import * as agent from './agent.controller.js';
 import type { AgentHttpDeps } from './agent.controller.js';
+import * as coverage from './public.controller.js';
+import type { CoverageHttpDeps } from './public.controller.js';
 import * as http from './controllers.js';
 import type { ParkHttpDeps } from './controllers.js';
 import {
   applicantViewSchema,
   arrivalBody,
+  clearExceptionBody,
+  clearExceptionResponse,
+  cityHubsParams,
+  cityHubsResponse,
+  coverageQuery,
+  coverageResponse,
   arrivalResponse,
   evidenceFinalizeParams,
   evidenceFinalizeResponse,
@@ -102,7 +114,7 @@ const DRAFT_BUDGET = { points: 60, durationSeconds: 60, by: ['user' as const, 'i
 const PIN_BUDGET = { points: 12, durationSeconds: 60, by: ['user' as const, 'ip' as const] };
 const AGENT_WRITE_BUDGET = { points: 40, durationSeconds: 60, by: ['user' as const, 'ip' as const] };
 
-export function parkRoutes(deps: ParkHttpDeps & AgentHttpDeps): RouteDefinition[] {
+export function parkRoutes(deps: ParkHttpDeps & AgentHttpDeps & CoverageHttpDeps): RouteDefinition[] {
   const lifecycle = (
     action: string,
     summary: string,
@@ -162,6 +174,33 @@ export function parkRoutes(deps: ParkHttpDeps & AgentHttpDeps): RouteDefinition[
       rateLimit: WRITE_BUDGET,
       schema: { params: applicationIdParams, body: assignBody, response: applicantViewSchema },
       handler: (ctx) => http.submitHandler(deps, ctx, ctx.params.id, 'RESUBMIT'),
+    }),
+
+    // --- coverage (T-093, design §7.8) ----------------------------------------------------------
+    //
+    // CONSUMER scope: the seller at the ship step is the reader. Both are paginated and neither
+    // names a person at a hub.
+
+    defineRoute({
+      method: 'get',
+      path: '/park/coverage',
+      scope: 'CONSUMER',
+      summary: 'The cities Park can carry a parcel for today',
+      paginated: 'page',
+      rateLimit: READ_BUDGET,
+      schema: { query: coverageQuery, response: coverageResponse },
+      handler: (ctx) => coverage.coverageHandler(deps, ctx.query),
+    }),
+
+    defineRoute({
+      method: 'get',
+      path: '/park/coverage/cities/:cityId/hubs',
+      scope: 'CONSUMER',
+      summary: 'The Park hubs serving one city',
+      paginated: 'page',
+      rateLimit: READ_BUDGET,
+      schema: { params: cityHubsParams, query: coverageQuery, response: cityHubsResponse },
+      handler: (ctx) => coverage.cityHubsHandler(deps, ctx.params, ctx.query),
     }),
 
     // --- the park agent app (T-092, screens U1-U6 and PA10) ------------------------------------
@@ -465,6 +504,20 @@ export function parkRoutes(deps: ParkHttpDeps & AgentHttpDeps): RouteDefinition[
       rateLimit: READ_BUDGET,
       schema: { params: hubIdParams, response: hubDetailResponse },
       handler: (ctx) => http.hubDetailHandler(deps, ctx.params.id),
+    }),
+
+    // F-062: the exit from a custody hold. Retryable and safe to repeat — a parcel that is no longer
+    // frozen answers `cleared: false` and writes nothing.
+    defineRoute({
+      method: 'post',
+      path: '/admin/park/parcels/:id/clear-exception',
+      scope: 'STAFF',
+      permission: 'park.manage',
+      summary: 'Lift a parcel’s custody hold, which lifts the trade’s PARK_EXCEPTION hold (TO-PA5)',
+      retryable: true,
+      rateLimit: WRITE_BUDGET,
+      schema: { params: parcelIdParams, body: clearExceptionBody, response: clearExceptionResponse },
+      handler: (ctx) => http.clearParcelExceptionHandler(deps, ctx, ctx.params.id, ctx.body),
     }),
 
     lifecycle('suspend', 'Suspend a hub: custody rights stop, with a reason', http.suspendHandler),

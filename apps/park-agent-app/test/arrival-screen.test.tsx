@@ -126,7 +126,7 @@ describe('log arrival (U2)', () => {
     await type("Seller's drop-off PIN", '0000');
     fireEvent.click(screen.getByRole('button', { name: 'Confirm arrival' }));
     expect(await screen.findByText('That PIN is not right')).toBeTruthy();
-    expect(screen.getByText(/2 more attempts before this gets flagged for TrustOps review/)).toBeTruthy();
+    expect(screen.getByText(/Two more attempts before this gets flagged for TrustOps review/)).toBeTruthy();
     expect(screen.queryByText('Recorded by Komtru')).toBeNull();
     await waitFor(() => {
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Confirm arrival' }).disabled).toBe(false);

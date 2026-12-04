@@ -6,6 +6,7 @@ import {
   getParkAgentHubs,
   getParkAgentParcel,
   logParkArrival,
+  releaseParkParcel,
   listParkAgentParcelEvents,
   listParkAgentParcels,
   type LogisticsMe,
@@ -129,6 +130,32 @@ export const parkAgentFrozenArrival = () => ({
   caseId: id(0xb61),
 });
 
+/**
+ * F-062: the release U4 submits.
+ *
+ * `4471` is the PIN the reference types into U4, and the stand-in answers it as a release so the success state
+ * can be walked. Any other PIN is the refusal U5 is drawn from — the real route's 422, with the code and the
+ * `attemptsRemaining` extension member the screen reads, and the real route's own wording.
+ */
+export const PARK_PICKUP_PIN = '4471';
+
+export const parkAgentRelease = () => ({
+  parcelId: PARK_PARCEL_IDS.awaiting,
+  status: 'RELEASED' as const,
+  hubId: PARK_HUB_ID,
+  replayed: false,
+  caseId: null,
+});
+
+export const PARK_PIN_REFUSAL = {
+  type: 'about:blank',
+  title: 'That PIN is not right',
+  status: 422,
+  code: 'PARK_PIN_INVALID',
+  detail: 'Ask for the 4-digit PIN from their trade and try again.',
+  attemptsRemaining: 2,
+};
+
 type Check = (
   failures: string[],
   label: string,
@@ -148,4 +175,5 @@ export function checkParkAgentFixtures(failures: string[], check: Check): void {
   );
   check(failures, 'park agent frozen arrival', logParkArrival.schema.response, parkAgentFrozenArrival());
   check(failures, 'park agent events', listParkAgentParcelEvents.schema.response, parkAgentEvents());
+  check(failures, 'park agent release', releaseParkParcel.schema.response, parkAgentRelease());
 }

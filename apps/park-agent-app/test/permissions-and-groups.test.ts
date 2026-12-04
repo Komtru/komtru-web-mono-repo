@@ -1,7 +1,13 @@
 import type { ParkAgentAssignment, ParkParcel } from '@komtru/api-client';
 import { describe, expect, it } from 'vitest';
 import { chipFor, findByReference, groupParcels } from '../src/hubs/dashboard';
-import { canInspectParcel, canReportOnParcel, permissionsOf } from '../src/hubs/permissions';
+import {
+  canInspectParcel,
+  canReleaseParcel,
+  canReportOnParcel,
+  permissionsOf,
+} from '../src/hubs/permissions';
+import { attemptsWarning } from '../src/hubs/pin';
 
 const HUB = '0190b0a0-0000-7000-8000-000000000002';
 const OTHER = '0190b0a0-0000-7000-8000-000000000003';
@@ -69,6 +75,31 @@ describe('permissions', () => {
     expect(canInspectParcel({ status: 'IN_TRANSIT' }, can)).toBe(false);
     expect(canReportOnParcel({ status: 'RELEASED' }, can)).toBe(false);
     expect(canReportOnParcel({ status: 'EXCEPTION' }, can)).toBe(false);
+  });
+
+  it('releases only from the hub that holds it, and from the source hub only when one hub is both ends', () => {
+    const can = permissionsOf(assignment({ canRelease: true }));
+    const at = (status: ParkParcel['status'], originHubId: string | null) => ({
+      status,
+      originHubId,
+      destinationHubId: HUB,
+    });
+    expect(canReleaseParcel(at('AT_DESTINATION_HUB', OTHER), can)).toBe(true);
+    // One hub at both ends: the seller declined an origin hub (null) or named this one.
+    expect(canReleaseParcel(at('AT_SOURCE_HUB', null), can)).toBe(true);
+    expect(canReleaseParcel(at('AT_SOURCE_HUB', HUB), can)).toBe(true);
+    // A two-hub journey: the parcel at the source hub still has to travel.
+    expect(canReleaseParcel(at('AT_SOURCE_HUB', OTHER), can)).toBe(false);
+    expect(canReleaseParcel(at('IN_TRANSIT', OTHER), can)).toBe(false);
+    expect(canReleaseParcel(at('EXCEPTION', null), can)).toBe(false);
+    expect(canReleaseParcel(at('RELEASED', null), can)).toBe(false);
+    expect(canReleaseParcel(at('AT_DESTINATION_HUB', null), permissionsOf(assignment({})))).toBe(false);
+  });
+
+  it('counts remaining attempts in the reference’s words, and never counts them itself', () => {
+    expect(attemptsWarning(2)).toBe('Two more attempts before this gets flagged for TrustOps review');
+    expect(attemptsWarning(1)).toBe('One more attempt before this gets flagged for TrustOps review');
+    expect(attemptsWarning(0)).toBe('That was the last attempt, so this is now with TrustOps');
   });
 });
 

@@ -9,7 +9,7 @@ import { formatServerTime } from '../components/ParcelRow';
 import { chipFor } from '../hubs/dashboard';
 import { useHub } from '../hubs/HubProvider';
 import { EVENT_LABEL } from '../hubs/incident';
-import { canInspectParcel, canReportOnParcel } from '../hubs/permissions';
+import { canInspectParcel, canReleaseParcel, canReportOnParcel } from '../hubs/permissions';
 import { PARK_QUERY_ROOT } from '../queue/ActionProvider';
 
 export const parcelKey = (id: string) => [...PARK_QUERY_ROOT, 'parcel', id] as const;
@@ -94,6 +94,15 @@ export function ParcelScreen({ id }: { id: string }): React.JSX.Element {
           <Button asChild>
             <a href={`/parcels/${data.id}/inspect`} className="block text-center no-underline">
               Inspect this parcel
+            </a>
+          </Button>
+        )}
+        {/* The inspection comes first in custody order, so the handover sits under it; U4 is the screen
+            that actually releases, and it re-checks the flag and the state itself. */}
+        {canReleaseParcel(data, can) && (
+          <Button asChild variant={canInspectParcel(data, can) ? 'secondary' : 'primary'}>
+            <a href={`/parcels/${data.id}/handover`} className="block text-center no-underline">
+              Hand over to the buyer
             </a>
           </Button>
         )}

@@ -252,12 +252,14 @@ export async function validatePin(tx: Tx, deps: PinDeps, input: ValidateInput): 
   // Three strikes: the PIN locks (which freezes release — `LOCKED` above refuses every later
   // attempt), and TrustOps gets a custody case to decide (U5, TO-PA5).
   const caseId = exhausted
-    ? await openCustodyCase(tx, {
-        parcelId: input.parcelId,
-        incidentId: attempt.id,
-        title: 'Handover PIN locked after three failed attempts',
-        facts: { reason: 'PIN_LOCKED', leg: input.leg, hubId: input.hubId },
-      })
+    ? (
+        await openCustodyCase(tx, {
+          parcelId: input.parcelId,
+          incidentId: attempt.id,
+          title: 'Handover PIN locked after three failed attempts',
+          facts: { reason: 'PIN_LOCKED', leg: input.leg, hubId: input.hubId },
+        })
+      ).caseId
     : null;
 
   return {

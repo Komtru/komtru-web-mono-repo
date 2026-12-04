@@ -85,7 +85,7 @@ describe.each([['tablet'], ['desktop']] as [Width][])('The dispatch workspace at
     expect(within(order).getByText('Apple iPhone 13 Pro')).toBeTruthy();
     expect(within(order).getByRole('heading', { name: 'How it travels' })).toBeTruthy();
     expect(within(order).getByText(/You arrange the delivery yourself/)).toBeTruthy();
-    // Park and couriers are out of the MVP: no option is drawn for them.
+    // Park is unavailable in this trade's city and a courier company has no screen: no option is drawn.
     expect(screen.queryByText(/Park/)).toBeNull();
     expect(screen.getByRole('link', { name: 'Back to trades' }).getAttribute('href')).toBe('/trades');
     expect(screen.getByRole('link', { name: '‹ Back to the trade' })).toBeTruthy();

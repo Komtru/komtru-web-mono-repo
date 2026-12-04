@@ -92,6 +92,26 @@ export function describeFailure(error: unknown): ActionFailure {
   };
 }
 
+/**
+ * Refusals that will answer the same way however often the phone asks.
+ *
+ * The queue stops at the head rather than skipping it — order is the guarantee for a custody trail —
+ * so an entry that can never succeed is not just a wasted ten attempts: it is every arrival and
+ * inspection behind it, stuck, while an agent watches a spinner at a counter. These two are final:
+ *
+ *  - `PARK_PIN_LOCKED` — three wrong attempts, and only TrustOps clearing the case can change it;
+ *  - `INVALID_TRANSITION` — the parcel is not at that step. A true duplicate of this very request is
+ *    replayed from the idempotency record and never reaches the state machine, so this is always a
+ *    real "no", not a retry of something that already worked.
+ *
+ * Deliberately NOT `CONFLICT`: that is the code the idempotency gate itself answers while a first
+ * attempt is still in flight, which is exactly the case a retry is for.
+ */
+export const PARK_TERMINAL_CODES: readonly string[] = ['PARK_PIN_LOCKED', 'INVALID_TRANSITION'];
+
+export const isTerminalRefusal = (error: unknown): boolean =>
+  error instanceof ProblemError && error.code !== undefined && PARK_TERMINAL_CODES.includes(error.code);
+
 const defaultTimer = (run: () => void, ms: number): (() => void) => {
   const handle = setTimeout(run, ms);
   return () => {
@@ -133,6 +153,7 @@ export function createActionCenter({
     client,
     endpoints: PARK_QUEUE_ENDPOINTS,
     store,
+    isTerminal: isTerminalRefusal,
     onEvent: (event: QueueEvent) => {
       switch (event.type) {
         case 'enqueued':

@@ -16,6 +16,11 @@ import { defineEndpoint } from './contracts.js';
 
 const iso = z.iso.datetime();
 
+const pageQuery = z.object({
+  page: z.int().min(1).optional(),
+  limit: z.int().min(1).max(100).optional(),
+});
+
 export const PARK_APPLICATION_STATUSES = [
   'DRAFT',
   'SUBMITTED',
@@ -145,6 +150,56 @@ const draftFields = {
 };
 
 /** `null` before the person has started an application. */
+// --- coverage, for the ship step (F-062, T-093, design §7.8) ------------------------------------
+//
+// A city is served when it has an active, open hub with at least one agent who may receive and one who may
+// release. Both reads are CONSUMER: the seller choosing a hub is the one who needs them. No money and nobody's
+// name — a party learns the address and the hours, never who works there (C23, §7.3).
+
+export const parkCoverageCitySchema = z.object({
+  cityId: z.uuid(),
+  cityName: z.string(),
+  stateId: z.uuid(),
+  stateName: z.string(),
+  /** How many hubs stand behind the answer. */
+  hubCount: z.number().int().min(1),
+});
+export type ParkCoverageCity = z.infer<typeof parkCoverageCitySchema>;
+
+export const parkCoverageHubSchema = z.object({
+  id: z.uuid(),
+  code: z.string(),
+  name: z.string(),
+  branch: z.string(),
+  cityId: z.uuid(),
+  addressLine: z.string(),
+  landmark: z.string().nullable(),
+  operatingHours: z.string().nullable(),
+});
+export type ParkCoverageHub = z.infer<typeof parkCoverageHubSchema>;
+
+/** Every city Park can carry a parcel for today. */
+export const getParkCoverage = defineEndpoint({
+  method: 'get',
+  path: '/park/coverage',
+  scope: 'CONSUMER',
+  paginated: 'page',
+  schema: { query: pageQuery, response: pagedSchema(parkCoverageCitySchema) },
+});
+
+/** The hubs in one city a seller may choose between. Empty when the city is not served. */
+export const listParkCityHubs = defineEndpoint({
+  method: 'get',
+  path: '/park/coverage/cities/:cityId/hubs',
+  scope: 'CONSUMER',
+  paginated: 'page',
+  schema: {
+    params: z.object({ cityId: z.uuid() }),
+    query: pageQuery,
+    response: pagedSchema(parkCoverageHubSchema),
+  },
+});
+
 export const getMyParkApplication = defineEndpoint({
   method: 'get',
   path: '/park/applications/me',
@@ -178,11 +233,6 @@ export const resubmitParkApplication = defineEndpoint({
 });
 
 // --- staff: applications (OP-07, OP-08) --------------------------------------------------------
-
-const pageQuery = z.object({
-  page: z.int().min(1).optional(),
-  limit: z.int().min(1).max(100).optional(),
-});
 
 export const parkQueueItemSchema = z.object({
   applicationId: z.uuid(),

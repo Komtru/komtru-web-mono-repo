@@ -42,8 +42,11 @@ import {
 } from './fixtures.ts';
 import {
   isParkAgent,
+  PARK_PICKUP_PIN,
+  PARK_PIN_REFUSAL,
   parkAgentEvents,
   parkAgentFrozenArrival,
+  parkAgentRelease,
   parkAgentHubs,
   parkAgentParcel,
   parkAgentParcels,
@@ -239,6 +242,21 @@ const ROUTES: readonly Route[] = [
     path: '/park/agent/arrivals',
     kind: 'public',
     handle: () => ({ status: 200, body: parkAgentFrozenArrival() }),
+  },
+  // F-062: the handover. The PIN decides the answer, because U4 and U5 are the two answers to it — the
+  // reference's own `4471` releases the parcel, and anything else is the 422 U5 draws. Like the arrival above it
+  // is `public` only because a `public` route needs no identity, and it proves nothing about the real route's
+  // scope, its three-attempt cap or its idempotency (the backend's own tests do).
+  {
+    method: 'POST',
+    path: '/park/agent/parcels/:id/release',
+    kind: 'public',
+    handle: (body) => {
+      const pin = (body as { pin?: unknown } | null | undefined)?.pin;
+      return pin === PARK_PICKUP_PIN
+        ? { status: 200, body: parkAgentRelease() }
+        : { status: 422, body: PARK_PIN_REFUSAL };
+    },
   },
   {
     method: 'POST',

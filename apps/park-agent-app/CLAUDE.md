@@ -6,8 +6,9 @@ The Park Agent custody app — mobile web, used by vetted agents standing in a m
 shell. The shell names the agent's hub (name and code) on every screen, offers a hub picker to an agent at
 more than one hub, shows an offline banner and a "waiting to send" indicator, and sends a member of any other
 company to the logistics portal. Screens: the hub dashboard (U1), log arrival (U2), a parcel and its custody
-timeline, inspection (U3, with U6 when the server puts the parcel on hold) and the custody incident (PA10).
-Handover (U4, U5) is T-173; the handover log and hub profile are T-174; the stock count is T-206.
+timeline, inspection (U3, with U6 when the server puts the parcel on hold), the custody incident (PA10) and the
+safe handover (U4, with U5 when the PIN does not match or is locked — F-062). The handover log and hub profile
+are T-174; the stock count is T-206.
 
 Every custody write goes through the durable retry queue (`src/queue/`): one Idempotency-Key per tap, and a
 screen says _queued_, _retrying_, _confirmed_ or _rejected_ from the queue's own events, never "recorded"

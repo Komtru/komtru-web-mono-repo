@@ -1,8 +1,14 @@
 import { randomUUID } from 'node:crypto';
+import type { Redis } from 'ioredis';
 import { describe, expect, it } from 'vitest';
+import type { Db } from '../../../src/db/index.js';
+import { createParkModule } from '../../../src/modules/park/module.js';
+import { createEventBus } from '../../../src/platform/events/bus.js';
+import { createLogger } from '../../../src/platform/logger.js';
+import type { QueueFactory } from '../../../src/platform/queue/factory.js';
 import { assertRouteInvariants, type RouteContext } from '../../../src/platform/http/route.js';
 import { testActor } from '../../support/actors.js';
-import { testModule, testModules } from '../../support/modules.js';
+import { registryConfig, testModule, testModules } from '../../support/modules.js';
 
 describe('the park module in the registry', () => {
   it('is registered once, after the modules it reads and before notify, which subscribes to it', () => {
@@ -33,6 +39,8 @@ describe('the park module in the registry', () => {
       'GET /park/agent/parcels/:id',
       'GET /park/agent/parcels/:id/events',
       'GET /park/applications/me',
+      'GET /park/coverage',
+      'GET /park/coverage/cities/:cityId/hubs',
       'POST /admin/park/applications/:id/approve',
       'POST /admin/park/applications/:id/assign',
       'POST /admin/park/applications/:id/confirm-authority',
@@ -44,6 +52,7 @@ describe('the park module in the registry', () => {
       'POST /admin/park/hubs/:id/reopen',
       'POST /admin/park/hubs/:id/reverify',
       'POST /admin/park/hubs/:id/suspend',
+      'POST /admin/park/parcels/:id/clear-exception',
       'POST /admin/park/registrations',
       'POST /admin/park/registrations/:id/submit',
       'POST /park/agent/arrivals',
@@ -95,6 +104,39 @@ describe('the park module in the registry', () => {
     }
   });
 
+  it('subscribes and schedules under names a real bus and scheduler accept, at boot', async () => {
+    // The bug this catches cost nothing to make and took the whole API down: a subscriber named
+    // `park.coverage-cache.created` has two dots, the bus's SUBSCRIBER_NAME has room for one, and
+    // `subscribe` throws — inside `start()`, in every process, for every request. Nothing short of
+    // starting the module against a REAL bus sees it, so that is what this does.
+    const defined: string[] = [];
+    const queues = {
+      define: (definition: { name: string }) => defined.push(definition.name),
+      consume: () => {
+        throw new Error('the api role defines queues, it does not consume them');
+      },
+    } as unknown as QueueFactory;
+    const config = registryConfig();
+    const bus = createEventBus({ db: {} as Db, queues, logger: createLogger(config), role: 'api' });
+    const module = createParkModule();
+    await module.start?.({
+      db: {} as Db,
+      redis: {} as Redis,
+      config,
+      logger: createLogger(config),
+      events: bus,
+      emitter: {} as never,
+      queues,
+    });
+    // Every subscriber got a queue, and each is `events.park.<something>`.
+    expect(defined.length).toBeGreaterThan(0);
+    expect(defined.filter((name) => !name.startsWith('events.park.'))).toEqual([]);
+    // And the schedule the worker runs hourly is declared, because a sweep nobody registered is a
+    // sweep that never runs (T-093's ageing job).
+    expect((module.schedules ?? []).map((job) => job.name)).toEqual(['park.custody-ageing']);
+    await module.stop?.();
+  });
+
   it('refuses a request that arrives before start(), rather than reaching for a connection it has not got', async () => {
     const route = testModule('park').routes?.find((r) => r.path === '/park/applications/me');
     const ctx = { actor: testActor(randomUUID()) } as unknown as RouteContext;
@@ -121,11 +163,17 @@ describe('the park module in the registry', () => {
     }
   });
 
-  it('does not build the trade integration: T-093 is a separate ticket', () => {
-    const paths = (testModule('park').routes ?? []).map((route) => route.path);
-    // Coverage, the ship step and the parties' PIN reveal are T-093's; nothing here serves them.
-    expect(paths.filter((path) => /coverage/.test(path))).toEqual([]);
-    // And no route anywhere hands a PIN back: an agent checks one, they never read one.
+  it('serves coverage to a consumer, and still hands no PIN to an agent (T-093)', () => {
+    const routes = testModule('park').routes ?? [];
+    // T-093 added the two coverage reads. They are CONSUMER scope: the seller at the ship step is
+    // the reader, and a park agent has no use for them.
+    for (const path of ['/park/coverage', '/park/coverage/cities/:cityId/hubs']) {
+      expect(routes.find((route) => route.path === path)?.scope, path).toBe('CONSUMER');
+    }
+    // The ship step and the parties' own PIN reveal live in the trades module, over the port: there
+    // is no `/park/...` route that creates a parcel or reads a PIN.
+    const paths = routes.map((route) => route.path);
     expect(paths.filter((path) => /\/pins?(\/|$)/.test(path))).toEqual([]);
+    expect(paths.filter((path) => /parcels$/.test(path) && path !== '/park/agent/parcels')).toEqual([]);
   });
 });

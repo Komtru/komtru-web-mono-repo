@@ -1,6 +1,8 @@
 // T-064's routes (design §6.2, M7, m2 §10):
 //
 //   GET  /trades/:id/ship-options                              X2: what the seller may choose, computed here
+//   POST /trades/:id/ship/park                                 X2: Park Hub Transit, with the hubs
+//   GET  /trades/:id/park-handover                             AB1/AB2: your own leg of a Park handover
 //   POST /trades/:id/ship/self-arranged                        X2: waybill, receipt photo, driver phone and plate
 //   POST /trades/:id/confirm-delivery                          the buyer has it (INSPECTION)
 //   POST /trades/:id/report-delivered                          the seller says it arrived (UNCONFIRMED_DELIVERY)
@@ -9,20 +11,28 @@
 //   POST /trades/:id/delivery-extension/:requestId/accept      DE2: the buyer agrees to the new date
 //   POST /trades/:id/delivery-extension/:requestId/decline     DE2: the buyer declines
 //
-// SEAM(T-087): `POST /trades/:code/ship/company`, and SEAM(T-093): the Park branch, are added by
-// those tickets. Both start with `assertDispatchOpen` from the fulfilment service, so the X1 guard
-// is the same on every shipping endpoint.
+// SEAM(T-087): `POST /trades/:code/ship/company` is added by that ticket. Like the two branches
+// below it starts with `assertDispatchOpen` from the fulfilment service, so the X1 guard is the same
+// on every shipping endpoint.
 import { defineRoute, type RouteDefinition } from '../../../platform/http/route.js';
 import { requireUserId, type Actor } from '../../../platform/http/principal.js';
 import { confirmDelivery, reportDelivered } from '../services/deliverySignal.service.js';
 import { getDeliveryDeadline, requestExtension, respondToExtension } from '../services/deadline.service.js';
 import type { FulfilmentDeps } from '../services/fulfilmentPorts.js';
-import { getShipOptions, shipSelfArranged } from '../services/fulfilment.service.js';
+import {
+  getParkHandover,
+  getShipOptions,
+  shipSelfArranged,
+  shipViaPark,
+} from '../services/fulfilment.service.js';
 import {
   deliveryDeadlineResponseSchema,
   extensionBodySchema,
   extensionParamSchema,
   extensionResponseSchema,
+  parkHandoverResponseSchema,
+  parkShipmentBodySchema,
+  parkShipmentResponseSchema,
   selfArrangedBodySchema,
   shipOptionsResponseSchema,
 } from './fulfilment.validation.js';
@@ -53,6 +63,35 @@ export function fulfilmentRoutes(deps: () => FulfilmentDeps): RouteDefinition[] 
       schema: { params: tradeIdParamSchema, body: selfArrangedBodySchema, response: tradeViewSchema },
       handler: (ctx) =>
         shipSelfArranged(deps(), { userId: me(ctx.actor), tradeId: ctx.params.id, shipment: ctx.body }),
+    }),
+
+    // The Park branch (T-093). Retryable, and genuinely replay-safe: the parcel is unique per trade,
+    // so a repeat returns the same parcel and the same drop-off PIN rather than a second parcel.
+    defineRoute({
+      method: 'post',
+      path: '/trades/:id/ship/park',
+      scope: 'CONSUMER',
+      summary: 'Ship a trade through a Park hub, with the collection hub and an optional drop-off hub',
+      retryable: true,
+      rateLimit: { ...ACTION_BUDGET },
+      schema: {
+        params: tradeIdParamSchema,
+        body: parkShipmentBodySchema,
+        response: parkShipmentResponseSchema,
+      },
+      handler: (ctx) =>
+        shipViaPark(deps(), { userId: me(ctx.actor), tradeId: ctx.params.id, shipment: ctx.body }),
+    }),
+
+    // AB1 and AB2. The leg is the caller's role's; the request cannot name one.
+    defineRoute({
+      method: 'get',
+      path: '/trades/:id/park-handover',
+      scope: 'CONSUMER',
+      summary: 'Your hub, and your own handover PIN, for a trade going through Park',
+      rateLimit: { ...ACTION_BUDGET },
+      schema: { params: tradeIdParamSchema, response: parkHandoverResponseSchema },
+      handler: (ctx) => getParkHandover(deps(), { userId: me(ctx.actor), tradeId: ctx.params.id }),
     }),
 
     defineRoute({

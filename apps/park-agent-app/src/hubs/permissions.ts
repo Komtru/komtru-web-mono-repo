@@ -35,6 +35,23 @@ const INSPECTABLE: readonly ParkParcel['status'][] = ['AT_SOURCE_HUB', 'AT_DESTI
 export const canInspectParcel = (parcel: Pick<ParkParcel, 'status'>, can: HubPermissions): boolean =>
   can.inspect && INSPECTABLE.includes(parcel.status);
 
+/**
+ * The states a parcel may be handed to the buyer from (U4), mirroring the server's `canRelease`.
+ *
+ * `AT_DESTINATION_HUB` always; `AT_SOURCE_HUB` only when one hub is both ends of the journey — a null
+ * `originHubId` is the seller declining an origin hub, which leaves the destination hub holding the parcel
+ * from drop-off to pickup. A parcel still in transit, or frozen, is not releasable by anyone.
+ */
+export const canReleaseParcel = (
+  parcel: Pick<ParkParcel, 'status' | 'originHubId' | 'destinationHubId'>,
+  can: HubPermissions,
+): boolean => {
+  if (!can.release) return false;
+  if (parcel.status === 'AT_DESTINATION_HUB') return true;
+  const sameHub = parcel.originHubId === null || parcel.originHubId === parcel.destinationHubId;
+  return parcel.status === 'AT_SOURCE_HUB' && sameHub;
+};
+
 /** An incident can be raised on any live parcel; the server refuses one already released. */
 export const canReportOnParcel = (parcel: Pick<ParkParcel, 'status'>, can: HubPermissions): boolean =>
   can.raiseIncident && parcel.status !== 'RELEASED' && parcel.status !== 'EXCEPTION';

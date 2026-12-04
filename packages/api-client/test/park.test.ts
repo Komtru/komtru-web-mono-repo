@@ -5,7 +5,9 @@ import {
   PARK_MAX_SLOTS,
   approveParkApplication,
   getMyParkApplication,
+  getParkCoverage,
   getParkHub,
+  listParkCityHubs,
   registerParkHub,
   saveParkRegistration,
   submitParkRegistration,
@@ -98,5 +100,48 @@ describe('park contracts', () => {
     expect(registerParkHub.schema.body!.safeParse({ agentUserId: id(9) }).success).toBe(true);
     expect(registerParkHub.schema.body!.safeParse({ agentUserId: id(9), bankName: 'X' }).success).toBe(false);
     expect(registerParkHub.schema.body!.safeParse({}).success).toBe(false);
+  });
+
+  it('asks about coverage as the consumer the seller is, and names nobody at a hub (T-093)', async () => {
+    const { api, fetchMock } = client((url) =>
+      url.includes('/hubs')
+        ? json({
+            items: [
+              {
+                id: id(3),
+                code: 'H-JIB-004',
+                name: 'Jibowu Park Hub',
+                branch: 'Jibowu',
+                cityId: id(90),
+                addressLine: '12 Ikorodu Road, Jibowu',
+                landmark: null,
+                operatingHours: 'Mon to Sat, 7am to 7pm',
+              },
+            ],
+            page: 1,
+            limit: 20,
+            total: 1,
+            hasMore: false,
+          })
+        : json({
+            items: [{ cityId: id(90), cityName: 'Yaba', stateId: id(80), stateName: 'Lagos', hubCount: 2 }],
+            page: 1,
+            limit: 20,
+            total: 1,
+            hasMore: false,
+          }),
+    );
+    expect(getParkCoverage).toMatchObject({ method: 'get', path: '/park/coverage', scope: 'CONSUMER' });
+    expect(listParkCityHubs.path).toBe('/park/coverage/cities/:cityId/hubs');
+    expect(listParkCityHubs.scope).toBe('CONSUMER');
+
+    const cities = await api.call(getParkCoverage, { query: {} });
+    expect(cities.items[0]).toMatchObject({ cityName: 'Yaba', hubCount: 2 });
+
+    const hubs = await api.call(listParkCityHubs, { params: { cityId: id(90) }, query: {} });
+    expect(String(fetchMock.mock.calls[1]?.[0])).toContain(`/park/coverage/cities/${id(90)}/hubs`);
+    expect(hubs.items[0]?.addressLine).toContain('Ikorodu Road');
+    // No money and nobody's name: a seller learns the address and the hours (C23, §7.3).
+    expect(JSON.stringify(hubs.items)).not.toMatch(/agent|user|fee|₦/i);
   });
 });
