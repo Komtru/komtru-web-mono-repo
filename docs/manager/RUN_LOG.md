@@ -1039,3 +1039,67 @@ asked for the harness and the Park chain in parallel. Two implementers, then two
     and `komtru-park-agent` needs Production Branch `staging`.
   - **Until then both projects are connected to the repo and will build on pushes**, producing failing or
     empty deployments. Disconnecting git on both is one CLI command each if the noise matters.
+
+## 2026-12-04 — F-052 proved on staging, and F-035 proved impossible in one run
+
+Picked up the half of the staging checks that was left: F-035 and F-052, the two that need a staff
+session on the TrustOps console.
+
+- **The blocker I had recorded for both was wrong.** It said "no staff persona on staging — a staff
+  account is created by invitation, not by the provisioner". The persona already exists: `trustops`
+  signs in to `staging-ops.komtru.com` through the real two-step form, with a TOTP seed the
+  provisioner sealed onto the account and the narrow roles `DISPUTE_REVIEWER` and `FRAUD_ANALYST`.
+  Deny-by-default is visibly real — the same session is refused `/identity/flags` with "This section
+  is not part of your role".
+
+- **F-052 passes, 75/75 steps**, across two apps at once (`docs/staging-check/F-052/result.md`). A
+  reviewer opens a review on a named person, takes the case, pauses their trading for 24 hours, and
+  the buyer's completed proposal is then refused on Send. The clean-up lifts the hold, sends the same
+  proposal successfully on the retry, withdraws the trade and clears the case. Status moved to
+  `Built, staging check passed`. **Not Done:** the review is opened by hand, not by a rule firing;
+  only one rule is seeded; a FULL_FREEZE needs a second approver the harness does not have; OP-44 and
+  OP-45 are untouched.
+
+- **F-035 cannot be checked in one run, and this is now written down properly.** A dispute reaches
+  the console queue only when its evidence window closes. Funding is possible — staging holds
+  Paystack **test** keys, so a checkout can be driven with a test card — but
+  `disputes.evidence_window_days` is an INTEGER with `min: 1` and `evidenceDeadline` takes whole
+  days, so the shortest window the platform can be configured to is **24 hours**. Proving F-035 needs
+  a two-phase check (a `stage` run that funds and disputes, a `decide` run a day later), which is a
+  harness change rather than a walk. Writing the dispute straight into the database would make the
+  check a lie about the thing it checks. **Owner's call whether the two-phase check is worth
+  building.**
+
+- **Five findings against F-052**, all in the record, the first two worth the owner's attention:
+  - A paused buyer is told only "Please contact support and we will help." The platform refuses with
+    two sentences — what happened, then who to ask — and the review screen draws the second alone.
+  - Nothing warns them until the last button. They name the seller, describe the item, agree a price,
+    choose a delivery address and read the terms, and are refused on "Send Trade proposal". The
+    screen's existing "You can't buy on this account right now" banner is about merchant capability
+    (`allowedRoles`) and never consults a restriction.
+  - A fraud analyst cannot look anybody up. Opening a review needs the person's `KMT-U-…` typed in,
+    and no consumer screen shows it; the console's People section is a different role and Trades is
+    not built.
+  - The risk console never shows a person's name, only `username ?? publicId`.
+  - "The case is cleared." is unreachable: clearing ends the case, which replaces the panel that
+    banner lives in.
+
+- **Four harness faults, each of which failed a walk against a correct screen.** Worth recording
+  because the first one produced a _false pass_, which is the failure mode that matters:
+  - A click waited out its timeout on a button that had already done what was asked — console
+    buttons rename themselves while busy ("Record decision" → "Recording…"), so the locator stops
+    matching mid-press. It is forgiven now, but only for a control the harness saw first. The version
+    that forgave any unfindable target reported **"lift the trade hold — pass" for a run that never
+    applied one**.
+  - A press aimed at a radio hit the one-pixel `sr-only` input under the card it is drawn as.
+  - `expectNoText` sampled once, so a restriction lifted a moment earlier read as still in force.
+  - A failing second factor threw out of `signIn` instead of being reported as a sentence.
+
+- **Housekeeping.** The provisioner now prints each persona's `KMT-U-…` reference and the registry
+  carries it (no screen shows it, so a walk naming somebody to staff has no other way to learn it);
+  findings are printed in the record on a pass as well as a failure; `docs/runbooks/staging-check.md`
+  was rewritten where it still described the F-016-only world; `apps/CLAUDE.md` now says the Park
+  agent app is deployed.
+
+Progress unchanged at **MVP 33/66 (50%), Total 33/84 (39%)** — a staging check produces evidence,
+not a Done feature.
