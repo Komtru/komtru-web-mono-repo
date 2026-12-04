@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // F-026: Ship Order (Seller-3), its locked state (X1) and the evidence form (X2). Which options exist is the
-// platform's answer; the form here is the self-arranged branch, the only one that works without Park or a company.
+// platform's answer: the Park branch (F-062) and the seller's own arrangement are built, a courier company is not.
 import { ProblemError } from '@komtru/api-client';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -119,7 +119,7 @@ describe('Seller-3 and X2: ship it yourself, with proof', () => {
     expect(await screen.findByLabelText('Waybill number')).toBeTruthy();
     expect(screen.getByText('Funds are protected. Ship to release them to you.')).toBeTruthy();
     expect(screen.getByText('Apple iPhone 13 Pro')).toBeTruthy();
-    // Park and couriers are not part of the MVP: nothing is drawn for them, and nothing about a hub PIN.
+    // Park is not available in this trade's city, so no option is drawn for it and nothing mentions a hub PIN.
     expect(screen.queryByText(/Park/)).toBeNull();
     expect(screen.queryByText(/PIN|handover/i)).toBeNull();
     const submit = screen.getByRole<HTMLButtonElement>('button', { name: 'Mark as shipped' });
@@ -391,5 +391,122 @@ describe('the receipt picker', () => {
     await screen.findByLabelText('Waybill number');
     fill(container);
     expect((await screen.findByRole('alert')).textContent).toContain('receipt.jpg');
+  });
+});
+
+// --- the Park branch (F-062) --------------------------------------------------------------------
+
+const PARK_CITY = id(71);
+const PARK_HUB = {
+  id: id(60),
+  code: 'H-JIB-004',
+  name: 'Jibowu Park Hub',
+  branch: 'Jibowu',
+  cityId: PARK_CITY,
+  addressLine: '12 Ikorodu Road, Jibowu',
+  landmark: 'Beside the bus terminal',
+  operatingHours: 'Mon to Sat, 7am to 7pm',
+};
+
+const PARK_OPTIONS = {
+  ...OPTIONS,
+  options: [{ kind: 'PARK', label: 'Park Hub Transit', available: true, reason: null }, OPTIONS.options[1]],
+};
+
+const parkTrade = () =>
+  workspaceTrade('FUNDED', 'SELLER', {
+    terms: {
+      ...workspaceTrade('FUNDED', 'SELLER').terms,
+      deliveryAddress: { street: '5 Adeola Odeku', landmark: 'Victoria Island', city_id: PARK_CITY },
+    },
+  });
+
+const servePark = (more: Record<string, unknown> = {}) =>
+  serve(parkTrade(), {
+    'GET /trades/:id/ship-options': PARK_OPTIONS,
+    'GET /park/coverage/cities/:cityId/hubs': {
+      items: [PARK_HUB],
+      page: 1,
+      limit: 50,
+      total: 1,
+      hasMore: false,
+    },
+    ...more,
+  });
+
+describe('X2: shipping through a Park hub', () => {
+  it('offers the choice, sends the chosen hub and hands back the seller’s own drop-off PIN', async () => {
+    servePark({
+      'POST /trades/:id/ship/park': {
+        parcel: {
+          id: id(61),
+          status: 'AWAITING_SOURCE_DROPOFF',
+          dropoffPin: '4471',
+          dropoffHub: PARK_HUB,
+          collectionHub: PARK_HUB,
+        },
+      },
+    });
+    const { container } = show();
+
+    expect(await screen.findByText('How will you send it?')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/Through a Park hub/));
+    expect(await screen.findByText('Jibowu Park Hub')).toBeTruthy();
+    // The hub list is asked for the buyer's own city, which is the city they can reach.
+    expect(callsTo(api.call, 'GET', '/park/coverage/cities/:cityId/hubs')[0]?.params).toEqual({
+      cityId: PARK_CITY,
+    });
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Use this hub' }).disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText(/Jibowu Park Hub/));
+    await expectNoAxeViolations(container, SHELL_RULES);
+    fireEvent.click(screen.getByRole('button', { name: 'Use this hub' }));
+
+    expect(await screen.findByText('Hub chosen — drop it off next')).toBeTruthy();
+    expect(screen.getByText('4471')).toBeTruthy();
+    expect(screen.getByText('12 Ikorodu Road, Jibowu · Beside the bus terminal')).toBeTruthy();
+    expect(callsTo(api.call, 'POST', '/trades/:id/ship/park')[0]?.body).toEqual({
+      destinationHubId: PARK_HUB.id,
+    });
+    // The trade has not shipped: the seller still has the item until an agent logs it in.
+    expect(screen.queryByText(/Marked as shipped/)).toBeNull();
+    // C23: no money on the Park path.
+    expect(container.textContent).not.toContain('handling fee');
+  });
+
+  it('says so when no hub in the city is taking parcels, and sends nothing', async () => {
+    servePark({
+      'GET /park/coverage/cities/:cityId/hubs': { items: [], page: 1, limit: 50, total: 0, hasMore: false },
+    });
+    show();
+    fireEvent.click(await screen.findByLabelText(/Through a Park hub/));
+    expect(await screen.findByText('No hub is taking parcels in that city right now')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Use this hub' }).disabled).toBe(true);
+    expect(callsTo(api.call, 'POST', '/trades/:id/ship/park')).toHaveLength(0);
+  });
+
+  it('keeps the hub choice and says why when the platform refuses', async () => {
+    servePark({
+      'POST /trades/:id/ship/park': problem(
+        'PARK_NOT_AVAILABLE_IN_CITY',
+        409,
+        'No hub in that city is taking parcels right now.',
+      ),
+    });
+    show();
+    fireEvent.click(await screen.findByLabelText(/Through a Park hub/));
+    fireEvent.click(await screen.findByLabelText(/Jibowu Park Hub/));
+    fireEvent.click(screen.getByRole('button', { name: 'Use this hub' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('taking parcels');
+    expect(screen.queryByText('Hub chosen — drop it off next')).toBeNull();
+  });
+
+  it('lets the seller go back to shipping it themselves', async () => {
+    servePark();
+    show();
+    fireEvent.click(await screen.findByLabelText(/Through a Park hub/));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ship it myself instead' }));
+    expect(await screen.findByText('How will you send it?')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/Arrange it myself/));
+    expect(await screen.findByLabelText('Waybill number')).toBeTruthy();
   });
 });

@@ -1,26 +1,40 @@
 'use client';
 
 import type { UploadTarget } from '@komtru/shared-types';
-import { ProblemError, UploadError, uploadFile, type TradeView } from '@komtru/api-client';
+import {
+  ProblemError,
+  UploadError,
+  uploadFile,
+  type ParkCoverageHub,
+  type ParkShipment,
+  type TradeView,
+} from '@komtru/api-client';
 import {
   tradeKeys,
   useApiClient,
   useDeliveryDeadline,
+  useParkCityHubs,
   useReportDelivered,
   useShipOptions,
   useShipSelfArranged,
+  useShipViaPark,
   useTrade,
 } from '@komtru/api-client/react';
 import {
   ActionStack,
   Button,
+  CodeCard,
+  InfoCard,
+  InfoRow,
   LoadFailed,
   LoadingScreen,
   NoteBanner,
+  OptionCard,
   ReadyBanner,
   RiskBanner,
   ScreenHeader,
   SectionLabel,
+  Skeleton,
   StatusHero,
   TextField,
   VersionTimeline,
@@ -63,9 +77,12 @@ const Alert = ({ children }: { children: React.ReactNode }): React.JSX.Element =
 
 /**
  * F-026 (Seller-3, X1, X2): the seller hands the item over and says so, with proof. Which state shows is the
- * trade's status: locked until the escrow is funded (X1), the evidence form while it is `FUNDED`, and the
- * confirmation once it has moved on. Self-arranged shipping only: Park and courier companies are not part of
- * the MVP, so no option for them is drawn even if the platform lists one.
+ * trade's status: locked until the escrow is funded (X1), the ways to ship while it is `FUNDED`, and the
+ * confirmation once it has moved on.
+ *
+ * Two of the platform's ways are built: a Park hub (F-062) and the seller's own arrangement. Which are offered
+ * is the platform's answer — a city Park does not serve has no Park option, with its reason — and courier
+ * companies are still unbuilt, so nothing is drawn for them.
  */
 export function ShipOrder({ id }: { id: string }): React.JSX.Element {
   const tier = useViewportTier();
@@ -233,6 +250,9 @@ function ShipForm({ trade }: { trade: TradeView }): React.JSX.Element {
   const [uploading, setUploading] = useState(false);
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [problem, setProblem] = useState<string | undefined>(undefined);
+  // Which way the seller is shipping. Undefined until they choose, and only ever asked when Park is on offer:
+  // with one way available there is nothing to choose between.
+  const [method, setMethod] = useState<'PARK' | 'SELF_ARRANGED' | undefined>(undefined);
   const tier = useContext(Tier);
   // The checklist's ticks live here, above the wide and phone layouts, so a resize does not clear them.
   const [ticked, setTicked] = useState<readonly string[]>([]);
@@ -265,9 +285,63 @@ function ShipForm({ trade }: { trade: TradeView }): React.JSX.Element {
       </Frame>
     );
   }
-  // The platform lists Park first, with the reason when it is not available. Park and couriers are out of the
-  // MVP, so only the seller's own arrangement is acted on.
+  // The platform lists Park first, with the reason when it is not available; a courier company has no screen
+  // yet, so it is not acted on.
+  const park = options.data.options.find((option) => option.kind === 'PARK');
+  const parkAvailable = park?.kind === 'PARK' && park.available;
   const own = options.data.options.find((option) => option.kind === 'SELF_ARRANGED' && option.available);
+  if (parkAvailable && method === undefined) {
+    return (
+      <Frame title={`Ship ${trade.tradeCode}`} id={trade.id}>
+        <ReadyBanner title="Logistics: ready to ship">
+          Funds are protected. Ship to release them to you.
+        </ReadyBanner>
+        <ItemSummary trade={trade} />
+        <SectionLabel>How will you send it?</SectionLabel>
+        <OptionCard
+          name="ship-method"
+          value="PARK"
+          checked={false}
+          onChange={() => {
+            setMethod('PARK');
+          }}
+        >
+          Through a Park hub — the buyer collects it with a PIN, and Komtru holds the custody trail
+        </OptionCard>
+        {own !== undefined && (
+          <OptionCard
+            name="ship-method"
+            value="SELF_ARRANGED"
+            checked={false}
+            onChange={() => {
+              setMethod('SELF_ARRANGED');
+            }}
+          >
+            Arrange it myself — you send it and keep the waybill as proof
+          </OptionCard>
+        )}
+        <ActionStack className="mt-[16px]">
+          <Button asChild variant="secondary">
+            <a href={tradeHref(trade.id)}>Back to the trade</a>
+          </Button>
+        </ActionStack>
+      </Frame>
+    );
+  }
+  if (method === 'PARK') {
+    return (
+      <ParkShipping
+        trade={trade}
+        {...(own === undefined
+          ? {}
+          : {
+              onBack: () => {
+                setMethod(undefined);
+              },
+            })}
+      />
+    );
+  }
   if (own === undefined) {
     return (
       <Nothing
@@ -595,5 +669,143 @@ function Frame({
       )}
       {children}
     </div>
+  );
+}
+
+/** The delivery address's city, which is the city whose hubs the buyer can reach. */
+const cityIdOf = (snapshot: unknown): string | undefined => {
+  const value = (snapshot as { city_id?: unknown } | null | undefined)?.city_id;
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+};
+
+const hubLine = (hub: ParkCoverageHub): string =>
+  hub.landmark === null ? hub.addressLine : `${hub.addressLine} · ${hub.landmark}`;
+
+/**
+ * X2's Park branch (F-062): the seller picks the hub the buyer will collect from, and gets their own drop-off
+ * PIN for it.
+ *
+ * The trade does not ship here. It stays funded and awaiting shipment until an agent at the hub logs the parcel
+ * in against this PIN, because until then the seller still has the item — so the confirmation says exactly
+ * that, and never "shipped".
+ *
+ * One hub, not two: the seller carries the parcel to the collection hub themselves, which is the null origin
+ * the platform normalises to one hub at both ends. Dropping at a different hub for onward transit is a later
+ * ticket's screen, and the field is optional on the route for it.
+ *
+ * No money: the cash handling fee is settled between the buyer and the agent at the counter and nothing here
+ * reads or shows an amount (C23).
+ */
+function ParkShipping({ trade, onBack }: { trade: TradeView; onBack?: () => void }): React.JSX.Element {
+  const cityId = cityIdOf(trade.terms?.deliveryAddress);
+  const hubs = useParkCityHubs(cityId);
+  const ship = useShipViaPark();
+  const [hubId, setHubId] = useState<string | undefined>(undefined);
+  const [parcel, setParcel] = useState<ParkShipment['parcel'] | undefined>(undefined);
+  const [problem, setProblem] = useState<string | undefined>(undefined);
+
+  if (parcel !== undefined) {
+    return (
+      <Frame title={`Ship ${trade.tradeCode}`} id={trade.id}>
+        <StatusHero tone="success" as="h2" title="Hub chosen — drop it off next">
+          Take the item to the hub below and give the agent this PIN. The buyer is told it is on its way the
+          moment the agent logs it in; until then the item is still yours.
+        </StatusHero>
+        <CodeCard label="Your drop-off PIN" code={parcel.dropoffPin} />
+        <p className="mb-[14px] text-[11.5px] leading-[1.6] text-trust-gray">
+          Only give this to the agent, in person, at the hub — never over the phone.
+        </p>
+        <SectionLabel>Drop off at</SectionLabel>
+        <InfoCard aria-label="Drop-off hub">
+          <InfoRow title={parcel.dropoffHub.name} detail={hubLine(parcel.dropoffHub)} />
+          {parcel.dropoffHub.operatingHours !== null && (
+            <InfoRow title="Open" detail={parcel.dropoffHub.operatingHours} />
+          )}
+        </InfoCard>
+        <ActionStack>
+          <Button asChild>
+            <a href={tradeHref(trade.id)}>Back to the trade</a>
+          </Button>
+        </ActionStack>
+      </Frame>
+    );
+  }
+
+  const onShip = () => {
+    if (hubId === undefined) return;
+    setProblem(undefined);
+    ship.mutate(
+      { id: trade.id, destinationHubId: hubId },
+      {
+        onSuccess: (result) => {
+          setParcel(result.parcel);
+        },
+        onError: (error) => {
+          setProblem(platformWords(error, 'We couldn’t set this trade up for a Park hub. Try again.'));
+        },
+      },
+    );
+  };
+
+  return (
+    <Frame title={`Ship ${trade.tradeCode}`} id={trade.id}>
+      <ItemSummary trade={trade} />
+      <NoteBanner>
+        The buyer collects this from the hub with a PIN of their own. The agent checks that PIN before handing
+        it over, and the handover is what moves the trade on.
+      </NoteBanner>
+      <SectionLabel>Which hub will the buyer collect from?</SectionLabel>
+      {hubs.isPending ? (
+        <Skeleton width="full" lines={3} />
+      ) : hubs.isError ? (
+        <>
+          <Alert>{platformWords(hubs.error, 'We couldn’t load the hubs for this city. Try again.')}</Alert>
+          <ActionStack>
+            <Button type="button" variant="secondary" onClick={() => void hubs.refetch()}>
+              Try again
+            </Button>
+          </ActionStack>
+        </>
+      ) : hubs.data.items.length === 0 ? (
+        <WarnBanner title="No hub is taking parcels in that city right now">
+          Park can’t carry this one today. Ship it yourself, or try again later.
+        </WarnBanner>
+      ) : (
+        <>
+          {hubs.data.items.map((hub) => (
+            <OptionCard
+              key={hub.id}
+              name="park-hub"
+              value={hub.id}
+              checked={hubId === hub.id}
+              onChange={() => {
+                setHubId(hub.id);
+              }}
+            >
+              <b className="block">{hub.name}</b>
+              <span className="text-[11px] text-slate">{hubLine(hub)}</span>
+            </OptionCard>
+          ))}
+          {problem !== undefined && <Alert>{problem}</Alert>}
+        </>
+      )}
+      <ActionStack className="mt-[16px]">
+        <Button
+          type="button"
+          onClick={onShip}
+          disabled={hubId === undefined || ship.isPending || hubs.isPending}
+        >
+          {ship.isPending ? 'Setting it up…' : 'Use this hub'}
+        </Button>
+        {onBack !== undefined && (
+          <Button type="button" variant="secondary" onClick={onBack}>
+            Ship it myself instead
+          </Button>
+        )}
+        <Button asChild variant="secondary">
+          <a href={tradeHref(trade.id)}>Back to the trade</a>
+        </Button>
+      </ActionStack>
+    </Frame>
   );
 }
