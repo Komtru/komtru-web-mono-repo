@@ -38,6 +38,7 @@
 //   GET  /admin/park/hubs                                all hubs, with state, city and status filters (OP-09)
 //   GET  /admin/park/hubs/:id                            one hub, its agents and its history
 //   POST /admin/park/hubs/:id/{suspend,reinstate,reverify,change-primary,close,reopen}
+//   POST /admin/park/parcels/:id/clear-exception        lift a custody hold, which lifts the trade's (TO-PA5)
 import { pageRequestSchema } from '@komtru/shared-types';
 import { defineRoute, type RouteDefinition } from '../../../platform/http/route.js';
 import * as agent from './agent.controller.js';
@@ -49,6 +50,8 @@ import type { ParkHttpDeps } from './controllers.js';
 import {
   applicantViewSchema,
   arrivalBody,
+  clearExceptionBody,
+  clearExceptionResponse,
   cityHubsParams,
   cityHubsResponse,
   coverageQuery,
@@ -501,6 +504,20 @@ export function parkRoutes(deps: ParkHttpDeps & AgentHttpDeps & CoverageHttpDeps
       rateLimit: READ_BUDGET,
       schema: { params: hubIdParams, response: hubDetailResponse },
       handler: (ctx) => http.hubDetailHandler(deps, ctx.params.id),
+    }),
+
+    // F-062: the exit from a custody hold. Retryable and safe to repeat — a parcel that is no longer
+    // frozen answers `cleared: false` and writes nothing.
+    defineRoute({
+      method: 'post',
+      path: '/admin/park/parcels/:id/clear-exception',
+      scope: 'STAFF',
+      permission: 'park.manage',
+      summary: 'Lift a parcel’s custody hold, which lifts the trade’s PARK_EXCEPTION hold (TO-PA5)',
+      retryable: true,
+      rateLimit: WRITE_BUDGET,
+      schema: { params: parcelIdParams, body: clearExceptionBody, response: clearExceptionResponse },
+      handler: (ctx) => http.clearParcelExceptionHandler(deps, ctx, ctx.params.id, ctx.body),
     }),
 
     lifecycle('suspend', 'Suspend a hub: custody rights stop, with a reason', http.suspendHandler),

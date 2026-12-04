@@ -30,6 +30,7 @@ import {
   type HubResult,
 } from '../services/lifecycle.service.js';
 import type { ParkPorts } from '../services/ports.js';
+import { clearParcelException } from '../services/exception.service.js';
 import {
   registerDraft,
   saveRegistrationDraft,
@@ -273,4 +274,25 @@ export const changePrimaryHandler = (
     hubId,
     reason: requireReason(ctx.req, body.reason),
     newPrimaryUserId: body.newPrimaryUserId,
+  });
+
+// --- custody holds (F-062) ---------------------------------------------------------------------
+
+/**
+ * TO-PA5's "clear for another attempt": TrustOps lifts a custody hold, which lifts the trade's
+ * `PARK_EXCEPTION` hold with it.
+ *
+ * T-095 owns the screen and the other two answers ("keep held", "escalate"). This exists because a
+ * hold with no exit freezes the escrow with no way back — not to pre-empt that ticket.
+ */
+export const clearParcelExceptionHandler = (
+  deps: ParkHttpDeps,
+  ctx: Ctx,
+  parcelId: string,
+  body: { reason?: string | undefined },
+) =>
+  clearParcelException(deps.db(), {
+    actor: staffActor(ctx),
+    parcelId,
+    reason: requireReason(ctx.req, body.reason),
   });

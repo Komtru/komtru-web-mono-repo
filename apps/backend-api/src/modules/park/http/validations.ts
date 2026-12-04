@@ -307,6 +307,15 @@ export const hubDetailResponse = hubItem.extend({
 });
 
 export const lifecycleBody = z.strictObject({ reason });
+
+/** TO-PA5's "clear for another attempt" (F-062). The reason is the sentence the parties' timelines carry. */
+export const clearExceptionBody = z.strictObject({ reason });
+export const clearExceptionResponse = z.object({
+  parcelId: z.uuid(),
+  status: z.enum(PARCEL_STATUSES),
+  resumedStatus: z.enum(PARCEL_STATUSES),
+  cleared: z.boolean(),
+});
 export const reverifyBody = z.strictObject({ reason, reviewDueAt: z.coerce.date().optional() });
 export const changePrimaryBody = z.strictObject({ reason, newPrimaryUserId: z.uuid() });
 export const lifecycleResponse = z.object({
