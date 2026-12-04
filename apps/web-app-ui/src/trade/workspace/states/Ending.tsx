@@ -1,6 +1,6 @@
 'use client';
 
-import { useTradeDispute } from '@komtru/api-client/react';
+import { useTradeDispute, useTradeRating } from '@komtru/api-client/react';
 import { ActionStack, Button, SectionLabel, Skeleton, StatusHero, TermList, TermRow } from '@komtru/ui-kit';
 import { AutoReleaseNotice } from '../../cancel/AutoReleaseNotice';
 import { nairaShort, partyName } from '../../format';
@@ -10,6 +10,7 @@ import type { WorkspaceStatus } from '../../workspace-state';
 import { SubReadFailed } from '../../delivery/parts';
 import { reasonLabel, stageLabel } from '../../dispute/words';
 import { disputeStatusHref } from '../../workspace-state';
+import { ReviewOffer, reviewInvite } from '../../review/ReviewOffer';
 import { BannerView, FurtherViews, MoneyRows, type BodyProps } from '../shared';
 
 /** The result of a trade that has been decided and is being or has been paid: its own screen (DX-31), a sibling of `/complete`. */
@@ -82,6 +83,8 @@ export function Settlement({ trade, role }: BodyProps): React.JSX.Element {
         <TermRow label="Trade outcome">Completed</TermRow>
         <TermRow label="Payment instruction">Release to seller</TermRow>
       </TermList>
+      {/* The outcome is already recorded, so the rating window is already open (COMPLETED is ratable). */}
+      <Review id={trade.id} />
       <ViewTheResult id={trade.id} />
       <FurtherViews trade={trade} />
     </>
@@ -108,7 +111,7 @@ export function TradeComplete({ trade, role }: BodyProps): React.JSX.Element {
       )}
       <AutoReleaseNotice trade={trade} />
       <ItemSummary trade={trade} />
-      {/* SEAM(F-038): "Leave a review", and the count of trades on the Trust Profile (F-016). */}
+      <Review id={trade.id} />
       <ViewTheResult id={trade.id} />
       <FurtherViews trade={trade} />
     </>
@@ -134,6 +137,25 @@ export function Outcome({
       {copy.banner && <BannerView banner={copy.banner} />}
       <ItemSummary trade={trade} />
       <FurtherViews trade={trade} />
+    </>
+  );
+}
+
+/**
+ * F-038's second entry point. The workspace is where a person lands from their trade list, so the rating is
+ * offered here as well as on the result screen; both draw the same platform answer, and both stop drawing it
+ * the moment that answer changes. Nothing is drawn while the read is in flight or has failed: an invitation
+ * the platform would refuse is worse than none.
+ */
+function Review({ id }: { id: string }): React.JSX.Element | null {
+  const offer = useTradeRating(id);
+  if (offer.data === undefined) return null;
+  const invite = reviewInvite(offer.data, id);
+  if (invite === null) return null;
+  return (
+    <>
+      <SectionLabel>{invite.label}</SectionLabel>
+      <ReviewOffer invite={invite} />
     </>
   );
 }

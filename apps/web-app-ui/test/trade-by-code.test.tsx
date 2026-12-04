@@ -70,6 +70,16 @@ describe('opening a trade from its code', () => {
     });
   });
 
+  // F-038: the rating invitation links to `/trades/<code>/review`. The screen the link was for has to survive
+  // the code lookup, or a person is asked to rate and then dropped on the trade's front page.
+  it('keeps the screen the link was for when the code resolves', async () => {
+    answerWith(api.call, { 'GET /trades/by-code/:code': lookup('PARTY') });
+    renderWithApi(api.call, <TradeByCode typed="KMT-9042800-NG" then="review" />);
+    await waitFor(() => {
+      expect(router.replace).toHaveBeenCalledWith(`/trade/${id(1)}/review`);
+    });
+  });
+
   it('does not call the platform for something that is not a code, and says what a code looks like', () => {
     answerWith(api.call, {});
     renderWithApi(api.call, <TradeByCode typed="not a code" />);

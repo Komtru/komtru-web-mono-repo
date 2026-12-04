@@ -1,7 +1,7 @@
 'use client';
 
 import type { TradeView } from '@komtru/api-client';
-import { useTrade, useTradeActivity, useTradeList } from '@komtru/api-client/react';
+import { useTrade, useTradeActivity, useTradeList, useTradeRating } from '@komtru/api-client/react';
 import {
   ActionStack,
   Button,
@@ -16,6 +16,7 @@ import {
 } from '@komtru/ui-kit';
 import { useEffect } from 'react';
 import { isProblem, itemTitle, nairaShort, partyName, problemMessage } from '../format';
+import { ReviewOffer, reviewInvite } from '../review/ReviewOffer';
 import { storyOf } from './story';
 import { stateCopy } from '../workspace-copy';
 
@@ -27,9 +28,10 @@ const DONE = ['COMPLETED', 'SETTLED'] as const;
  * Built for every width: one column on a phone and tablet, two on a desktop (the result and the record on the left,
  * the review and the record on the right).
  *
- * The review form is F-038's and deferred, so the block is drawn with no inputs and says reviews are not open. The
- * amounts are the trade's own fee snapshot, formatted and never added up. `/complete` is the seller completing a
- * buyer's request (F-018), so this screen lives at `/completed`.
+ * F-038 closed the review seam here: this is where the trade ends, so this is where the rating is offered. The
+ * block appears only while the platform says the rating is still on offer, and the platform is also what says
+ * when it stops — rated, or the window shut. The amounts are the trade's own fee snapshot, formatted and never
+ * added up. `/complete` is the seller completing a buyer's request (F-018), so this screen lives at `/completed`.
  */
 export function TradeCompleted({ id }: { id: string }): React.JSX.Element {
   const trade = useTrade(id);
@@ -135,14 +137,7 @@ function Completed({ trade }: { trade: TradeView }): React.JSX.Element {
           {timeline}
         </div>
         <div className="min-w-0">
-          <section aria-labelledby="review-title" className="mb-[16px]">
-            <SectionLabel>
-              <span id="review-title">Leave a review</span>
-            </SectionLabel>
-            <p className="m-0 rounded-md border border-solid border-border-hairline bg-surface-primary p-[14px] text-[12.5px] leading-[1.5] text-slate">
-              Reviews aren’t open yet. When they are, you’ll be able to review this trade here.
-            </p>
-          </section>
+          <ReviewBlock trade={trade} />
           <Record trade={trade} />
           <ActionStack className="mt-[16px]">
             <Button asChild variant="secondary">
@@ -152,6 +147,26 @@ function Completed({ trade }: { trade: TradeView }): React.JSX.Element {
         </div>
       </div>
     </Frame>
+  );
+}
+
+/**
+ * F-038's entry point, where the trade ends. Drawn from `GET /trades/:id/rating` and therefore absent once the
+ * person has rated or the window has closed — the entry point disappearing is the platform's answer, not a
+ * guess made here. A failed read draws nothing rather than an invitation that would 409 when pressed.
+ */
+function ReviewBlock({ trade }: { trade: TradeView }): React.JSX.Element | null {
+  const offer = useTradeRating(trade.id);
+  if (offer.data === undefined) return null;
+  const invite = reviewInvite(offer.data, trade.id);
+  if (invite === null) return null;
+  return (
+    <section aria-labelledby="review-title" className="mb-[16px]">
+      <SectionLabel>
+        <span id="review-title">{invite.label}</span>
+      </SectionLabel>
+      <ReviewOffer invite={invite} />
+    </section>
   );
 }
 

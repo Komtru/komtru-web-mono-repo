@@ -1,6 +1,6 @@
 // What the workspace suites share beyond `support/trade`: a trade past the agreement, the platform's other reads
 // of it (deadline, inspection, activity), and a socket that behaves as socket.io-client does.
-import type { ApiClient, Refund } from '@komtru/api-client';
+import type { ApiClient, Refund, TradeRatingState } from '@komtru/api-client';
 import { ApiClientProvider, RealtimeProvider } from '@komtru/api-client/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
@@ -207,4 +207,32 @@ export const paymentRead = (displayState: string) => ({
   tradeCode: 'KMT-9042800-NG',
   displayState,
   attempt: null,
+});
+
+/**
+ * `GET /trades/:id/rating` (F-038). The window and `canRate` are the platform's answer and never the
+ * screen's, so a fixture that wants the entry point gone says so here rather than moving a clock.
+ */
+export const ratingRead = (over: Record<string, unknown> = {}): TradeRatingState => ({
+  tradeId: id(1),
+  yourRole: 'BUYER',
+  canRate: true,
+  refusal: null,
+  windowClosesAt: '2026-12-13T09:00:00.000Z',
+  given: null,
+  received: null,
+  ...over,
+});
+
+/** One rating received, as the trade's rating read carries it (what SR2 answers). */
+export const ratingReceived = (
+  over: Record<string, unknown> = {},
+): NonNullable<TradeRatingState['received']> => ({
+  id: id(300),
+  stars: 4,
+  comment: 'Wrong colour arrived, but it was replaced within a day.',
+  raterName: 'Tunde A.',
+  createdAt: '2026-11-27T09:00:00.000Z',
+  response: null,
+  ...over,
 });
