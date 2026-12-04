@@ -203,6 +203,230 @@ export const WALKS: Readonly<Record<string, Walk>> = Object.freeze({
     ],
   },
 
+  'F-024': {
+    feature: 'F-024',
+    title: 'Fund escrow',
+    target: 'app',
+    persona: 'buyer',
+    alsoAs: ['seller'],
+    proves:
+      'A buyer can put money into escrow on a real trade: they ask a named seller for an item, the seller fills in ' +
+      'the specification the category asks for and sends it back, the buyer accepts and is taken straight to Fund & ' +
+      'Protect, where the platform states the item price, the Buyer Protection Fee and the total; the buyer chooses ' +
+      'a card, reviews the amount, pays in the provider’s checkout, and the trade reads “Your funds are protected”. ' +
+      'This is the walk every other unreachable half of the platform waits on — the inspection extension (F-031 ' +
+      'IE-03), the per-day selling limit (F-082), the sell-side filter on Orders (F-083) and the staged half of ' +
+      'F-035 all need a trade that has really been funded, and none of them can be walked until this one passes.',
+    sideEffects: [
+      'Money: pays a real checkout against staging’s Paystack keys. The harness refuses to open one unless the ' +
+        'deployment answered with a TEST key (`payments.ts`), and the only card details a walk may type are the ' +
+        'provider’s own documented test card — but read that guard before running this, because it is the only ' +
+        'thing between this walk and a card being charged.',
+      'Writes: one trade, carried from a buyer’s request to an accepted agreement and then funded. Every row is ' +
+        'permanent on staging, and a funded trade cannot be unfunded through any screen.',
+      'Writes: a delivery address on the seller persona, the first time this runs, because the seller cannot say ' +
+        'where the item ships from without one. Kept, like the buyer’s.',
+      'Writes: three placeholder photos against the trade as the seller’s proof of the item. The category asks for ' +
+        'three; the fixtures are obviously not photographs of anything.',
+      'Leaves behind: the trade itself, in whatever state the run reached. This walk deliberately has NO clean-up. ' +
+        'A clean-up could only find the trade again as “the newest row in the buyer’s list”, and clean-up steps run ' +
+        'even after one of them has failed — so a guard that said “only cancel an unfunded trade” would not stop ' +
+        'the cancel that follows it. Cancelling a trade the walk did not create is worse than leaving one it did.',
+      'Messages: a proposal notice, a revised-terms notice, an acceptance notice and a funding notice between ' +
+        'staging-check-buyer@komtru.invalid and staging-check-seller@komtru.invalid, both registry personas on a ' +
+        'reserved TLD that resolves nowhere. Staging sends real email.',
+    ],
+    status: 'implemented',
+    steps: [
+      // CT-B1 — the buyer asks for an item and leaves its details to the seller. A FASHION item, not
+      // the power bank F-031 uses: Electronics asks for four photos AND a video of the item, Fashion
+      // for three photos and no video, and a video fixture would be a large binary in the repository
+      // for no gain. The category is detected from the word "bag" (`create/request.ts`).
+      { go: '/trade/new?side=buy', as: 'start a trade as the buyer' },
+      { expectText: 'Tell us what you’re buying' },
+      { fill: 'label:Who’s the seller?', value: SELLER, as: 'name the seller by their handle' },
+      { click: 'label:What are you buying?', as: 'leave the field, which runs the lookup' },
+      { expectText: 'Profile found', as: 'the seller was found on staging' },
+      { fill: 'label:What are you buying?', value: 'Staging check canvas tote bag' },
+      { fill: 'label:Agreed price', value: '50000' },
+      { expectText: 'We detected the category: Fashion', as: 'the trade standard was matched' },
+      { click: 'button:Continue' },
+
+      { expectText: 'Item & delivery' },
+      // The buyer's saved address, kept by F-031's first run. The form only appears on an account
+      // that has none, which is why every step of it is optional and the picker's own control is
+      // what proves the chosen address is on the screen (see F-031 for the run this cost).
+      { fill: 'label:Name for this address', value: 'Staging check address', optional: true },
+      { fill: 'label:Recipient name', value: 'Staging Check Buyer', optional: true },
+      { fill: 'label:Recipient phone', value: '+442079460101', optional: true },
+      { fill: 'label:Street address', value: '1 Staging Check Way', optional: true },
+      { select: 'label:State', option: 'Lagos', optional: true },
+      { select: 'label:City', option: 'Ikeja', optional: true },
+      { click: 'button:Save address', optional: true },
+      { expectNoText: 'We couldn’t save that address', as: 'the address was accepted' },
+      { expectText: 'Add a new address', as: 'the saved address is now the chosen one' },
+      { click: 'button:Continue' },
+
+      { expectText: 'Trade terms' },
+      { click: 'button:Review' },
+      { expectText: 'Before you send' },
+      { click: 'button:Send Trade proposal' },
+      { expectText: 'Sent to Staging Check Seller', as: 'the request reached the seller (CT-B5)' },
+      { shot: 'F-024-request-sent' },
+
+      // CT-S2 — the seller's half. A request-shaped trade has no "accept" for the seller: what they
+      // send back is a COUNTER carrying the specification, and the turn then goes to the buyer.
+      { go: '/home', actor: 'seller', as: 'the seller opens the app' },
+      { click: 'button:Sell', actor: 'seller', as: 'switch to the selling side, where their sales are' },
+      { go: '/trades', actor: 'seller', as: 'open the trades they are selling' },
+      { expectText: 'Staging Check Buyer', actor: 'seller', as: 'the new request is in their list' },
+      { click: 'a[href^="/trade/"]', actor: 'seller', as: 'open the request' },
+      { expectText: 'Trade Request', actor: 'seller' },
+      {
+        expectText: 'What only you can provide',
+        actor: 'seller',
+        as: 'the details are the seller’s to fill in',
+      },
+      { click: 'link:Complete the details', actor: 'seller' },
+
+      { expectText: 'Item Details', actor: 'seller' },
+      {
+        expectText: 'These details become the accepted specification',
+        actor: 'seller',
+        as: 'and the platform says what they are for',
+      },
+      { fill: 'label:Brand', value: 'Staging Check', actor: 'seller' },
+      { fill: 'label:Size', value: 'One size', actor: 'seller' },
+      { click: 'radio:Brand new', actor: 'seller', as: 'state the condition' },
+      // The gallery picker, not the camera one: both are an `<input type="file">` inside the card a
+      // person taps, and `[multiple]` is what tells them apart. Three distinct fixtures, because the
+      // screen refuses the same file twice ("You’ve already added this one").
+      {
+        upload: 'input[type="file"][multiple]',
+        file: 'staging-check-item-1.png',
+        actor: 'seller',
+        as: 'attach the first photo of the item',
+      },
+      { upload: 'input[type="file"][multiple]', file: 'staging-check-item-2.png', actor: 'seller' },
+      { upload: 'input[type="file"][multiple]', file: 'staging-check-item-3.png', actor: 'seller' },
+      { expectText: '3 of 3', actor: 'seller', as: 'the category’s three photos are attached' },
+      {
+        expectNoText: 'Proof of the item needed',
+        actor: 'seller',
+        as: 'and the platform no longer asks for more',
+      },
+      { shot: 'CT-S2-item-details', actor: 'seller' },
+      { click: 'button:Continue', actor: 'seller' },
+
+      { waitFor: 'label:Delivery partner', actor: 'seller', as: 'the delivery stage' },
+      { fill: 'label:Delivery partner', value: 'Staging Check Couriers', actor: 'seller' },
+      { fill: 'label:Delivery charge (₦)', value: '2500', actor: 'seller' },
+      { click: 'radio:1–3 days', actor: 'seller', as: 'promise when it will be delivered' },
+      // The seller's own address, on the same pattern as the buyer's.
+      { fill: 'label:Name for this address', value: 'Staging check shop', optional: true, actor: 'seller' },
+      { fill: 'label:Recipient name', value: 'Staging Check Seller', optional: true, actor: 'seller' },
+      { fill: 'label:Recipient phone', value: '+442079460102', optional: true, actor: 'seller' },
+      { fill: 'label:Street address', value: '2 Staging Check Way', optional: true, actor: 'seller' },
+      { select: 'label:State', option: 'Lagos', optional: true, actor: 'seller' },
+      { select: 'label:City', option: 'Ikeja', optional: true, actor: 'seller' },
+      { click: 'button:Save address', optional: true, actor: 'seller' },
+      { expectNoText: 'We couldn’t save that address', actor: 'seller' },
+      { expectText: 'Add a new address', actor: 'seller', as: 'where it ships from is chosen' },
+      { click: 'button:Review', actor: 'seller' },
+
+      {
+        expectText: 'Once you send this, the buyer reviews and accepts.',
+        actor: 'seller',
+        as: 'the seller’s review stage',
+      },
+      { shot: 'CT-S2-review', actor: 'seller' },
+      { click: 'button:Confirm & send to buyer', actor: 'seller' },
+      {
+        expectNoText: 'We couldn’t send that',
+        actor: 'seller',
+        as: 'the specification reached the buyer',
+      },
+
+      // The buyer accepts, which is what creates the trade and sends them to the payment.
+      { go: '/trades', as: 'back to the buyer’s trades' },
+      { click: 'a[href^="/trade/"]', as: 'open the trade the seller answered' },
+      { expectText: 'Review & Accept', as: 'the buyer is asked to accept the completed terms' },
+      { expectText: 'confirmed the details', as: 'and told the seller has filled them in' },
+      {
+        expectText: 'Funds are protected only after you fund the Trade.',
+        as: 'the platform is clear that accepting is not paying',
+      },
+      { shot: 'CT-B7-review-and-accept' },
+      { click: 'button:Accept & continue to payment' },
+
+      // V1 — Fund & Protect. Every figure here is the platform's own snapshot, never worked out by
+      // the screen, which is why asserting that the three lines are present is worth doing at all.
+      { expectText: 'Fund & Protect', as: 'accepting took the buyer to the payment (V1)' },
+      { expectText: 'Trade reference' },
+      { expectText: 'Item price' },
+      { expectText: 'Buyer Protection Fee' },
+      { expectText: 'Total to pay' },
+      { expectText: 'Choose how to pay' },
+      {
+        expectText: 'Your funds are protected for this trade.',
+        as: 'and what the money is for is stated before it is asked for',
+      },
+      { expectNoText: 'This trade isn’t waiting for payment.', as: 'the trade really is payable' },
+      { expectNoText: 'This trade has no agreed amount to pay yet.' },
+      { shot: 'V1-fund-and-protect' },
+
+      // Card rather than bank transfer: a transfer gives a one-time account number and then waits for
+      // money to arrive from a bank, which no walk can send. The card is the only method a browser
+      // can finish on its own.
+      { click: 'radio:Debit card or USSD Instant, in Paystack’s checkout', as: 'choose to pay by card' },
+      { click: 'button:Continue to payment' },
+
+      // V2 — the review before leaving Komtru.
+      { expectText: 'Review Payment' },
+      { expectText: 'Review the amount and funding method before leaving Komtru for payment processing.' },
+      { expectText: 'Debit card or USSD', as: 'the method the buyer chose is carried through' },
+      {
+        expectText: 'Komtru moves the trade to Protected only after the payment provider confirms',
+        as: 'and the platform does not promise what the provider has not said',
+      },
+      // Asserted BEFORE the press, where they are about the screen as it stands. They were once
+      // after it, and all three passed against a screen the screenshot showed carrying the platform's
+      // refusal — the API had not answered yet, and absence cannot wait for something that has not
+      // happened. What the platform answers is now `pay`'s to report, because only `pay` waits.
+      { expectNoText: 'A trade cannot be funded until the seller has completed identity verification.' },
+      { expectNoText: 'We couldn’t start the payment. Try again.' },
+      { shot: 'V2-review-payment' },
+      { click: 'button:Confirm & pay', as: 'ask the platform for a checkout' },
+
+      // V3 — the money is held. `pay` drives the provider's own checkout with its test card; the
+      // guard in `payments.ts` has already refused anything that is not a test key by this point.
+      // When no checkout opens, this step reports the screen's own words, which is where the gate
+      // this walk hangs on shows itself: §6.3 refuses funding until the SELLER is identity-verified,
+      // and the provisioner pins every persona at CONTACT_VERIFIED. See the walk's findings.
+      { pay: 'card', as: 'pay with the provider’s test card' },
+      { expectText: 'Verifying your payment', as: 'the platform checks with the provider (AB3)' },
+      { expectNoText: 'We couldn’t confirm this payment', as: 'and the provider confirmed it (not AB4)' },
+      { expectText: 'Your funds are protected', as: 'V3 — the money is in escrow' },
+      { shot: 'V3-funds-protected' },
+    ],
+    findings: [
+      'No trade on staging can be funded by anybody the harness can be, and the reason is not Paystack. Design ' +
+        '§6.3 refuses funding until the SELLER is identity-verified, and both consumer personas sit at ' +
+        'CONTACT_VERIFIED, so the platform answers the buyer’s “Confirm & pay” with “A trade cannot be funded ' +
+        'until the seller has completed identity verification.” before it issues a checkout at all.',
+      'The seller cannot lift that themselves through any screen this harness can drive. VF1 grants level 2 only ' +
+        'for a verified NIN or BVN AND a passed liveness check, and the liveness step is the Youverify browser ' +
+        'SDK opening a real camera — there is no file input on it, deliberately. Staging HAS a liveness provider ' +
+        'configured (the session endpoint answers “Verify your NIN or BVN first”, not “unavailable”), so the ' +
+        'missing piece is a face in front of a camera, which is not something a walk can supply. Relaxing the ' +
+        'rule is not the way out and is already settled: Q12 asks whether a casual seller must still pass NIN/BVN ' +
+        'plus liveness before their trade can be funded, and the owner answered yes, to protect payouts.',
+      'A buyer is told the seller is not verified only after filling in a whole proposal, waiting for the seller ' +
+        'to specify the item, accepting the terms and pressing Confirm & pay. Nothing on the way says the trade ' +
+        'cannot be funded, although the platform knew the seller’s level before the proposal was ever sent.',
+    ],
+  },
+
   'F-035': {
     feature: 'F-035',
     title: 'Execute a dispute resolution',
@@ -221,16 +445,24 @@ export const WALKS: Readonly<Record<string, Walk>> = Object.freeze({
     // Investigated properly on 2026-12-04, and the blocker is narrower and harder than it was written.
     // The staff half is SOLVED: the trustops persona signs in to staging-ops with a sealed
     // authenticator and holds DISPUTE_REVIEWER, and F-052 drives that session end to end.
+    //
+    // Corrected on 2026-12-04: the sentence below used to say "funding is possible". It is not, and
+    // the two blockers are independent — see F-024, which walks the whole chain and fails at the
+    // eligibility gate before a checkout is ever minted. The evidence window is the SECOND thing in
+    // the way, not the first.
     blockedBy:
-      'A decidable dispute cannot be produced inside one run. The chain is: propose, accept, FUND, ship, ' +
-      'dispute — and only then does the case reach the queue, because the console says it plainly ("A dispute ' +
-      'appears here when its evidence window closes"). Funding is possible: staging holds Paystack TEST keys, so ' +
-      'the checkout can be driven with a test card. The window cannot be waited out: ' +
-      '`disputes.evidence_window_days` is an INTEGER with min 1 and `evidenceDeadline` takes whole days, so the ' +
-      'shortest window the platform can be set to is 24 HOURS. A one-shot walk is therefore impossible, and ' +
-      'writing the dispute straight into the database would make the check a lie about the thing it checks. ' +
-      'What would unblock it: a two-phase check — a `stage` run that funds and disputes a trade, and a `decide` ' +
-      'run a day later that finds it in the queue — which is a harness change, not a walk.',
+      'Two things, and the first one is new. (1) NOTHING CAN BE FUNDED. Design §6.3 refuses funding until the ' +
+      'SELLER is identity-verified, and both consumer personas are CONTACT_VERIFIED — the platform answers the ' +
+      'buyer’s “Confirm & pay” with “A trade cannot be funded until the seller has completed identity ' +
+      'verification.” before it issues a checkout. The Paystack keys are the test ones and were never the ' +
+      'blocker. F-024’s record is the proof. (2) EVEN FUNDED, THE WINDOW CANNOT BE WAITED OUT. A dispute reaches ' +
+      'the queue only when its evidence window closes ("A dispute appears here when its evidence window closes"), ' +
+      'and `disputes.evidence_window_days` is an INTEGER with min 1 while `evidenceDeadline` takes whole days, so ' +
+      'the shortest window the platform can be set to is 24 HOURS. What would unblock it: an identity-verified ' +
+      'seller persona, which needs the provisioner and an owner decision (see F-024’s findings), and then a ' +
+      'two-phase check — a `stage` run that funds and disputes a trade, and a `decide` run a day later that finds ' +
+      'it in the queue — which is a harness change, not a walk. Writing the dispute straight into the database ' +
+      'would make the check a lie about the thing it checks.',
     steps: [],
   },
 

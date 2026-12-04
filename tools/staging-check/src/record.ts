@@ -38,6 +38,14 @@ export interface RecordInput {
   sideEffects: readonly string[];
   /** Set when the run never got as far as the walk (sign-in failed, host refused). */
   abortedBy?: string;
+  /**
+   * What the money guard saw, when the run asked the deployment for a checkout.
+   *
+   * Recorded on every run that minted one, pass or fail, because "which Paystack mode was this
+   * deployment in when the walk paid" is the one fact nobody can reconstruct afterwards: the key is
+   * issued per attempt and the record is the only place it is ever stated. The MODE, never the key.
+   */
+  funding?: { seen: boolean; mode: string; refusal?: string; declined?: string };
   /** What the walk found that a pass does not say. See `Walk.findings`. */
   findings?: readonly string[];
 }
@@ -83,6 +91,26 @@ export function renderRecord(input: RecordInput): string {
   }
   if (input.abortedBy !== undefined) {
     lines.push('', '## Aborted', '', input.abortedBy);
+  }
+  if (input.funding !== undefined) {
+    lines.push('', '## Money', '');
+    if (input.funding.seen) {
+      lines.push(
+        `The deployment issued a checkout, and its Paystack public key is a **${input.funding.mode}**-mode key.`,
+      );
+    } else if (input.funding.declined !== undefined) {
+      lines.push(
+        'The deployment was asked for a checkout and **refused to issue one**, so no payment key exists for ' +
+          'this run and nothing could be paid. It answered:',
+        '',
+        `> ${input.funding.declined}`,
+      );
+    } else {
+      lines.push(
+        'The deployment was never asked for a checkout, so no payment key was issued and nothing could be paid.',
+      );
+    }
+    if (input.funding.refusal !== undefined) lines.push('', `**Refused:** ${input.funding.refusal}`);
   }
   // Pass or fail: a feature can work and still be wrong next to where it works, and that is exactly
   // what a person walking the real deployment notices and a unit test never will.

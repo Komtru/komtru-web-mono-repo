@@ -90,3 +90,42 @@ describe('the result record', () => {
     expect(renderSummary(base)).toBe('F-016 PASS — 2/2 steps on https://staging.komtru.com');
   });
 });
+
+describe('what the record says about money', () => {
+  // The one fact about a funding run that cannot be reconstructed afterwards: the key is issued per
+  // attempt, so if the record does not say which mode it was in, nothing ever will.
+  it('states the mode when the deployment issued a checkout', () => {
+    const record = renderRecord({ ...base, funding: { seen: true, mode: 'test' } });
+    expect(record).toContain('## Money');
+    expect(record).toContain('**test**-mode key');
+  });
+
+  it('quotes the platform’s refusal rather than claiming nobody asked', () => {
+    const record = renderRecord({
+      ...base,
+      pass: false,
+      funding: { seen: false, mode: 'unknown', declined: '403 — The seller is not identity-verified yet' },
+    });
+    expect(record).toContain('refused to issue one');
+    expect(record).toContain('> 403 — The seller is not identity-verified yet');
+    expect(record).not.toContain('never asked');
+  });
+
+  it('says plainly when no checkout was ever asked for', () => {
+    const record = renderRecord({ ...base, funding: { seen: false, mode: 'unknown' } });
+    expect(record).toContain('never asked for a checkout');
+  });
+
+  it('carries the harness’s own refusal of a key, which is a different emergency', () => {
+    const record = renderRecord({
+      ...base,
+      pass: false,
+      funding: { seen: true, mode: 'unknown', refusal: 'the deployment answered with a LIVE Paystack key' },
+    });
+    expect(record).toContain('**Refused:** the deployment answered with a LIVE Paystack key');
+  });
+
+  it('leaves the section out of a run that had nothing to do with money', () => {
+    expect(renderRecord(base)).not.toContain('## Money');
+  });
+});

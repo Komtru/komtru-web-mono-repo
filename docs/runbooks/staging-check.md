@@ -21,7 +21,7 @@ are all about a local build with no backend, and every one of them would have to
 
 ## Safety, before anything else
 
-Three rules. The first two are code, with tests; the third is yours to keep.
+Four rules. The first two and the fourth are code, with tests; the third is yours to keep.
 
 1. **Staging only.** `tools/staging-check/src/targets.ts` holds an allowlist. `komtru.com`, `app.komtru.com`,
    `api.komtru.com` and the other production hosts are refused by name, and a host nobody allowlisted is refused
@@ -36,6 +36,18 @@ Three rules. The first two are code, with tests; the third is yours to keep.
 3. **No credential in the repo, a log or a report.** The persona password comes from the environment and is
    passed to one `fill` call. It is never printed, never put in a URL, and never written to a record. It lives in
    the git-ignored `docs/specs/backend-apis.env`, as `KOMTRU_STAGING_CHECK_PASSWORD`. Do not echo that file.
+4. **No real money.** `tools/staging-check/src/payments.ts` refuses to let a checkout open unless the deployment
+   answered with a **test-mode** Paystack key, and the only card details a walk may ever type are the provider's
+   own documented test card, named once in that file. The guard is installed on **every** actor's page, whether
+   or not its walk funds anything, for the same reason `fixturePath` lives in the runner: the walk that starts
+   funding something without anybody having thought about it is exactly the one it has to catch.
+
+   It cannot run before the browser does, and that is a property of the platform rather than a shortcut. The key
+   is not a constant this repository holds: it is issued per attempt, in the body of
+   `POST /trades/:code/payment/initiate`, so that rotating it on the host lands on the next call. So the guard
+   **intercepts** that response — fetches it, reads `inline.key`, and only then hands it to the app. A listener
+   would fire in the same tick as the app's own success handler, and "we noticed afterwards" is not a guard.
+   `tools/staging-check/test/payments.test.ts` is the test, and it asserts the order of those two calls.
 
 ## One-time setup
 
@@ -169,9 +181,9 @@ A walk is data in `tools/staging-check/src/walks.ts`, keyed by the feature id. F
   cannot be written, the walk is not understood yet.
 - **`sideEffects`** — everything the walk writes, moves or sends on staging. `[]` means it only reads. This is the
   field somebody reads at 2am before running it.
-- **`steps`** — `go`, `click`, `fill`, `select`, `upload`, `waitFor`, `expectText`, `expectNoText`, `expectUrl`,
-  `shot`, in order. The walk stops at the first failing step, because every assertion after it is about a screen
-  the user never reached.
+- **`steps`** — `go`, `click`, `fill`, `select`, `upload`, `pay`, `waitFor`, `expectText`,
+  `expectNoText`, `expectUrl`, `shot`, in order. The walk stops at the first failing step, because every
+  assertion after it is about a screen the user never reached.
 - **`status`** — `implemented` or `stub`.
 
 Four more fields matter once a walk does anything:
@@ -224,9 +236,40 @@ attaches as an identity document and as proof of park authorization. The selecto
 `<input type="file">`, which the ui-kit keeps `sr-only` inside the card a person taps — so it is addressed by CSS
 (`section[aria-label="Evidence 1"] input[type="file"]`) and attached while hidden, which `setInputFiles` allows.
 
+### Funding a trade
+
+`{ pay: 'card' }` types the provider's test card into the checkout the app opened and answers whatever it asks
+next. Everything that makes it safe is in _Safety_ above and in `payments.ts`; what matters when writing a walk
+around it is the shape of the thing:
+
+- **Pay by card, never by transfer.** A bank transfer hands the buyer a one-time account number and then waits
+  for money to arrive from a bank, which no browser can send. The card is the only method a walk can finish.
+- **Nothing is asserted between the press and `pay`.** The platform answers "Confirm & pay" with a round trip,
+  and a `expectNoText` placed after that press passes before the answer arrives — see the troubleshooting row
+  below, which cost this harness three clean passes against a screen carrying a refusal. `pay` is the step that
+  waits, so `pay` is the step that reports: when no checkout opens it reads the screen's own `role="alert"` and
+  fails with those words.
+- **The record gains a `## Money` section** on any run that funds or meant to: which mode the deployment's key
+  was in, or the platform's own refusal to issue a checkout, in its own words. That is the one fact nobody can
+  reconstruct afterwards, because the key is issued per attempt and never written down anywhere else.
+
+A walk that funds has **no clean-up**, and F-024's `sideEffects` says why in full: clean-up steps run even after
+one of them has failed, so a guard step reading "only cancel an unfunded trade" would not stop the cancel after
+it — and cancelling a trade the walk did not create is worse than leaving one it did.
+
 A **stub** is a row with `status: 'stub'`, no steps, a filled-in `proves` and `sideEffects`, and a `blockedBy`
 saying what stands in the way. `walkFor` refuses to run one rather than passing it silently. One stub is left:
 **F-035**, and its `blockedBy` says exactly why. Read `sideEffects` before running anything that is not read-only.
+
+### Attaching a photo of an item
+
+Three further fixtures — `staging-check-item-1.png`, `-2.png`, `-3.png` — exist for the seller's proof of the
+item, which the platform will not let a trade go past without. Three, and distinct, for two reasons the screen
+enforces: the Fashion standard asks for **three photos** (Electronics asks for four _and_ a video, which is why
+F-024 trades a tote bag and not a power bank), and the capture screen refuses the same file twice with "You've
+already added this one". Each is at least 400px on its shortest side, because anything smaller is rejected as
+"Too small to show the item clearly". The input to address is `input[type="file"][multiple]` — the gallery
+picker; the other file input on that screen is the camera one.
 
 ## How a result is recorded
 
@@ -250,19 +293,20 @@ walks. Every progress note written after one of these runs says, in the same bre
 
 ## What has been proven, and what has not
 
-Eight walks pass. Each one is a statement about one deployment at one time, not a permanent fact — re-run after
-every deploy that touches the feature.
+Eight walks pass and one fails. Each row is a statement about one deployment at one time, not a permanent fact —
+re-run after every deploy that touches the feature.
 
-| Feature | Steps | Against                         | Last run   |
-| ------- | ----- | ------------------------------- | ---------- |
-| F-016   | 24/24 | `staging.komtru.com`            | 2026-12-04 |
-| F-031   | 66/66 | `staging.komtru.com`            | 2026-12-04 |
-| F-052   | 75/75 | `staging-ops` **and** `staging` | 2026-12-04 |
-| F-060   | 61/61 | `staging.komtru.com`            | 2026-12-04 |
-| F-065   | 20/20 | `staging-logistics.komtru.com`  | 2026-12-04 |
-| F-082   | 26/26 | `staging.komtru.com`            | 2026-12-04 |
-| F-083   | 31/31 | `staging.komtru.com`            | 2026-12-04 |
-| F-084   | 35/35 | `staging.komtru.com`            | 2026-12-04 |
+| Feature | Steps     | Against                         | Last run   |
+| ------- | --------- | ------------------------------- | ---------- |
+| F-016   | 24/24     | `staging.komtru.com`            | 2026-12-04 |
+| F-024   | **91/92** | `staging.komtru.com`            | 2026-12-04 |
+| F-031   | 66/66     | `staging.komtru.com`            | 2026-12-04 |
+| F-052   | 75/75     | `staging-ops` **and** `staging` | 2026-12-04 |
+| F-060   | 61/61     | `staging.komtru.com`            | 2026-12-04 |
+| F-065   | 20/20     | `staging-logistics.komtru.com`  | 2026-12-04 |
+| F-082   | 26/26     | `staging.komtru.com`            | 2026-12-04 |
+| F-083   | 31/31     | `staging.komtru.com`            | 2026-12-04 |
+| F-084   | 35/35     | `staging.komtru.com`            | 2026-12-04 |
 
 Be exact about what they do not prove. Each record's own _What a pass means_ is the long form; the short form:
 
@@ -271,8 +315,26 @@ Be exact about what they do not prove. Each record's own _What a pass means_ is 
   completes is F-016's reputation half, and no walk reaches it. Separately, **no screen sets a username**, so a
   real seller cannot have a reachable passport at all; the personas have handles only because the provisioner
   wrote them.
+- **F-024 FAILS, and it is the reason five other halves of the platform are unreachable.** The walk carries a
+  trade the whole way — the buyer asks a named seller for an item, the seller fills in the category's
+  specification and attaches its three photos, the buyer accepts and lands on Fund & Protect with the platform's
+  own item price, protection fee and total, chooses a card and reviews it — and then **the platform refuses to
+  issue a checkout at all**: `403 — The seller is not identity-verified yet`. Design §6.3 wants the seller at
+  `IDENTITY_VERIFIED` before any trade can be funded, and the provisioner pins every persona at
+  `CONTACT_VERIFIED`. **Paystack was never the blocker** — the keys are the test ones, and the money guard never
+  even got a key to check, because none was issued. Nothing in this harness can lift the gate: VF1 grants level 2
+  only for a verified NIN or BVN **and** a passed liveness check, and liveness is the Youverify SDK opening a
+  real camera with no file input, deliberately (F-045). That is an owner decision, not a walk.
+
+  Each run of it leaves **one live trade at `PENDING_PAYMENT`** on the buyer persona, on purpose and explained in
+  its `sideEffects`. Two exist as of 2026-12-04 (`KMT-5198425-NG`, `KMT-8979383-NG`). Worth knowing before
+  running anything else: F-031 finds the trade it just sent by clicking the first `/trade/` link on `/trades`,
+  which is the newest row — so if that step ever opens the wrong trade, these are why. Do not re-run F-024 for
+  the sake of it until a seller persona can be identity-verified; every run adds another trade nobody can finish.
+
 - **F-031** withdraws a trade that was never funded. IE-03 (inspection extension) needs a funded, shipped and
-  delivered trade; SP-M22 is untouched; expiry cannot be observed on staging at all.
+  delivered trade; SP-M22 is untouched; expiry cannot be observed on staging at all. It is blocked behind F-024
+  and will stay blocked until a seller persona can be identity-verified.
 - **F-052** opens its review **by hand**. Nothing here proves a rule firing — only one rule is seeded — and a
   FULL_FREEZE cannot be walked, because it needs a second approver who is not the person who asked and the
   harness has one staff persona. OP-44 and OP-45 are untouched.
@@ -298,39 +360,62 @@ Be exact about what they do not prove. Each record's own _What a pass means_ is 
   at all: the provisioner verifies both contacts on every persona, so nobody exists in the half-verified state
   the email and phone steps are written for. "In review" and "Try again" need a real ID check in flight.
 
-**F-035 cannot be walked in one run, and that is a finding about the shape of the check, not about the feature.**
-The staff half is solved — `trustops` signs in to the console and F-052 drives that session end to end — but a
-dispute reaches the queue only when its evidence window closes. Funding is possible (staging holds Paystack
-**test** keys, so the checkout can be driven with a test card); the window cannot be waited out, because
-`disputes.evidence_window_days` is an INTEGER with `min: 1` and `evidenceDeadline` takes whole days, so the
-shortest window the platform can be configured to is **24 hours**. Proving F-035 needs a two-phase check — a
-`stage` run that funds and disputes a trade, and a `decide` run a day later — which is a change to this harness,
-not a walk. Writing the dispute straight into the database would make the check a lie about the thing it checks.
+**F-035 is blocked twice over, and the first blocker is new.** The staff half is solved — `trustops` signs in to
+the console and F-052 drives that session end to end. What stands in the way is, in order:
+
+1. **Nothing can be funded** (F-024, above). This paragraph used to say "funding is possible (staging holds
+   Paystack **test** keys, so the checkout can be driven with a test card)". The keys really are test keys and a
+   checkout really could be driven — but the platform never issues one, because the seller is not
+   identity-verified. The staged half of F-035 starts with a funded trade, so it starts nowhere.
+2. **The window cannot be waited out**, which was right and still is: `disputes.evidence_window_days` is an
+   INTEGER with `min: 1` and `evidenceDeadline` takes whole days, so the shortest window the platform can be
+   configured to is **24 hours**, and a dispute reaches the queue only when that window closes.
+
+So proving F-035 needs an identity-verified seller persona first, and then a two-phase check — a `stage` run
+that funds and disputes a trade, and a `decide` run a day later — which is a change to this harness, not a walk.
+**With the funding capability in place, the `stage` half is now a short walk and not a design problem:** it is
+F-024's steps plus dispatch, delivery and "Report an issue", all of which exist. Writing the dispute straight
+into the database would make the check a lie about the thing it checks.
 
 Still true of every walk here:
 
 - **A persona with a real inbox.** Anything that verifies an address, accepts an email invitation or follows an
   email link needs a mailbox that exists. `komtru.invalid` does not deliver, by design. That is an open question
   for the owner, not a thing to solve by typing a real address into a walk.
-- **Money.** No walk has funded anything. Staging's Paystack keys are test keys, so a walk could; none does yet,
-  and the first one to try should be read carefully before it runs.
+- **Money.** No walk has funded anything, and on 2026-12-04 none can. The harness is ready for it — `pay`, the
+  test card, and a guard that refuses a live key — and staging's Paystack keys are the test ones. What stops it
+  is the platform, not the provider: funding needs an identity-verified seller and no persona is one. **The
+  `pay` step has therefore never been reached by any run**, so the provider's own checkout is the one part of
+  this harness nothing has watched work; treat the first run that gets that far as the thing that proves it.
+- **An identity-verified persona.** It is the gate under F-024, and therefore under F-031's IE-03, F-082's
+  per-day limit, F-083's sell-side filter and F-035's staged half. Level 2 needs a verified NIN or BVN **and** a
+  passed liveness check; the liveness step is a camera-only third-party SDK. The unblock is a provisioner change
+  — seal a passed liveness onto the seller, or pin it at `IDENTITY_VERIFIED` and say so in the registry row —
+  and that is an owner decision, because it means a persona the platform treats as identity-verified on the
+  strength of a fixture. **Relaxing the rule is not the answer and is already settled:** Q12 in the platform
+  design asks exactly this — "must a casual, non-merchant seller still pass NIN/BVN plus liveness before their
+  trade can be funded?" — and the owner answered **yes, to protect payouts**. So the gate stays and the fixture
+  has to meet it, the same bargain the provisioner already makes about passwords and handles.
 
 ## Troubleshooting
 
-| Symptom                                                      | Cause and fix                                                                                                                                                                                                                                                                                                  |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Refusing to run against app.komtru.com: that is production` | Working as intended. Do not add a production host to `TARGETS`.                                                                                                                                                                                                                                                |
-| `KOMTRU_STAGING_CHECK_PASSWORD is not set`                   | Export it from `docs/specs/backend-apis.env` (see _One-time setup_).                                                                                                                                                                                                                                           |
-| `Persona "trustops" … has never been provisioned`            | Provision it on the host and flip its `provisioned` flag.                                                                                                                                                                                                                                                      |
-| `Signing in as buyer … left the browser on /login`           | Either the password on staging is not the one you exported — re-run the provisioner — or the app did not hydrate before the form was filled.                                                                                                                                                                   |
-| `input[…] would not keep what was typed into it`             | The page never hydrated. Usually a deploy in flight; re-run. If it persists, the app is broken on staging and that is the finding.                                                                                                                                                                             |
-| `F-035 is a stub`                                            | By design, and its `blockedBy` says why: the evidence window is a whole day, so no single run can reach it.                                                                                                                                                                                                    |
-| A click times out on a button that plainly worked            | It renamed itself. "Record decision" becomes "Recording…" mid-press, so the locator stops matching. `click` in `walk.ts` already forgives this — but only for a control it SAW first. If you are hand-rolling a click, do the same.                                                                            |
-| A click times out on a radio                                 | The ui-kit draws a choice as a card with the real `<input type="radio">` `sr-only` inside it. A person presses the card; `click` sends a `radio:` press to the enclosing `<label>` for exactly this reason.                                                                                                    |
-| The trade form will not go past "About"                      | The category was not detected from the item name and nothing was chosen, so Continue does nothing and the screen still reads "Choose a category to carry on". Use an item name the detector places, and assert the detection.                                                                                  |
-| A step times out on a control that is plainly on the screen  | The app draws its navigation and its account list once per window size and hides all but one, so "Park Agent" matches three elements on Account and two are for windows this one is not. Every step asks for the first VISIBLE match for exactly this reason — if you are hand-rolling a locator, do the same. |
-| A step times out on text that is plainly on the screen       | `expectText` matches a single text node. A sentence split across elements needs the fragment inside one node, or a `waitFor` on a selector.                                                                                                                                                                    |
-| The record says PASS and you do not believe it               | Open the screenshots beside it. They are the only thing that cannot be argued with.                                                                                                                                                                                                                            |
+| Symptom                                                      | Cause and fix                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Refusing to run against app.komtru.com: that is production` | Working as intended. Do not add a production host to `TARGETS`.                                                                                                                                                                                                                                                                                                                                                                                  |
+| `KOMTRU_STAGING_CHECK_PASSWORD is not set`                   | Export it from `docs/specs/backend-apis.env` (see _One-time setup_).                                                                                                                                                                                                                                                                                                                                                                             |
+| `Persona "trustops" … has never been provisioned`            | Provision it on the host and flip its `provisioned` flag.                                                                                                                                                                                                                                                                                                                                                                                        |
+| `Signing in as buyer … left the browser on /login`           | Either the password on staging is not the one you exported — re-run the provisioner — or the app did not hydrate before the form was filled.                                                                                                                                                                                                                                                                                                     |
+| `input[…] would not keep what was typed into it`             | The page never hydrated. Usually a deploy in flight; re-run. If it persists, the app is broken on staging and that is the finding.                                                                                                                                                                                                                                                                                                               |
+| `F-035 is a stub`                                            | By design, and its `blockedBy` says why: nothing can be funded, and the evidence window is a whole day.                                                                                                                                                                                                                                                                                                                                          |
+| `403 — The seller is not identity-verified yet`              | Not a fault. Design §6.3 refuses funding until the seller is at `IDENTITY_VERIFIED`, and no persona is. See F-024 above; it needs the provisioner and an owner decision, not a change to the walk.                                                                                                                                                                                                                                               |
+| A click times out on a button that plainly worked            | It renamed itself. "Record decision" becomes "Recording…" mid-press, so the locator stops matching. `click` in `walk.ts` already forgives this — but only for a control it SAW first. If you are hand-rolling a click, do the same.                                                                                                                                                                                                              |
+| A click times out on a radio                                 | The ui-kit draws a choice as a card with the real `<input type="radio">` `sr-only` inside it. A person presses the card; `click` sends a `radio:` press to the enclosing `<label>` for exactly this reason.                                                                                                                                                                                                                                      |
+| The trade form will not go past "About"                      | The category was not detected from the item name and nothing was chosen, so Continue does nothing and the screen still reads "Choose a category to carry on". Use an item name the detector places, and assert the detection.                                                                                                                                                                                                                    |
+| A step times out on a control that is plainly on the screen  | The app draws its navigation and its account list once per window size and hides all but one, so "Park Agent" matches three elements on Account and two are for windows this one is not. Every step asks for the first VISIBLE match for exactly this reason — if you are hand-rolling a locator, do the same.                                                                                                                                   |
+| A step times out on text that is plainly on the screen       | `expectText` matches a single text node. A sentence split across elements needs the fragment inside one node, or a `waitFor` on a selector.                                                                                                                                                                                                                                                                                                      |
+| An `expectNoText` passed and the screenshot shows the words  | It was asked before the answer arrived. A negative assertion straight after a press that starts a round trip resolves against a screen with nothing on it yet, and "no match" reads as "not there" — this cost F-024's first run three clean passes against a screen carrying the platform's refusal. Assert the absence BEFORE the press, and let the step that waits (`pay`, or a `waitFor` on what success looks like) report what came back. |
+| `the payment provider’s checkout never opened`               | The step is quoting the screen back at you: what follows the colon is the app's own banner, and it is the finding. No banner at all means the provider's script never loaded, which is a different problem.                                                                                                                                                                                                                                      |
+| The record says PASS and you do not believe it               | Open the screenshots beside it. They are the only thing that cannot be argued with.                                                                                                                                                                                                                                                                                                                                                              |
 
 ## Its own tests
 
@@ -338,6 +423,7 @@ Still true of every walk here:
 cd tools/staging-check && pnpm test        # the guard, the registry, the record
 ```
 
-They cover the harness's logic only: the production refusal, the persona rules, the walk registry's invariants
-(every walk names a known target and persona, every stub has no steps and a reason, every implemented walk
-asserts something) and the result record. They start no browser and touch no deployment.
+They cover the harness's logic only: the production refusal, the persona rules, the money guard (which key may
+open a checkout, and that the key is read before the app is handed it), the walk registry's invariants (every
+walk names a known target and persona, every stub has no steps and a reason, every implemented walk asserts
+something) and the result record. They start no browser and touch no deployment.

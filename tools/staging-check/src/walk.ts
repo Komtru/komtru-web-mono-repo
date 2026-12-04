@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 import type { Page } from '@playwright/test';
 
+import { TEST_CARD, testCardExpiry } from './payments.ts';
 import { assertSafeRecipient } from './personas.ts';
 import { assertStagingUrl } from './targets.ts';
 
@@ -45,6 +46,21 @@ type Action =
    * reviewer who opens it can see at once that it is not a person's document.
    */
   | { upload: string; file: string }
+  /**
+   * Pays the open checkout with the payment provider's own test card (`payments.ts`).
+   *
+   * The one step that can cost real money if anything above it is wrong, so it is the one step with
+   * a guard underneath it that is not in the walk: `guardFunding` has already read the key the
+   * platform issued and refused anything that is not a test key, before Paystack Inline was handed
+   * it. See `payments.ts` for why that check cannot happen any earlier than this.
+   *
+   * **No run has ever reached this step.** Funding on staging stops at the eligibility gate before a
+   * checkout is ever minted — the seller persona is `CONTACT_VERIFIED` and §6.3 wants the seller
+   * `IDENTITY_VERIFIED` before any trade can be funded — so what is written here is the provider's
+   * documented checkout and not a flow this harness has watched work. Read the record of F-024
+   * before trusting it, and treat the first run that gets this far as the thing that proves it.
+   */
+  | { pay: 'card' }
   /** The assertion a user would make: this text is on the screen. */
   | { expectText: string }
   /** The assertion that matters most on a deployed app: this is NOT on the screen (an error, a fallback). */
@@ -200,6 +216,7 @@ export function describeStep(step: Step): string {
   if ('select' in step) return `choose “${step.option}”`;
   if ('waitFor' in step) return `wait for ${step.waitFor}`;
   if ('upload' in step) return `attach ${step.file}`;
+  if ('pay' in step) return `pay with the provider’s test card`;
   if ('expectText' in step) return `see “${step.expectText}”`;
   if ('expectNoText' in step) return `do not see “${step.expectNoText}”`;
   if ('expectUrl' in step) return `be on ${step.expectUrl}`;
@@ -463,6 +480,11 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
     await settle(page);
     return;
   }
+  if ('pay' in step) {
+    await payWithTestCard(page);
+    await settle(page);
+    return;
+  }
   if ('expectText' in step) {
     await firstVisible(page.getByText(textMatcher(step.expectText))).waitFor({
       state: 'visible',
@@ -498,6 +520,78 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
     return;
   }
   outcome.shots.push(await deps.shoot(step.shot, actor));
+}
+
+/**
+ * Types the provider's test card into the checkout the app opened, and answers what it asks next.
+ *
+ * Paystack Inline draws its checkout in an iframe of its own, so none of this is the app's markup
+ * and none of it can be addressed the way the rest of a walk addresses a screen: the fields are
+ * named by their own labels inside `checkout.paystack.com`. The PIN and the one-time code are
+ * `optional` in the same sense a walk's `optional` step is — the test card is asked for them on one
+ * path and not another, and both are a payment that went through.
+ *
+ * The safety, again, is not here: `guardFunding` has already refused a key that is not a test key,
+ * and this function is only ever reached once that has passed.
+ */
+async function payWithTestCard(page: Page): Promise<void> {
+  const checkout = page.frameLocator('iframe[src*="paystack"]').first();
+  const number = checkout.getByLabel(/card number/i).first();
+  try {
+    await number.waitFor({ state: 'visible', timeout: 60_000 });
+  } catch (error) {
+    // The checkout never opened, and the reason is almost always on the screen behind it: the
+    // platform refused to issue one and the app is showing its own banner. Reporting the timeout
+    // alone would make a product refusal read as a harness fault, and that is the one mistake a
+    // failing record must not make — so the screen's own words become the failure.
+    //
+    // This is not a nicety. The first run of F-024 pressed "Confirm & pay" against a cold API, and
+    // the three `expectNoText` steps after it all passed BEFORE the answer arrived — a refusal the
+    // screenshot plainly showed, recorded as three clean passes. A negative assertion cannot wait
+    // for something that has not happened yet; this can, and does.
+    const said = await page
+      .locator('[role="alert"]')
+      .first()
+      .innerText()
+      .catch(() => '');
+    const words = said.trim().split('\n')[0] ?? '';
+    throw new Error(
+      words === ''
+        ? 'the payment provider’s checkout never opened, and the screen gave no reason'
+        : `the payment provider’s checkout never opened. The screen says: ${words}`,
+      { cause: error },
+    );
+  }
+  await number.fill(TEST_CARD.number, { timeout: TIMEOUT });
+  const expiry = testCardExpiry();
+  await checkout
+    .getByLabel(/expiry|valid (thru|until)/i)
+    .first()
+    .fill(`${expiry.month}${expiry.year}`, { timeout: TIMEOUT });
+  await checkout
+    .getByLabel(/cvv|security code/i)
+    .first()
+    .fill(TEST_CARD.cvv, { timeout: TIMEOUT });
+  await checkout.getByRole('button', { name: /pay/i }).first().click({ timeout: TIMEOUT });
+
+  // What the test card is asked for next, if anything. Each is skipped when its field is not there,
+  // never retried: a PIN screen that did not appear is a flow that did not need one.
+  for (const [pattern, value] of [
+    [/pin/i, TEST_CARD.pin],
+    [/otp|one.?time|code/i, TEST_CARD.otp],
+  ] as const) {
+    const field = checkout.getByLabel(pattern).first();
+    const asked = await field
+      .waitFor({ state: 'visible', timeout: 15_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (!asked) continue;
+    await field.fill(value, { timeout: TIMEOUT });
+    await checkout
+      .getByRole('button', { name: /continue|authorise|authorize|submit|pay/i })
+      .first()
+      .click({ timeout: TIMEOUT });
+  }
 }
 
 export class UnsafeFixture extends Error {}

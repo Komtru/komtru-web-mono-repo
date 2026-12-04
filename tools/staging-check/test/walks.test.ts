@@ -60,6 +60,21 @@ describe('the walk registry', () => {
     expect(walkFor('F-016').steps.length).toBeGreaterThan(5);
   });
 
+  it('never pays without the guard having something to guard', () => {
+    // A `pay` step is the one step that can cost money, and it is only ever reachable through the
+    // app's own funding screen — never straight after a `go`. The registry is where that is worth
+    // stating, because the walk that gets it wrong will look perfectly reasonable in review.
+    for (const walk of walks) {
+      const paying = walk.steps.findIndex((step) => 'pay' in step);
+      if (paying === -1) continue;
+      expect(
+        walk.sideEffects.some((effect) => /^Money:/.test(effect)),
+        walk.feature,
+      ).toBe(true);
+      expect(paying, walk.feature).toBeGreaterThan(0);
+    }
+  });
+
   it('asserts, and does not merely click, in every implemented walk', () => {
     for (const walk of walks.filter((candidate) => candidate.status === 'implemented')) {
       const assertions = walk.steps.filter(
@@ -189,6 +204,10 @@ describe('steps', () => {
     expect(describeStep({ upload: 'input[type="file"]', file: 'staging-check-document.png' })).toBe(
       'attach staging-check-document.png',
     );
+  });
+
+  it('describes a payment as a person would read it in the record', () => {
+    expect(describeStep({ pay: 'card' })).toBe('pay with the provider’s test card');
   });
 
   it('spots the values that have to be checked against the registry', () => {
