@@ -110,11 +110,11 @@ The same work counted per ticket. Useful for the detail in `docs/tickets/`, not 
 it counts backend and frontend layers separately, which is how the build drifted.
 
 ```
-MVP   ████████████████████··············  81/137  (59%)
-Total ████████████████··················  81/168  (48%)
+MVP   █████████████████████·············  84/137  (61%)
+Total █████████████████·················  84/168  (50%)
 ```
 
-56 MVP tickets left, 31 deferred past it.
+53 MVP tickets left, 31 deferred past it.
 
 ### Tickets in progress
 
@@ -131,8 +131,10 @@ Total ████████████████·············
 | T-076  | Chargebacks, reconciliation and settlement operations             | yes |
 | T-080  | Disputes core                                                     | yes |
 | T-085  | Logistics schema and Park seed                                    | yes |
+| T-093  | Park and trade integration                                        | yes |
 | T-101  | Risk and fraud (M13)                                              | yes |
 | T-103  | Administration: impersonation and admin action log (M14, adapted) | yes |
+| T-171  | Hub dashboard and log arrival                                     | yes |
 | T-198  | Lifecycle exceptions and trade extras                             | yes |
 | T-208  | Desktop: propose, agree and fund                                  | yes |
 | T-212  | Tablet: arrive, home, discover, propose and fund                  | yes |
@@ -166,7 +168,6 @@ Total ████████████████·············
 | T-087  | Package pipeline and ship-to-company                               | yes |
 | T-090  | Park schema                                                        | yes |
 | T-091  | Hub onboarding, activation and lifecycle                           | yes |
-| T-092  | Custody operations API                                             | yes |
 | T-093  | Park and trade integration                                         | yes |
 | T-094  | Park cash-fee notices and handover log                             | yes |
 | T-095  | Park TrustOps read models                                          | yes |
@@ -191,9 +192,7 @@ Total ████████████████·············
 | T-160  | Portal scaffold and login                                          | yes |
 | T-161  | Team management                                                    | yes |
 | T-162  | Packages                                                           | yes |
-| T-170  | App scaffold, login and hub context                                | yes |
 | T-171  | Hub dashboard and log arrival                                      | yes |
-| T-172  | Inspection, damage and incidents                                   | yes |
 | T-173  | Safe handover                                                      | yes |
 | T-174  | Handover log, hub profile and staff                                | yes |
 | T-180  | End-to-end critical paths                                          | yes |

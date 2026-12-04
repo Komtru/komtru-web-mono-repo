@@ -11,17 +11,20 @@ Mobile-web, used at motor-park counters on unreliable connections. Same definiti
 
 ### T-170 — App scaffold, login and hub context
 
+- **Status:** Done (2026-12-04). The F-060 console shell was replaced with a mobile one; hub picker, hub identity in the shell, permission-gated actions, offline banner and queue indicator added.
 - **Depends on:** T-017, T-092, T-190
 - **Acceptance criteria:** login via `POST /auth/logistics/login` (first login activates an `INVITED` agent); non-Park logistics members are redirected to `logistics.komtru.com`; hub picker when an agent is assigned to more than one hub; permission flags hide actions the agent cannot perform; offline banner and queue indicator.
 
 ### T-171 — Hub dashboard and log arrival
 
+- **Status:** Built, one criterion unmet (2026-12-04). U1 and U2 are built, scanned arrival and the drop-off PIN work, and the visual check has run (U1 4.49%, U2 3.83%). **"The arrival leg shows who will collect" is NOT met**: no collector exists in the schema, and whether an agent may be shown a party's name — beside the PIN prompt that is the actual authorisation — is an owner decision parked in `docs/manager/RUN_LOG.md`. The read model reaches the trade through T-093's seam, so the field belongs there once the rule is settled.
 - **Screens (v2):** U1, U2
 - **Depends on:** T-170, T-190
 - **Acceptance criteria:** barcode scan through the camera with manual trade-code entry fallback; drop-off leg asks for the seller's drop-off PIN; arrival leg shows who will collect.
 
 ### T-172 — Inspection, damage and incidents
 
+- **Status:** Done (2026-12-04). U3, U6 and PA10 built; visual check U3 12.07%, U6 6.09%, PA10 5.11%. U6 is reachable from a held arrival now that a bad seal freezes the parcel.
 - **Screens (v2):** U3, U6, PA10
 - **Depends on:** T-171, T-190
 

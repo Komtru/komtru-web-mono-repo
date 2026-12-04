@@ -33,6 +33,7 @@ Design §7. Park is a row in `logistics_companies` (`is_default`); Park Agents a
 
 ### T-092 — Custody operations API
 
+- **Status:** Done (2026-12-04). Plan: `docs/superpowers/plans/2026-12-04-f-061-park-custody.md`. Review: 4 must-fix and 9 should-fix items raised, all addressed.
 - **Touches:** `park/services/{custody,pin,exception}.service.ts`, `park/http/agent.controller.ts`
 - **Depends on:** T-091, T-040
 - **Acceptance criteria:**
