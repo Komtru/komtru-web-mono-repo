@@ -5,9 +5,17 @@ import type { Db } from '../../../db/index.js';
 import { isUniqueViolation } from '../../../db/errors.js';
 import { ApiError } from '../../../platform/errors.js';
 import { publish } from '../../../platform/events/publish.js';
+import { userProfiles } from '../../identity/index.js';
 import { trades } from '../../trades/index.js';
 import { reputationRatingResponsePosted, reputationRatingSubmitted } from '../domain/events.js';
-import { checkRatable, ratingWindowCloses, type RatableRefusal } from '../domain/rating.js';
+import { raterLabel } from '../domain/passport.js';
+import {
+  checkRatable,
+  ratingOffer,
+  ratingWindowCloses,
+  type RatableRefusal,
+  type RatingOfferRefusal,
+} from '../domain/rating.js';
 import { ratingResponses, ratings } from '../infrastructure/postgres/schema/index.js';
 import { applyDelta } from './counters.js';
 
@@ -137,4 +145,124 @@ export async function respondToRating(
     });
     return { ratingId: created.ratingId, body: created.body, createdAt: created.createdAt.toISOString() };
   });
+}
+
+/** What `GET /trades/:id/rate` answers: everything the trade's own screen needs to offer, or not offer, a rating. */
+export interface TradeRatingState {
+  tradeId: string;
+  yourRole: 'BUYER' | 'SELLER';
+  canRate: boolean;
+  /** Why the rating is not offered. `null` exactly when `canRate`. */
+  refusal: RatingOfferRefusal | null;
+  /** When the window shuts, from the server's own clock and configuration. `null` on a trade that never finished. */
+  windowClosesAt: string | null;
+  /** The rating this caller has already left on this trade. */
+  given: { id: string; stars: number; comment: string | null; createdAt: string } | null;
+  /** The rating the caller RECEIVED here, and the one public response they may post to it (SR2). */
+  received: {
+    id: string;
+    stars: number;
+    comment: string | null;
+    raterName: string;
+    createdAt: string;
+    response: { body: string; createdAt: string } | null;
+  } | null;
+}
+
+/**
+ * F-038's one read. The entry point on a completed trade appears and disappears from this, so the client
+ * never computes the window: `canRate` and `windowClosesAt` are both the server's answer.
+ *
+ * Someone who is not a party gets the same 404 as `submitRating` gives them, so a stranger learns nothing
+ * about which trades exist.
+ */
+export async function tradeRatingState(
+  deps: RatingDeps,
+  input: { userId: string; tradeId: string },
+): Promise<TradeRatingState> {
+  const windowDays = await deps.windowDays();
+  const [trade] = await deps.db
+    .select({
+      status: trades.status,
+      buyerUserId: trades.buyerUserId,
+      sellerUserId: trades.sellerUserId,
+      completedAt: trades.completedAt,
+    })
+    .from(trades)
+    .where(eq(trades.id, input.tradeId));
+  if (!trade) throw REFUSALS.NOT_A_PARTY();
+  const role =
+    trade.buyerUserId === input.userId
+      ? ('BUYER' as const)
+      : trade.sellerUserId === input.userId
+        ? ('SELLER' as const)
+        : null;
+  if (role === null) throw REFUSALS.NOT_A_PARTY();
+
+  const [mine] = await deps.db
+    .select({
+      id: ratings.id,
+      stars: ratings.stars,
+      comment: ratings.comment,
+      createdAt: ratings.createdAt,
+    })
+    .from(ratings)
+    .where(and(eq(ratings.tradeId, input.tradeId), eq(ratings.raterUserId, input.userId)));
+
+  const [theirs] = await deps.db
+    .select({
+      id: ratings.id,
+      stars: ratings.stars,
+      comment: ratings.comment,
+      createdAt: ratings.createdAt,
+      firstName: userProfiles.firstName,
+      lastName: userProfiles.lastName,
+      displayName: userProfiles.displayName,
+      responseBody: ratingResponses.body,
+      responseAt: ratingResponses.createdAt,
+    })
+    .from(ratings)
+    .leftJoin(userProfiles, eq(userProfiles.userId, ratings.raterUserId))
+    .leftJoin(ratingResponses, eq(ratingResponses.ratingId, ratings.id))
+    .where(and(eq(ratings.tradeId, input.tradeId), eq(ratings.rateeUserId, input.userId)));
+
+  const offer = ratingOffer({
+    trade,
+    raterUserId: input.userId,
+    now: deps.now(),
+    windowDays,
+    alreadyRated: mine !== undefined,
+  });
+
+  return {
+    tradeId: input.tradeId,
+    yourRole: role,
+    canRate: offer.canRate,
+    refusal: offer.canRate ? null : offer.refusal,
+    windowClosesAt:
+      trade.completedAt === null ? null : ratingWindowCloses(trade.completedAt, windowDays).toISOString(),
+    given:
+      mine === undefined
+        ? null
+        : {
+            id: mine.id,
+            stars: mine.stars,
+            comment: mine.comment,
+            createdAt: mine.createdAt.toISOString(),
+          },
+    received:
+      theirs === undefined
+        ? null
+        : {
+            id: theirs.id,
+            stars: theirs.stars,
+            comment: theirs.comment,
+            raterName: raterLabel(theirs),
+            createdAt: theirs.createdAt.toISOString(),
+            response:
+              theirs.responseBody !== null && theirs.responseAt !== null
+                ? { body: theirs.responseBody, createdAt: theirs.responseAt.toISOString() }
+                : null,
+          },
+  };
 }

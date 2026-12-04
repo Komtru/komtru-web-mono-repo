@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ratingWindowCloses, checkRatable } from '../../../src/modules/reputation/domain/rating.js';
+import {
+  ratingOffer,
+  ratingWindowCloses,
+  checkRatable,
+} from '../../../src/modules/reputation/domain/rating.js';
 
 const buyer = '00000000-0000-4000-8000-000000000001';
 const seller = '00000000-0000-4000-8000-000000000002';
@@ -69,5 +73,53 @@ describe('who may rate whom, and when (M12 D2)', () => {
         windowDays: 14,
       }),
     ).toEqual({ ok: false, reason: 'NOT_COMPLETED' });
+  });
+});
+
+// F-038: the entry point on a completed trade is drawn from this and from nothing the client works out.
+describe('whether a completed trade still offers the rating (F-038)', () => {
+  const inside = new Date(+completedAt + day);
+  const after = new Date(+completedAt + 15 * day);
+
+  it('offers it to a party inside the window who has not rated', () => {
+    expect(
+      ratingOffer({ trade, raterUserId: buyer, now: inside, windowDays: 14, alreadyRated: false }),
+    ).toEqual({ canRate: true, rateeUserId: seller });
+  });
+
+  it('withdraws it once the person has rated', () => {
+    expect(
+      ratingOffer({ trade, raterUserId: buyer, now: inside, windowDays: 14, alreadyRated: true }),
+    ).toEqual({ canRate: false, refusal: 'ALREADY_RATED' });
+  });
+
+  it('withdraws it once the window closes', () => {
+    expect(
+      ratingOffer({ trade, raterUserId: buyer, now: after, windowDays: 14, alreadyRated: false }),
+    ).toEqual({ canRate: false, refusal: 'WINDOW_CLOSED' });
+  });
+
+  it('says "you already rated" rather than "the window shut" when both are true', () => {
+    expect(
+      ratingOffer({ trade, raterUserId: buyer, now: after, windowDays: 14, alreadyRated: true }),
+    ).toEqual({ canRate: false, refusal: 'ALREADY_RATED' });
+  });
+
+  it('tells a stranger nothing beyond "not a party", whatever else is true', () => {
+    expect(
+      ratingOffer({ trade, raterUserId: stranger, now: after, windowDays: 14, alreadyRated: true }),
+    ).toEqual({ canRate: false, refusal: 'NOT_A_PARTY' });
+  });
+
+  it('withdraws it on a trade that has not finished', () => {
+    expect(
+      ratingOffer({
+        trade: { ...trade, status: 'INSPECTION', completedAt: null },
+        raterUserId: buyer,
+        now: inside,
+        windowDays: 14,
+        alreadyRated: false,
+      }),
+    ).toEqual({ canRate: false, refusal: 'NOT_COMPLETED' });
   });
 });

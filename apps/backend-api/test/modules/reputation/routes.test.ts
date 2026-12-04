@@ -30,6 +30,7 @@ describe('the reputation route table', () => {
         'GET /passports/:slug/ratings',
         'GET /me/passport',
         'GET /me/passport/ratings',
+        'GET /trades/:id/rating',
         'POST /trades/:id/rate',
         'POST /ratings/:id/respond',
         'GET /passports/:slug/relationship',

@@ -39,3 +39,28 @@ export const checkRatable = (input: {
   }
   return { ok: true, rateeUserId };
 };
+
+/**
+ * F-038: whether the trade offers this party the rating RIGHT NOW. The screens draw their entry point
+ * from this and never from a window they worked out themselves, which is why the window's close is
+ * returned with it.
+ *
+ * `ALREADY_RATED` is asked after the party check but before the window, because a person who has
+ * rated should be told they have rather than that the window shut — both are true and only one is
+ * about them.
+ */
+export type RatingOfferRefusal = RatableRefusal | 'ALREADY_RATED';
+
+export const ratingOffer = (input: {
+  trade: RatableTrade;
+  raterUserId: string;
+  now: Date;
+  windowDays: number;
+  alreadyRated: boolean;
+}): { canRate: true; rateeUserId: string } | { canRate: false; refusal: RatingOfferRefusal } => {
+  const verdict = checkRatable(input);
+  if (!verdict.ok && verdict.reason === 'NOT_A_PARTY') return { canRate: false, refusal: 'NOT_A_PARTY' };
+  if (input.alreadyRated) return { canRate: false, refusal: 'ALREADY_RATED' };
+  if (!verdict.ok) return { canRate: false, refusal: verdict.reason };
+  return { canRate: true, rateeUserId: verdict.rateeUserId };
+};
