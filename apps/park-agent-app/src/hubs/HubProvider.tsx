@@ -69,6 +69,7 @@ export function HubProvider({
 }): React.JSX.Element {
   const [chosen, setChosen] = useState<string | null>(readStored);
   const assignment = assignments.find((candidate) => candidate.hub.id === chosen) ?? assignments[0];
+  if (assignment === undefined) throw new Error('HubProvider needs at least one assignment');
 
   const select = useCallback((hubId: string) => {
     setChosen(hubId);
