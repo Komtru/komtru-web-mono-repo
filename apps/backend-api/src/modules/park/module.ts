@@ -5,11 +5,15 @@
 // modules (through `infrastructure/ports.ts`). Resolved in start(), never at import: the platform reads
 // `routes` off a module BEFORE start runs, so a handler can only reach for any of this when it is called.
 import type { Db } from '../../db/index.js';
+import { createEncryption } from '../../platform/crypto/encryption.js';
+import { createHmacHasher } from '../../platform/crypto/hmac.js';
 import type { Logger } from '../../platform/logger.js';
 import { defineModule, type KomtruModule, type ModuleContext } from '../../platform/module.js';
 import { logisticsMemberActivated } from '../logistics/index.js';
 import { parkRoutes } from './http/routes.js';
 import { bindPorts } from './infrastructure/ports.js';
+import { createPinBudget } from './infrastructure/redis/pin-budget.js';
+import type { CustodyDeps } from './services/custody.service.js';
 import type { ParkPorts } from './services/ports.js';
 import { onMemberActivated } from './services/subscribers.js';
 
@@ -17,6 +21,7 @@ interface Runtime {
   db: Db;
   logger: Logger;
   ports: ParkPorts;
+  custody: CustodyDeps;
 }
 
 export function createParkModule(): KomtruModule {
@@ -33,13 +38,28 @@ export function createParkModule(): KomtruModule {
       db: () => need().db,
       ports: () => need().ports,
       logger: () => need().logger,
+      custody: () => need().custody,
     }),
 
     start: (ctx: ModuleContext) => {
+      // T-092's PINs need both: a pepper to HMAC them with, and a key to seal the copy the rightful
+      // party is shown. Neither has a default, and a park module that silently stored a PIN it could
+      // not check — or could not show — would fail at a motor park, not at boot.
+      if (!ctx.config.identity.hmacPepper) {
+        throw new Error('IDENTITY_HMAC_PEPPER is required to build the park module');
+      }
+      const ports = bindPorts({ db: ctx.db, config: ctx.config, logger: ctx.logger });
       runtime = {
         db: ctx.db,
         logger: ctx.logger,
-        ports: bindPorts({ db: ctx.db, config: ctx.config, logger: ctx.logger }),
+        ports,
+        custody: {
+          db: ctx.db,
+          ports,
+          hasher: createHmacHasher(ctx.config.identity.hmacPepper),
+          encryption: createEncryption(ctx.config),
+          pinBudget: createPinBudget({ redis: ctx.redis, logger: ctx.logger }),
+        },
       };
       // Login is acceptance: the agent's first logistics sign-in activates their hub assignment.
       ctx.events.subscribe({

@@ -1,7 +1,7 @@
 // The two pieces of bookkeeping every custody action shares: the append-only custody event, and the
 // custody case a parcel in trouble opens. Separate from the services that call them so `pin`,
 // `custody` and `exception` can each use them without importing one another.
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { registerCase, type CaseFacts } from '../../cases/index.js';
 import type { Tx } from '../../../platform/events/publish.js';
 import type { SealState } from '../domain/seal.js';
@@ -56,6 +56,15 @@ export async function custodyTimeline(
     .orderBy(desc(parkCustodyEvents.occurredAt), desc(parkCustodyEvents.id))
     .limit(page.limit)
     .offset(page.offset);
+}
+
+/** How many custody events a parcel has, for the timeline's page count. */
+export async function countCustody(tx: Pick<Tx, 'select'>, parcelId: string): Promise<number> {
+  const [row] = await tx
+    .select({ count: sql<string>`count(*)` })
+    .from(parkCustodyEvents)
+    .where(eq(parkCustodyEvents.parcelId, parcelId));
+  return Number(row?.count ?? 0);
 }
 
 /** Whether this kind has already been recorded for the parcel — a cheap repeat guard for a retry. */

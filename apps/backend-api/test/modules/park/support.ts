@@ -8,7 +8,13 @@ import type {
   ParkPorts,
   StaffViewer,
 } from '../../../src/modules/park/services/ports.js';
+import type { Db } from '../../../src/db/index.js';
+import { createEncryption } from '../../../src/platform/crypto/encryption.js';
+import { createHmacHasher } from '../../../src/platform/crypto/hmac.js';
 import { ApiError } from '../../../src/platform/errors.js';
+import type { CustodyDeps } from '../../../src/modules/park/services/custody.service.js';
+import { NO_PIN_BUDGET, type PinBudget } from '../../../src/modules/park/infrastructure/redis/pin-budget.js';
+import { testConfig } from '../identity/support.js';
 import { PARK_COMPANY_ID } from '../../../src/modules/logistics/domain/company.js';
 import { silentLogger } from '../trust/support.js';
 
@@ -173,4 +179,53 @@ export function completeDraft(ports: StubPorts, uploaderUserId: string) {
       { docType: 'AUTHORIZATION_EVIDENCE' as const, slot: 1, fileId: addFile(ports, uploaderUserId) },
     ],
   };
+}
+
+// --- custody (T-092) ---------------------------------------------------------------------------
+
+/**
+ * The custody dependencies, with the test config's pepper and encryption key and NO Redis budget.
+ *
+ * The per-parcel, per-agent and per-hub budgets are Redis's and are tested against a real client in
+ * the routes suite; a service test that charged them would fail on its second case for a reason that
+ * has nothing to do with custody.
+ */
+export const custodyDeps = (db: Db, ports: ParkPorts, budget: PinBudget = NO_PIN_BUDGET): CustodyDeps => {
+  const config = testConfig();
+  if (!config.identity.hmacPepper) throw new Error('the test config lost its pepper');
+  return {
+    db,
+    ports,
+    hasher: createHmacHasher(config.identity.hmacPepper),
+    encryption: createEncryption(config),
+    pinBudget: budget,
+  };
+};
+
+/** A parcel, created directly: T-093 owns the ship step that creates one for real. */
+export async function seedParcel(
+  owner: pg.Pool,
+  input: {
+    tradeId?: string;
+    originHubId?: string | null;
+    destinationHubId: string;
+    status?: string;
+    waybill?: string | null;
+  },
+): Promise<string> {
+  const tradeId = input.tradeId ?? randomUUID();
+  const { rows } = await owner.query<{ id: string }>(
+    `INSERT INTO park.park_parcels (trade_id, origin_hub_id, destination_hub_id, status, waybill)
+     VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+    [
+      tradeId,
+      input.originHubId ?? null,
+      input.destinationHubId,
+      input.status ?? 'AWAITING_SOURCE_DROPOFF',
+      input.waybill ?? null,
+    ],
+  );
+  const id = rows[0]?.id;
+  if (!id) throw new Error('seedParcel: no row');
+  return id;
 }

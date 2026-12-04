@@ -28,6 +28,10 @@ describe('the park module in the registry', () => {
       'GET /admin/park/applications/count',
       'GET /admin/park/hubs',
       'GET /admin/park/hubs/:id',
+      'GET /park/agent/me',
+      'GET /park/agent/parcels',
+      'GET /park/agent/parcels/:id',
+      'GET /park/agent/parcels/:id/events',
       'GET /park/applications/me',
       'POST /admin/park/applications/:id/approve',
       'POST /admin/park/applications/:id/assign',
@@ -42,6 +46,12 @@ describe('the park module in the registry', () => {
       'POST /admin/park/hubs/:id/suspend',
       'POST /admin/park/registrations',
       'POST /admin/park/registrations/:id/submit',
+      'POST /park/agent/arrivals',
+      'POST /park/agent/parcels/:id/dispatch',
+      'POST /park/agent/parcels/:id/evidence',
+      'POST /park/agent/parcels/:id/exceptions',
+      'POST /park/agent/parcels/:id/inspections',
+      'POST /park/agent/parcels/:id/release',
       'POST /park/applications/:id/resubmit',
       'POST /park/applications/:id/submit',
       'PUT /admin/park/registrations/:id',
@@ -57,8 +67,17 @@ describe('the park module in the registry', () => {
         route.method === 'get' ? 'park.view' : 'park.manage',
       );
     }
-    for (const route of (testModule('park').routes ?? []).filter((r) => r.path.startsWith('/park/'))) {
+    // The applicant is not a Park member yet, so their screens are CONSUMER (design §7.3)...
+    for (const route of (testModule('park').routes ?? []).filter((r) =>
+      r.path.startsWith('/park/applications'),
+    )) {
       expect(route.scope, route.path).toBe('CONSUMER');
+    }
+    // ...and an agent signs in through the existing LOGISTICS door, with no fourth scope and no RBAC
+    // permission: what they may do is their hub assignment's flags, checked per request (T-092).
+    for (const route of (testModule('park').routes ?? []).filter((r) => r.path.startsWith('/park/agent'))) {
+      expect(route.scope, route.path).toBe('LOGISTICS');
+      expect(route.permission, route.path).toBeUndefined();
     }
   });
 
@@ -81,8 +100,18 @@ describe('the park module in the registry', () => {
     await expect((async () => route?.handler(ctx))()).rejects.toThrow(/before start\(\)/);
   });
 
-  it('does not build custody operations or the trade integration: T-092 and T-093 are separate tickets', () => {
+  it('paginates the agent collections too, including the custody timeline', () => {
+    const routes = testModule('park').routes ?? [];
+    for (const path of ['/park/agent/me', '/park/agent/parcels', '/park/agent/parcels/:id/events']) {
+      expect(routes.find((r) => r.path === path && r.method === 'get')?.paginated, path).toBe('page');
+    }
+  });
+
+  it('does not build the trade integration: T-093 is a separate ticket', () => {
     const paths = (testModule('park').routes ?? []).map((route) => route.path);
-    expect(paths.filter((path) => /parcel|pin|custody|coverage/.test(path))).toEqual([]);
+    // Coverage, the ship step and the parties' PIN reveal are T-093's; nothing here serves them.
+    expect(paths.filter((path) => /coverage/.test(path))).toEqual([]);
+    // And no route anywhere hands a PIN back: an agent checks one, they never read one.
+    expect(paths.filter((path) => /\/pins?(\/|$)/.test(path))).toEqual([]);
   });
 });

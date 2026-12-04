@@ -4,8 +4,12 @@
 import { pageRequestSchema, pagedSchema } from '@komtru/shared-types';
 import { z } from 'zod';
 import { DOCUMENT_TYPES, MAX_SLOTS } from '../domain/application.js';
+import { PIN_DIGITS } from '../domain/custody.js';
 import { HUB_STATUSES, LIFECYCLE_ACTIONS, OPERATING_STATES } from '../domain/hub.js';
+import { PARCEL_STATUSES } from '../domain/parcel.js';
+import { SEAL_STATES } from '../domain/seal.js';
 import { PARK_APPLICATION_STATUSES } from '../domain/status.js';
+import { CUSTODY_EVENT_KINDS } from '../infrastructure/postgres/schema/enums.js';
 
 export const applicationIdParams = z.object({ id: z.uuid() });
 export const hubIdParams = z.object({ id: z.uuid() });
@@ -312,4 +316,158 @@ export const lifecycleResponse = z.object({
   operatingState: z.enum(OPERATING_STATES),
   reviewDueAt: z.date().nullable(),
   primaryAgentUserId: z.uuid().optional(),
+});
+
+// --- agent (T-092) -----------------------------------------------------------------------------
+//
+// Nothing here names a hub. The hub a custody call acts on is resolved from the parcel and the
+// caller's own assignments (design §7.3), so there is no field for a client to put one in — the
+// shape of the request is itself part of the control.
+
+export const parcelIdParams = z.object({ id: z.uuid() });
+
+/** Four digits. A PIN with a letter in it is a typo, not an attempt, so it fails validation. */
+const pinField = z
+  .string()
+  .trim()
+  .regex(new RegExp(`^[0-9]{${String(PIN_DIGITS)}}$`), `must be ${String(PIN_DIGITS)} digits`);
+
+const note = z.string().trim().min(1).max(500);
+
+export const arrivalBody = z.strictObject({
+  /** A trade code (`KMT-7398512-NG`) or the waybill on the courier's sticker. */
+  reference: z.string().trim().min(3).max(64),
+  pin: pinField.optional(),
+  sealState: z.enum(SEAL_STATES).optional(),
+  photoFileId: z.uuid().optional(),
+});
+
+export const inspectionBody = z.strictObject({
+  sealState: z.enum(SEAL_STATES),
+  /** A photograph is not optional: it is the evidence a custody dispute turns on (§7.4.5). */
+  photoFileId: z.uuid(),
+  note: note.optional(),
+});
+
+export const dispatchBody = z.strictObject({
+  transitCarrier: z.string().trim().min(1).max(200),
+  driverPhone: phone,
+  vehiclePlate: z.string().trim().min(1).max(20),
+  waybill: z.string().trim().min(1).max(64).optional(),
+});
+
+export const releaseBody = z.strictObject({ pin: pinField });
+
+export const incidentBody = z.strictObject({
+  note,
+  photoFileId: z.uuid().optional(),
+});
+
+export const evidenceTicketBody = z.strictObject({
+  contentType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+});
+
+const hubSummary = z.object({
+  id: z.uuid(),
+  code: z.string(),
+  name: z.string(),
+  branch: z.string(),
+  addressLine: z.string(),
+  landmark: z.string().nullable(),
+  operatingHours: z.string().nullable(),
+  status: z.enum(HUB_STATUSES),
+  operatingState: z.enum(OPERATING_STATES),
+});
+
+const assignmentItem = z.object({
+  hub: hubSummary,
+  roleLabel: z.enum(['PRIMARY_AGENT', 'STAFF']),
+  canReceive: z.boolean(),
+  canInspect: z.boolean(),
+  canRelease: z.boolean(),
+  canAddStaff: z.boolean(),
+});
+
+export const myHubsResponse = pagedSchema(assignmentItem);
+
+/**
+ * What an agent sees of a parcel. No price, no fee, no payout (C23) — and no PIN: an agent checks a
+ * PIN, they never read one.
+ */
+const parcelItem = z.object({
+  id: z.uuid(),
+  tradeCode: z.string().nullable(),
+  status: z.enum(PARCEL_STATUSES),
+  statusBeforeException: z.enum(PARCEL_STATUSES).nullable(),
+  leg: z.enum(['SOURCE', 'DESTINATION']).nullable(),
+  hubId: z.uuid(),
+  originHubId: z.uuid().nullable(),
+  destinationHubId: z.uuid(),
+  waybill: z.string().nullable(),
+  transitCarrier: z.string().nullable(),
+  driverPhone: z.string().nullable(),
+  vehiclePlate: z.string().nullable(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+});
+
+export const parcelsQuery = pageRequestSchema.extend({
+  status: z.enum(PARCEL_STATUSES).optional(),
+});
+
+export const parcelsResponse = pagedSchema(parcelItem);
+
+const pinState = z.object({
+  issued: z.boolean(),
+  verified: z.boolean(),
+  locked: z.boolean(),
+  attemptsRemaining: z.number().int().min(0),
+});
+
+export const parcelDetailResponse = parcelItem.extend({
+  hub: hubSummary,
+  /** Whether each leg's PIN is still usable. Never the digits. */
+  pins: z.object({ DROPOFF: pinState, PICKUP: pinState }),
+});
+
+export const custodyEventsQuery = pageRequestSchema;
+
+export const custodyEventsResponse = pagedSchema(
+  z.object({
+    id: z.uuid(),
+    kind: z.enum(CUSTODY_EVENT_KINDS),
+    sealState: z.enum(SEAL_STATES).nullable(),
+    photoFileId: z.uuid().nullable(),
+    hubId: z.uuid(),
+    actorAgentId: z.uuid().nullable(),
+    detail: z.record(z.string(), z.unknown()),
+    occurredAt: z.date(),
+  }),
+);
+
+export const arrivalResponse = z.object({
+  parcelId: z.uuid(),
+  status: z.enum(PARCEL_STATUSES),
+  leg: z.enum(['SOURCE', 'DESTINATION']),
+  hubId: z.uuid(),
+  replayed: z.boolean(),
+});
+
+export const custodyActionResponse = z.object({
+  parcelId: z.uuid(),
+  status: z.enum(PARCEL_STATUSES),
+  hubId: z.uuid(),
+  replayed: z.boolean(),
+  /** Set when the action opened or joined a custody case (an exception, a bad seal). */
+  caseId: z.uuid().nullable(),
+});
+
+export const evidenceTicketResponse = z.object({
+  fileId: z.uuid(),
+  hubId: z.uuid(),
+  cloudName: z.string(),
+  uploadUrl: z.url(),
+  params: z.record(z.string(), z.string()),
+  maxBytes: z.number().int(),
+  expiresAt: z.date(),
 });
