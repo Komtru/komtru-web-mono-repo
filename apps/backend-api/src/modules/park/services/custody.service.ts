@@ -743,6 +743,35 @@ export async function custodyUploadTicket(
   return { hubId, ticket };
 }
 
+/**
+ * Completes a custody photo's upload (M20's finalize), for the hub that issued its ticket.
+ *
+ * The same assignment check as the ticket, re-resolved: the agent may have been removed between
+ * taking the photo and the bytes landing, and the hub comes from the parcel either way. A file that
+ * is not this hub's custody capture is a 404 — the agent is not told whose it is.
+ */
+export async function finalizeCustodyPhoto(
+  deps: CustodyDeps,
+  caller: AgentCaller,
+  input: { parcelId: string; fileId: string },
+): Promise<{ fileId: string; uploadState: string; hubId: string }> {
+  const [parcel] = await deps.db
+    .select()
+    .from(parkParcels)
+    .where(eq(parkParcels.id, input.parcelId))
+    .limit(1);
+  if (!parcel) throw parcelNotFound();
+  const hubId = custodyHubId(parcel);
+  await requireAssignment(deps.db, { userId: caller.userId, hubId, action: 'EVIDENCE' });
+
+  const result = await deps.ports.finalizeCustodyPhoto({
+    fileId: input.fileId,
+    uploaderUserId: caller.userId,
+    hubId,
+  });
+  return { ...result, hubId };
+}
+
 // ---------------------------------------------------------------------------
 // Reads
 // ---------------------------------------------------------------------------

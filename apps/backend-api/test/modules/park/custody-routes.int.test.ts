@@ -347,6 +347,29 @@ describe.runIf(infraEnabled)('the park agent routes (T-092)', () => {
       ]);
     });
 
+    it('takes an agent’s evidence ticket and their finalize of it, in one LOGISTICS session', async () => {
+      // The route pair the agent app walks: ticket, upload to the provider, finalize. The second
+      // half has no equivalent an agent can reach in M20 (`POST /files/:id/finalize` is CONSUMER),
+      // which is the whole reason this route exists.
+      const { agent, parcelId } = await scene('AT_SOURCE_HUB');
+      const ticket = await request(agent)
+        .post(`/v1/park/agent/parcels/${parcelId}/evidence`)
+        .send({ contentType: 'image/jpeg' })
+        .expect(200);
+      const fileId = json(ticket).fileId as string;
+
+      const finalized = await request(agent)
+        .post(`/v1/park/agent/parcels/${parcelId}/evidence/${fileId}/finalize`)
+        .expect(202);
+      expect(json(finalized)).toMatchObject({ fileId, uploadState: 'READY' });
+
+      // And the photo is usable where it was always meant to be used.
+      await request(agent)
+        .post(`/v1/park/agent/parcels/${parcelId}/inspections`)
+        .send({ sealState: 'INTACT', photoFileId: fileId })
+        .expect(200);
+    });
+
     it('keeps the caller’s own key and the PIN row id off the timeline it hands back', async () => {
       const { agent, parcelId } = await scene('AT_DESTINATION_HUB');
       const pin = await pinFor(parcelId, 'PICKUP');

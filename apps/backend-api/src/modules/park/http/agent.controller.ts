@@ -16,6 +16,7 @@ import type { PinLeg } from '../domain/pin.js';
 import {
   agentAssignments,
   custodyUploadTicket,
+  finalizeCustodyPhoto,
   dispatchParcel,
   getParcel,
   inspectParcel,
@@ -358,6 +359,20 @@ export const incidentHandler = async (
   });
   return custodyAction({ ...result, replayed: !result.moved });
 };
+
+/**
+ * The park half of M20's finalize.
+ *
+ * `POST /files/:id/finalize` is CONSUMER-scoped and the mount gate refuses a LOGISTICS session on it
+ * outright, so without this route an agent can upload a photo and never complete it — and a photo
+ * that never reaches READY is refused by every custody action that takes one.
+ */
+export const evidenceFinalizeHandler = async (
+  deps: AgentHttpDeps,
+  ctx: { actor: Actor },
+  parcelId: string,
+  fileId: string,
+) => finalizeCustodyPhoto(deps.custody(), caller(ctx.actor), { parcelId, fileId });
 
 export const evidenceTicketHandler = async (
   deps: AgentHttpDeps,

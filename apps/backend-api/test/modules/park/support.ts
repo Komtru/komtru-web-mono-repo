@@ -25,6 +25,13 @@ export interface StubPorts extends ParkPorts {
   /** File id -> the hub it was captured at, for `assertCustodyPhoto`. */
   custodyPhotos: Map<string, { hubId: string; ready: boolean }>;
   ticketed: { uploaderUserId: string; hubId: string; contentType: string }[];
+  /**
+   * The finalize calls the park module made. A STAND-IN, deliberately shallow: the real port is the
+   * one place where the park module's LOGISTICS session meets M20's CONSUMER-scoped upload path, and
+   * a stub agreeing with itself is exactly how that gap went unnoticed. `custody.int.test.ts` crosses
+   * it for real, through `bindPorts`.
+   */
+  finalized: { fileId: string; uploaderUserId: string; hubId: string }[];
   cities: Map<string, LocationLabel>;
   granted: string[];
   revoked: string[];
@@ -43,6 +50,7 @@ export function stubPorts(): StubPorts {
     trades: new Map(),
     custodyPhotos: new Map(),
     ticketed: [],
+    finalized: [],
     cities: new Map([
       [CITY_ID, { cityId: CITY_ID, stateId: STATE_ID, stateName: 'Lagos', cityName: 'Ikeja', active: true }],
       [
@@ -85,6 +93,16 @@ export function stubPorts(): StubPorts {
         maxBytes: 15_000_000,
         expiresAt: new Date(Date.now() + 600_000),
       });
+    },
+
+    finalizeCustodyPhoto: ({ fileId, uploaderUserId, hubId }) => {
+      const photo = ports.custodyPhotos.get(fileId);
+      if (!photo || photo.hubId !== hubId) {
+        return Promise.reject(new ApiError(404, 'NOT_FOUND', 'That upload does not belong to this parcel'));
+      }
+      ports.custodyPhotos.set(fileId, { hubId, ready: true });
+      ports.finalized.push({ fileId, uploaderUserId, hubId });
+      return Promise.resolve({ fileId, uploadState: 'READY' });
     },
 
     assertCustodyPhoto: (fileId, hubId) => {

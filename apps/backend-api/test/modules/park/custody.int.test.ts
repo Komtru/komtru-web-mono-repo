@@ -11,6 +11,7 @@ import type { ParcelStatus } from '../../../src/modules/park/domain/parcel.js';
 import {
   custodyUploadTicket,
   dispatchParcel,
+  finalizeCustodyPhoto,
   getParcel,
   inspectParcel,
   listParcels,
@@ -22,11 +23,17 @@ import {
   type CustodyDeps,
 } from '../../../src/modules/park/services/custody.service.js';
 import { issuePin, livePinFacts, revealPin } from '../../../src/modules/park/services/pin.service.js';
+import { bindPorts } from '../../../src/modules/park/infrastructure/ports.js';
+import type { Queue } from 'bullmq';
+import type { QueueFactory } from '../../../src/platform/queue/factory.js';
+import { insertFileRecord, insertStorageAccount } from '../files/support.js';
+import { testConfig } from '../identity/support.js';
 import { infraEnabled } from '../../support/db-urls.js';
 import { useTestDatabase } from '../../support/db.js';
 import { outboxEventTypes, seedUser } from '../identity/support.js';
 import {
   custodyDeps,
+  logger as parkLogger,
   seedHubWithAgent,
   seedParcel,
   stubPorts,
@@ -938,6 +945,199 @@ describe.runIf(infraEnabled)('custody operations (T-092)', () => {
         status: 409,
         code: 'INVALID_TRANSITION',
       });
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // The custody photo's upload, across the module boundary (M5)
+  //
+  // Everything above runs against `stubPorts`. This block does not: it binds the REAL ports, so the
+  // park module's LOGISTICS session meets M20's own finalize and its own `assertCustodyPhoto`. The
+  // bug this covers — the only finalize route in the repo is CONSUMER-scoped, so an agent could
+  // upload a photo and never complete it, and every inspection then 422s on a photo stuck at
+  // PENDING — was invisible to a stub, because a stub agrees with whatever the module believes.
+  // -------------------------------------------------------------------------
+
+  describe('completing a custody photo upload', () => {
+    /** A queue factory that records instead of connecting: BullMQ itself is not what is under test. */
+    const recordingQueues = (enqueued: { queue: string; jobId: string | undefined }[]): QueueFactory => {
+      const factory = {
+        define: () => undefined,
+        producer: <T>(queue: string) =>
+          ({
+            remove: () => Promise.resolve(1),
+            add: (_name: string, _data: T, opts?: { jobId?: string }) => {
+              enqueued.push({ queue, jobId: opts?.jobId });
+              return Promise.resolve({});
+            },
+          }) as unknown as Queue<T>,
+        consume: () => {
+          throw new Error('not a worker');
+        },
+        run: () => undefined,
+        close: () => Promise.resolve(),
+      };
+      return factory;
+    };
+
+    /** The park module as `start()` wires it, minus Redis and Cloudinary. */
+    const withRealPorts = (
+      custody: CustodyDeps,
+      enqueued: { queue: string; jobId: string | undefined }[],
+    ) => ({
+      ...custody,
+      ports: bindPorts({
+        db: custody.db,
+        config: testConfig(),
+        logger: parkLogger,
+        queues: recordingQueues(enqueued),
+      }),
+    });
+
+    const seedCustodyPhoto = async (over: {
+      uploaderUserId: string;
+      captureHubId: string | null;
+      category?: string;
+    }) => {
+      // `rotation_order` is unique per pool, and these accounts are never rotated into — the file
+      // rows just need an account to point at.
+      const accountId = await insertStorageAccount(t.owner(), { pool: 'TRADE_ASSET', rotationOrder: null });
+      return insertFileRecord(t.owner(), {
+        accountId,
+        uploaderUserId: over.uploaderUserId,
+        category: over.category ?? 'CUSTODY_EVIDENCE',
+        visibility: 'PRIVATE_CASE',
+        captureHubId: over.captureHubId,
+      });
+    };
+
+    const uploadState = async (fileId: string) =>
+      (await t.owner().query<Row>(`SELECT upload_state FROM files.file_records WHERE id = $1`, [fileId]))
+        .rows[0]?.upload_state;
+
+    it('lets the agent finish the upload their own hub’s ticket started, and then inspect with it', async () => {
+      const scened = await scene({ status: 'AT_SOURCE_HUB' });
+      const enqueued: { queue: string; jobId: string | undefined }[] = [];
+      const custody = withRealPorts(scened.custody, enqueued);
+      const fileId = await seedCustodyPhoto({
+        uploaderUserId: scened.caller.userId,
+        captureHubId: scened.hub.hubId,
+      });
+
+      // Before finalize the photo is PENDING, and the real `assertCustodyPhoto` refuses it — this is
+      // the dead end an agent hit on every inspection.
+      await expect(
+        inspectParcel(custody, scened.caller, {
+          parcelId: scened.parcelId,
+          sealState: 'INTACT',
+          photoFileId: fileId,
+        }),
+      ).rejects.toMatchObject({ status: 422 });
+
+      const finalized = await finalizeCustodyPhoto(custody, scened.caller, {
+        parcelId: scened.parcelId,
+        fileId,
+      });
+      expect(finalized).toMatchObject({ fileId, hubId: scened.hub.hubId, uploadState: 'RECONCILING' });
+      expect(await uploadState(fileId)).toBe('RECONCILING');
+      // And M20's own job was queued under the file id, which is what makes a retry free.
+      expect(enqueued).toEqual([{ queue: 'files.finalize-upload', jobId: fileId }]);
+
+      // The job is what flips it to READY; with that done the inspection goes through for real.
+      await t.owner().query(`UPDATE files.file_records SET upload_state = 'READY' WHERE id = $1`, [fileId]);
+      await expect(
+        inspectParcel(custody, scened.caller, {
+          parcelId: scened.parcelId,
+          sealState: 'INTACT',
+          photoFileId: fileId,
+        }),
+      ).resolves.toMatchObject({ outcome: 'INSPECTED' });
+      const [row] = (
+        await t
+          .owner()
+          .query<Row>(`SELECT photo_file_id FROM park.park_custody_events WHERE parcel_id = $1`, [
+            scened.parcelId,
+          ])
+      ).rows;
+      expect(row?.photo_file_id).toBe(fileId);
+    });
+
+    it('answers a repeat with the state it already has, and queues nothing a second time', async () => {
+      const scened = await scene({ status: 'AT_SOURCE_HUB' });
+      const enqueued: { queue: string; jobId: string | undefined }[] = [];
+      const custody = withRealPorts(scened.custody, enqueued);
+      const fileId = await seedCustodyPhoto({
+        uploaderUserId: scened.caller.userId,
+        captureHubId: scened.hub.hubId,
+      });
+      await finalizeCustodyPhoto(custody, scened.caller, { parcelId: scened.parcelId, fileId });
+      await t.owner().query(`UPDATE files.file_records SET upload_state = 'READY' WHERE id = $1`, [fileId]);
+
+      const again = await finalizeCustodyPhoto(custody, scened.caller, {
+        parcelId: scened.parcelId,
+        fileId,
+      });
+      expect(again.uploadState).toBe('READY');
+      expect(enqueued).toHaveLength(1);
+    });
+
+    it('refuses a photo captured at another hub, one of another category, and a colleague’s', async () => {
+      const scened = await scene({ status: 'AT_SOURCE_HUB' });
+      const enqueued: { queue: string; jobId: string | undefined }[] = [];
+      const custody = withRealPorts(scened.custody, enqueued);
+      const colleague = await seedUser(t.app());
+
+      const elsewhere = await seedCustodyPhoto({
+        uploaderUserId: scened.caller.userId,
+        captureHubId: randomUUID(),
+      });
+      // No hub on this one, because M20's own check constraint (`file_records_capture_hub_category`)
+      // refuses a capture hub on a category that cannot carry one — so "a KYC document taken at this
+      // hub" is a row the database will not hold, and the agent's own KYC photo is the real case.
+      const notEvidence = await seedCustodyPhoto({
+        uploaderUserId: scened.caller.userId,
+        captureHubId: null,
+        category: 'KYC_DOCUMENT',
+      });
+      const someoneElses = await seedCustodyPhoto({
+        uploaderUserId: colleague.userId,
+        captureHubId: scened.hub.hubId,
+      });
+
+      for (const fileId of [elsewhere, notEvidence, someoneElses]) {
+        await expect(
+          finalizeCustodyPhoto(custody, scened.caller, { parcelId: scened.parcelId, fileId }),
+        ).rejects.toMatchObject({ status: 404 });
+        expect(await uploadState(fileId)).toBe('PENDING');
+      }
+      expect(enqueued).toEqual([]);
+    });
+
+    it('refuses an agent of another hub, and an agent whose assignment was revoked', async () => {
+      const scened = await scene({ status: 'AT_SOURCE_HUB' });
+      const enqueued: { queue: string; jobId: string | undefined }[] = [];
+      const custody = withRealPorts(scened.custody, enqueued);
+      const fileId = await seedCustodyPhoto({
+        uploaderUserId: scened.caller.userId,
+        captureHubId: scened.hub.hubId,
+      });
+      const stranger = await seedUser(t.app());
+      await seedHubWithAgent(t.owner(), stranger.userId);
+
+      await expect(
+        finalizeCustodyPhoto(custody, { userId: stranger.userId }, { parcelId: scened.parcelId, fileId }),
+      ).rejects.toMatchObject({ status: 403 });
+
+      await t
+        .owner()
+        .query(`UPDATE park.park_hub_agents SET status = 'REMOVED', revoked_at = now() WHERE hub_id = $1`, [
+          scened.hub.hubId,
+        ]);
+      await expect(
+        finalizeCustodyPhoto(custody, scened.caller, { parcelId: scened.parcelId, fileId }),
+      ).rejects.toMatchObject({ status: 403 });
+      expect(await uploadState(fileId)).toBe('PENDING');
+      expect(enqueued).toEqual([]);
     });
   });
 

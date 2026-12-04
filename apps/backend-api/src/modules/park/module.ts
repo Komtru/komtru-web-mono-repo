@@ -48,7 +48,12 @@ export function createParkModule(): KomtruModule {
       if (!ctx.config.identity.hmacPepper) {
         throw new Error('IDENTITY_HMAC_PEPPER is required to build the park module');
       }
-      const ports = bindPorts({ db: ctx.db, config: ctx.config, logger: ctx.logger });
+      const ports = bindPorts({
+        db: ctx.db,
+        config: ctx.config,
+        logger: ctx.logger,
+        queues: ctx.queues,
+      });
       runtime = {
         db: ctx.db,
         logger: ctx.logger,

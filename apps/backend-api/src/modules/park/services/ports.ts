@@ -80,6 +80,26 @@ export interface ParkPorts {
   }): Promise<CustodyUploadTicket>;
 
   /**
+   * Tells M20 the custody photo's bytes landed, for a file THIS hub's ticket issued.
+   *
+   * The consumer finalize route is `CONSUMER`-scoped, so a `LOGISTICS` session is refused by the
+   * scope gate before any handler runs — an agent could upload a photo and never be able to
+   * complete it, which left every inspection failing on a photo that could not reach READY. Park
+   * carries its own finalize rather than widening that route, because `POST /files/:id/finalize` is
+   * the consumer upload path for KYC and trade evidence and a logistics session has no business on
+   * it.
+   *
+   * The hub is this module's to supply, exactly as it is for the ticket: the port refuses a file
+   * that is not a `CUSTODY_EVIDENCE` capture at `hubId`, so an agent cannot finalize another hub's
+   * photo even if they learn its id.
+   */
+  finalizeCustodyPhoto(input: {
+    fileId: string;
+    uploaderUserId: string;
+    hubId: string;
+  }): Promise<{ fileId: string; uploadState: string }>;
+
+  /**
    * Refuses a photo that is not a finished `CUSTODY_EVIDENCE` file captured at this hub.
    *
    * Without it an agent could attach any file id they know to a custody event — including another

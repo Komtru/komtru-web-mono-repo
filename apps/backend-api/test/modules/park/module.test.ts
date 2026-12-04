@@ -49,6 +49,7 @@ describe('the park module in the registry', () => {
       'POST /park/agent/arrivals',
       'POST /park/agent/parcels/:id/dispatch',
       'POST /park/agent/parcels/:id/evidence',
+      'POST /park/agent/parcels/:id/evidence/:fileId/finalize',
       'POST /park/agent/parcels/:id/exceptions',
       'POST /park/agent/parcels/:id/inspections',
       'POST /park/agent/parcels/:id/release',
@@ -98,6 +99,19 @@ describe('the park module in the registry', () => {
     const route = testModule('park').routes?.find((r) => r.path === '/park/applications/me');
     const ctx = { actor: testActor(randomUUID()) } as unknown as RouteContext;
     await expect((async () => route?.handler(ctx))()).rejects.toThrow(/before start\(\)/);
+  });
+
+  it('carries its own finalize, because M20’s is out of a LOGISTICS session’s reach', () => {
+    // The mount gate refuses a scope mismatch outright (a flat 403, before any handler), so a park
+    // agent cannot complete an upload through the consumer route — and a custody photo that never
+    // reaches READY fails every inspection. If someone ever widens the files route, THAT is the
+    // thing to argue about; this assertion is here so the argument happens.
+    const consumer = (testModule('files').routes ?? []).find((r) => r.path === '/files/:id/finalize');
+    expect(consumer?.scope).toBe('CONSUMER');
+    const agent = (testModule('park').routes ?? []).find(
+      (r) => r.path === '/park/agent/parcels/:id/evidence/:fileId/finalize',
+    );
+    expect(agent?.scope).toBe('LOGISTICS');
   });
 
   it('paginates the agent collections too, including the custody timeline', () => {

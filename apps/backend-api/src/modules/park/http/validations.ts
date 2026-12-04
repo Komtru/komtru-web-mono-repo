@@ -326,6 +326,9 @@ export const lifecycleResponse = z.object({
 
 export const parcelIdParams = z.object({ id: z.uuid() });
 
+/** The parcel and the file its own evidence ticket issued. */
+export const evidenceFinalizeParams = z.object({ id: z.uuid(), fileId: z.uuid() });
+
 /** Four digits. A PIN with a letter in it is a typo, not an attempt, so it fails validation. */
 const pinField = z
   .string()
@@ -468,6 +471,13 @@ export const custodyActionResponse = z.object({
   replayed: z.boolean(),
   /** Set when the action opened or joined a custody case (an exception, a bad seal). */
   caseId: z.uuid().nullable(),
+});
+
+export const evidenceFinalizeResponse = z.object({
+  fileId: z.uuid(),
+  hubId: z.uuid(),
+  /** RECONCILING while the job checks with the provider; READY once it has, or on a repeat. */
+  uploadState: z.string(),
 });
 
 export const evidenceTicketResponse = z.object({

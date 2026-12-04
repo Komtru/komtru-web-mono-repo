@@ -45,6 +45,8 @@ import {
   applicantViewSchema,
   arrivalBody,
   arrivalResponse,
+  evidenceFinalizeParams,
+  evidenceFinalizeResponse,
   custodyActionResponse,
   custodyEventsQuery,
   custodyEventsResponse,
@@ -276,6 +278,26 @@ export function parkRoutes(deps: ParkHttpDeps & AgentHttpDeps): RouteDefinition[
       rateLimit: AGENT_WRITE_BUDGET,
       schema: { params: parcelIdParams, body: evidenceTicketBody, response: evidenceTicketResponse },
       handler: (ctx) => agent.evidenceTicketHandler(deps, ctx, ctx.params.id, ctx.body),
+    }),
+
+    defineRoute({
+      method: 'post',
+      path: '/park/agent/parcels/:id/evidence/:fileId/finalize',
+      scope: 'LOGISTICS',
+      summary: 'Tell the server the custody photo landed; a job confirms it with the provider',
+      /**
+       * Retryable, where the consumer finalize route is not.
+       *
+       * Both are idempotent by construction — a READY row comes back unchanged and the job id is the
+       * file id, so a repeat cannot queue a second reconciliation. The difference is the client: the
+       * agent app replays this from an offline queue on a motor park's connection, and every other
+       * write on that surface is gate-backed.
+       */
+      retryable: true,
+      status: 202,
+      rateLimit: AGENT_WRITE_BUDGET,
+      schema: { params: evidenceFinalizeParams, response: evidenceFinalizeResponse },
+      handler: (ctx) => agent.evidenceFinalizeHandler(deps, ctx, ctx.params.id, ctx.params.fileId),
     }),
 
     defineRoute({
