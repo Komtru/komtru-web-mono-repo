@@ -6,6 +6,11 @@ cost and to find work to resume.
 
 ## Waiting on the owner
 
+- **F-060, two staging-check questions that together decide whether Park onboarding can ever be proven end to end.** The applicant half passes 61/61 on staging; the TrustOps half cannot be reached at all.
+  - **May the staging-check staff persona hold `PARK_OPERATIONS`?** The console gates Park reads on `park.view` and every decision on `park.manage`, and both are held only by `SUPER_ADMIN`, `OPERATIONS_ADMIN` and `PARK_OPERATIONS` (verified in `identity/domain/rbac/catalog.ts`). The persona holds `DISPUTE_REVIEWER` and `FRAUD_ANALYST`, so OP-07 draws "Park applications are not part of your role". The grant is one line in `tools/staging-check/src/personas.ts` plus a re-run of the provisioner on the staging host, and the role carries `requiresDualApproval: false`, so a fixture grant breaks no dual-control rule. Granting it widens what a staging-check session could do on the console if that password ever leaked; refusing it means F-060, F-061 and the rest of the Park chain can never have their staff half proven by a walk.
+  - **May a persona be raised to `IDENTITY_VERIFIED` as a fixture?** Even with the role, activation is refused: `unresolvedChecks` pushes an `IDENTITY` check while `users.verification_level` is below 2, and the provisioner pins every persona at `CONTACT_VERIFIED` (1). The honest alternative is a real NIN/BVN plus a selfie against the national record, which no fixture can fake and no walk can drive. Writing level 2 straight into the row would make the check assert a verification that never happened — which is why this is yours and not mine.
+  - **Neither was done in this run**, and no persona or allowlist was touched: `personas.ts` and `targets.ts` are byte-identical to before the merge. The agent that found this was refused shell access to the staging host by the permission classifier and did not work around it.
+
 - **F-061, two Park custody questions. Neither is a money rule; neither blocks F-062.**
   - **May a park agent be told who will collect the parcel, and in what form?** T-171's acceptance criterion says "the arrival leg shows who will collect", and it is **not met**. It is not a technical blocker — the buyer is reachable through a port with no schema change — but three things are undecided. There is no "collector" in the schema at all, so treating the buyer as the collector is an assumption about the handover rule. Nothing authorises disclosing KYC-derived names to a `LOGISTICS` session, and it is undefined whether this would be a full name, a first name or a masked phone. Most of all, **a name beside a PIN prompt changes what the handover runs on**: the PIN is the authorisation, and an agent who reads "Chidi Okeke" on screen may hand over to whoever says they are Chidi. Shipped showing nothing, with the PIN as the only authority. Say if the screen should name them.
   - **Which permission flag should filing a custody incident (PA10) require?** The design names none. Shipped so that **any** agent with an active assignment at the hub may file one, on the reasoning that a receive-only agent who finds a crushed box must not be unable to say so, and that blocking a report loses evidence. Putting it behind `can_inspect` is a one-line change in `FLAGS_FOR_ACTION`.
@@ -1140,3 +1145,32 @@ owner)` section. MVP features go 66 → 67; the headline reads **MVP 33/67 (49%)
 - **Not started, and deliberately not started yet.** Two agents are already running (the staging
   check and F-062), and `parallel-work.md` records that three parallel tickets ran the budget out.
   F-038 takes the next free slot.
+
+## 2026-12-04 — four staging checks in parallel with the F-062 build
+
+- Merged `staging-check-dec04`: **F-060 61/61, F-084 35/35, F-083 31/31, F-082 26/26**, all against the
+  deployed apps. F-082, F-083 and F-084 advance to `Built, staging check passed`; **F-060 deliberately
+  does not**, because only the applicant half was reachable — the two questions above are what the rest
+  waits on. The bars do not move: none of those statuses counts as done.
+- **F-035 was dropped from this run on purpose.** Its walk is already written as a stub, blocked because
+  `disputes.evidence_window_days` is an integer with a minimum of 1, so the shortest window the platform
+  can be configured to is 24 hours and a decidable dispute cannot be produced inside a single run. That
+  needs a two-phase harness — a `stage` run that funds and disputes, a `decide` run a day later — which
+  is a harness change, not a walk.
+- **Three defects the walks found on the real deployment**, none of which a local test would have seen:
+  a link or bookmark straight to `/shop` draws Sell's dashboard under Buy's navigation, because the mode
+  is a cookie the switch writes (F-083); PH1's "Motor park" is free text, so the duplicate-hub guard is
+  only as good as two agents' spelling of the same terminal (F-060); and "Not now" on the verification
+  card is stored per device, so the same person is asked again on their phone (F-084, intended, but it
+  reads like a bug).
+- **A harness defect worth recording, because it made a check capable of lying.** The consumer app draws
+  its navigation and account list once per window size and hides all but one, so "Park Agent" matched
+  three elements at 390px with the first two hidden — which timed a walk out on a row the screenshot
+  plainly showed, and, far worse, meant an `expectNoText` could be satisfied by a permanently hidden
+  duplicate while a visible copy sat on screen. Every step now targets the first _visible_ match.
+- New `upload` step, so a walk can satisfy a mandatory photo gate. Its guard refuses anything but a bare
+  file name in `tools/staging-check/fixtures/`: a deployed app would just as happily accept a real
+  passport scan from Downloads or an SSH key, and the walk would read the same either way.
+- Eight walks now exist. Verified by the orchestrator rather than taken on report: 91 package tests pass,
+  the RBAC holders and the missing withdraw route were read in the source, and `targets.ts` and
+  `personas.ts` were confirmed unchanged by the merge.
