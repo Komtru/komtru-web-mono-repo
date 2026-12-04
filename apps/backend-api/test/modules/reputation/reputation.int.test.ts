@@ -10,8 +10,13 @@ import {
   onDisputeOpened,
   onTradeStateChanged,
 } from '../../../src/modules/reputation/services/subscribers.js';
-import { respondToRating, submitRating } from '../../../src/modules/reputation/services/ratings.service.js';
+import {
+  respondToRating,
+  submitRating,
+  tradeRatingState,
+} from '../../../src/modules/reputation/services/ratings.service.js';
 import { getPassport } from '../../../src/modules/reputation/services/passport.service.js';
+import { ApiError } from '../../../src/platform/errors.js';
 import {
   blockUser,
   isBlockedBy,
@@ -21,6 +26,17 @@ import { infraEnabled } from '../../support/db-urls.js';
 import { useTestDatabase } from '../../support/db.js';
 import { outboxEventTypes, seedUser } from '../identity/support.js';
 import { driveTo, insertTrade } from '../trades/support.js';
+
+/** The ApiError a call was refused with, so a test can assert on its detail and not only its status. */
+const refusal = async (call: Promise<unknown>): Promise<ApiError> => {
+  try {
+    await call;
+  } catch (error) {
+    if (error instanceof ApiError) return error;
+    throw error;
+  }
+  throw new Error('expected the call to be refused');
+};
 
 describe.runIf(infraEnabled)('reputation (T-102)', () => {
   const t = useTestDatabase();
@@ -167,9 +183,16 @@ describe.runIf(infraEnabled)('reputation (T-102)', () => {
     });
     expect(first.stars).toBe(5);
     expect(await profile(seller)).toMatchObject({ score: '80.00' });
-    await expect(
+    // The detail, not just the status: the apps render `detail` and never a title, so a refusal
+    // without one falls through to the generic CONFLICT sentence — "the terms changed" — which is
+    // false on a review screen. Asserting the status alone let that ship once.
+    const twice = await refusal(
       submitRating(ratingDeps(), { userId: buyer, tradeId, stars: 4, comment: null }),
-    ).rejects.toMatchObject({ status: 409 });
+    );
+    expect(twice.status).toBe(409);
+    expect(twice.detail, 'the sentence the apps show lives in `detail`, never in the title').toContain(
+      'already',
+    );
     const stranger = (await seedUser(t.app())).userId;
     await expect(
       submitRating(ratingDeps(), { userId: stranger, tradeId, stars: 4, comment: null }),
@@ -196,9 +219,76 @@ describe.runIf(infraEnabled)('reputation (T-102)', () => {
       { status: 404 },
     );
     await respondToRating({ db: db() }, { userId: seller, ratingId, body: 'Thank you' });
+    const again = await refusal(respondToRating({ db: db() }, { userId: seller, ratingId, body: 'again' }));
+    expect(again.status).toBe(409);
+    expect(again.detail, 'the sentence the apps show lives in `detail`, never in the title').toContain(
+      'already',
+    );
+  });
+
+  // F-038: the read the completed trade's entry point is drawn from. Everything here is the server's
+  // answer, including the window, so no screen has to work one out.
+  it('offers the rating on a finished trade and names when the window shuts', async () => {
+    await settle();
+    const state = await tradeRatingState(ratingDeps(), { userId: buyer, tradeId });
+    expect(state).toMatchObject({
+      tradeId,
+      yourRole: 'BUYER',
+      canRate: true,
+      refusal: null,
+      given: null,
+      received: null,
+    });
+    // 14 days from the trade's completion, which is `now` at the time it settled.
+    expect(state.windowClosesAt).toBe('2026-12-13T09:00:00.000Z');
+  });
+
+  it('stops offering it to the person who has rated, and keeps offering it to the one who has not', async () => {
+    await settle();
+    await submitRating(ratingDeps(), { userId: buyer, tradeId, stars: 5, comment: 'Shipped same day' });
+    const mine = await tradeRatingState(ratingDeps(), { userId: buyer, tradeId });
+    expect(mine.canRate).toBe(false);
+    expect(mine.refusal).toBe('ALREADY_RATED');
+    expect(mine.given).toMatchObject({ stars: 5, comment: 'Shipped same day' });
+    const theirs = await tradeRatingState(ratingDeps(), { userId: seller, tradeId });
+    expect(theirs.canRate).toBe(true);
+    expect(theirs.received).toMatchObject({ stars: 5, comment: 'Shipped same day', response: null });
+  });
+
+  it('carries the response once it is posted, so SR2 is offered exactly once', async () => {
+    await settle();
+    await submitRating(ratingDeps(), { userId: buyer, tradeId, stars: 4, comment: null });
+    const before = await tradeRatingState(ratingDeps(), { userId: seller, tradeId });
+    await respondToRating({ db: db() }, { userId: seller, ratingId: before.received!.id, body: 'Thank you' });
+    const after = await tradeRatingState(ratingDeps(), { userId: seller, tradeId });
+    expect(after.received?.response).toMatchObject({ body: 'Thank you' });
+  });
+
+  it('stops offering it when the window closes, and tells the trade that never finished so', async () => {
+    await settle();
+    now = new Date('2026-12-20T09:00:00.000Z');
+    expect(await tradeRatingState(ratingDeps(), { userId: buyer, tradeId })).toMatchObject({
+      canRate: false,
+      refusal: 'WINDOW_CLOSED',
+    });
+
+    const open = await insertTrade(t.owner(), { buyer, seller });
+    expect(await tradeRatingState(ratingDeps(), { userId: buyer, tradeId: open })).toMatchObject({
+      canRate: false,
+      refusal: 'NOT_COMPLETED',
+      windowClosesAt: null,
+    });
+  });
+
+  it('answers a stranger, and a trade that is not there, with the same 404', async () => {
+    await settle();
+    const stranger = (await seedUser(t.app())).userId;
+    await expect(tradeRatingState(ratingDeps(), { userId: stranger, tradeId })).rejects.toMatchObject({
+      status: 404,
+    });
     await expect(
-      respondToRating({ db: db() }, { userId: seller, ratingId, body: 'again' }),
-    ).rejects.toMatchObject({ status: 409 });
+      tradeRatingState(ratingDeps(), { userId: buyer, tradeId: '0199a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a01' }),
+    ).rejects.toMatchObject({ status: 404 });
   });
 
   it('answers a blocked sender as the blocker sees it, and stops at an unblock', async () => {

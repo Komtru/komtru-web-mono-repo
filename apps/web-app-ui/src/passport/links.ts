@@ -19,6 +19,13 @@ export function passportHref(slug: string, sub?: 'listings' | 'report', query?: 
 }
 
 /**
+ * Your own Trust Passport. Not a `passportHref` — that builds a link on the passport host, which serves
+ * the public record by slug; this is the signed-in page that reads `GET /me/passport`, and it is where a
+ * screen that says "your Trust Passport" has to send you.
+ */
+export const myPassportHref = '/account/trust-history';
+
+/**
  * Start Trade with this person named already (`?with=`). It is a page of the app, not of the passport host, so
  * it is made absolute: a relative link from `passport.komtru.com` would land on the passport host's rewrite.
  */

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// F-069 (DX-31): trade complete. The result, what was agreed and done, and what it added to the person's record. The
-// review form is F-038's and deferred, so the screen carries no form and says reviews are not open.
+// F-069 (DX-31): trade complete. The result, what was agreed and done, and what it added to the person's record.
+// F-038 closed the review seam: this is where the trade ends, so this is where the rating is offered, and the
+// offer is the platform's answer to `GET /trades/:id/rating` rather than anything this screen works out.
 import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TradeCompleted } from '../src/trade/complete/TradeCompleted';
@@ -12,6 +13,8 @@ import {
   counterparty,
   id,
   listItem,
+  ratingRead,
+  ratingReceived,
   renderWithApi,
   workspaceTrade,
   type CallFn,
@@ -48,11 +51,17 @@ const event = (n: number, kind: string, actor = 'KOMTRU', at = `2026-11-1${Strin
 /** The record of a trade the buyer confirmed and the platform then paid out. */
 const CONFIRMED = [event(1, 'FUNDS_PROTECTED'), event(2, 'DELIVERY_CONFIRMED', 'YOU'), event(3, 'SETTLED')];
 
-const serve = (trade: unknown, closedTrades: unknown[] = [], activity: unknown[] = CONFIRMED) =>
+const serve = (
+  trade: unknown,
+  closedTrades: unknown[] = [],
+  activity: unknown[] = CONFIRMED,
+  rating: unknown = ratingRead(),
+) =>
   answerWith(api.call, {
     'GET /trades/:id': trade,
     'GET /trades': list(closedTrades),
     'GET /trades/:id/activity': list(activity),
+    'GET /trades/:id/rating': rating,
   });
 
 describe('Trade complete (DX-31)', () => {
@@ -135,20 +144,65 @@ describe('Trade complete (DX-31)', () => {
       'GET /trades/:id': workspaceTrade('SETTLED', 'BUYER'),
       'GET /trades': list([]),
       'GET /trades/:id/activity': new Error('offline'),
+      'GET /trades/:id/rating': ratingRead(),
     });
     renderWithApi(api.call, <TradeCompleted id={id(1)} />);
     expect(await screen.findByText('The record of what was done couldn’t load.')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Payment released' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Leave a review' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Leave a review' })).toBeTruthy();
   });
 
-  it('has no review form and says reviews are not open yet', async () => {
+  it('offers the buyer the review where the trade ends, with the window the platform named', async () => {
     serve(workspaceTrade('SETTLED', 'BUYER'));
-    const { container } = renderWithApi(api.call, <TradeCompleted id={id(1)} />);
+    renderWithApi(api.call, <TradeCompleted id={id(1)} />);
     const review = await screen.findByRole('region', { name: 'Leave a review' });
-    expect(within(review).getByText(/Reviews aren’t open yet/)).toBeTruthy();
-    expect(container.querySelector('textarea')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Submit review' })).toBeNull();
+    expect(within(review).getByText(/Open until 13 Dec/)).toBeTruthy();
+    expect(within(review).getByRole('link', { name: 'Leave a review' }).getAttribute('href')).toBe(
+      `/trade/${id(1)}/review`,
+    );
+  });
+
+  it('asks the seller to rate the buyer in their own words', async () => {
+    serve(workspaceTrade('SETTLED', 'SELLER'), [], CONFIRMED, ratingRead({ yourRole: 'SELLER' }));
+    renderWithApi(api.call, <TradeCompleted id={id(1)} />);
+    const review = await screen.findByRole('region', { name: 'Rate this buyer' });
+    expect(within(review).getByRole('link', { name: 'Rate this buyer' }).getAttribute('href')).toBe(
+      `/trade/${id(1)}/review`,
+    );
+  });
+
+  /* The whole point of F-038's done bar: the invitation goes away when the platform says it is over. */
+  it('offers nothing once the person has rated, and nothing once the window has closed', async () => {
+    for (const refusal of ['ALREADY_RATED', 'WINDOW_CLOSED'] as const) {
+      serve(workspaceTrade('SETTLED', 'BUYER'), [], CONFIRMED, ratingRead({ canRate: false, refusal }));
+      renderWithApi(api.call, <TradeCompleted id={id(1)} />);
+      expect(await screen.findByRole('heading', { level: 1, name: 'Trade completed' })).toBeTruthy();
+      expect(screen.queryByRole('region', { name: /review|rate/i })).toBeNull();
+      cleanup();
+    }
+  });
+
+  /* A person who was reviewed and has not answered still has something to do here (SR2). */
+  it('offers the one response instead, when the rating itself is over but the review is unanswered', async () => {
+    serve(
+      workspaceTrade('SETTLED', 'BUYER'),
+      [],
+      CONFIRMED,
+      ratingRead({ canRate: false, refusal: 'ALREADY_RATED', received: ratingReceived() }),
+    );
+    renderWithApi(api.call, <TradeCompleted id={id(1)} />);
+    const review = await screen.findByRole('region', { name: 'Respond to the review' });
+    expect(within(review).getByRole('link', { name: 'Respond to the review' }).getAttribute('href')).toBe(
+      `/trade/${id(1)}/review/respond`,
+    );
+  });
+
+  /* A failed read must not draw an invitation the platform would refuse when it is pressed. */
+  it('offers nothing when the rating read fails', async () => {
+    serve(workspaceTrade('SETTLED', 'BUYER'), [], CONFIRMED, new Error('offline'));
+    renderWithApi(api.call, <TradeCompleted id={id(1)} />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Trade completed' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: /review|rate/i })).toBeNull();
   });
 
   it('keeps the record quiet rather than wrong when the closed trades cannot be read', async () => {
@@ -156,6 +210,7 @@ describe('Trade complete (DX-31)', () => {
       'GET /trades/:id': workspaceTrade('SETTLED', 'BUYER'),
       'GET /trades': new Error('offline'),
       'GET /trades/:id/activity': list(CONFIRMED),
+      'GET /trades/:id/rating': ratingRead(),
     });
     renderWithApi(api.call, <TradeCompleted id={id(1)} />);
     expect(await screen.findByRole('heading', { name: 'Payment released' })).toBeTruthy();
@@ -168,6 +223,7 @@ describe('Trade complete (DX-31)', () => {
       'GET /trades': ({ query }: { query?: Record<string, unknown> }) =>
         query?.cursor === undefined ? list([closed(2, 'SETTLED')], 'c2') : list([closed(3, 'SETTLED')]),
       'GET /trades/:id/activity': list(CONFIRMED),
+      'GET /trades/:id/rating': ratingRead(),
     });
     renderWithApi(api.call, <TradeCompleted id={id(1)} />);
     expect(await screen.findByText('2')).toBeTruthy();

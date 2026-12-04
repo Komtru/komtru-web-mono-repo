@@ -29,6 +29,7 @@ import {
 } from '../src/standin/fixtures.ts';
 import {
   getInspection,
+  getTradeRating,
   paymentStatusSchema,
   payoutAccountSchema,
   tradeStandardSchema,
@@ -590,6 +591,33 @@ describe('the funding, inspection, standard and account reads over HTTP', () => 
         ).json(),
       );
       expect(closed.window.deadlineAt).toBeNull();
+    } finally {
+      await standin.close();
+    }
+  });
+
+  // F-038: the three review screens draw their whole state from this one read.
+  it('offers the rating on a finished trade only, and carries the review SR2 answers', async () => {
+    const standin = await startStandin({ port: 0, log: () => undefined });
+    try {
+      const auth = await signedIn(standin.apiUrl, 'seller', 'with-trades');
+      const settled = tradesFor('seller', 'with-trades').find((trade) => trade.status === 'SETTLED');
+      const offered = getTradeRating.schema.response.parse(
+        await (await fetch(`${standin.apiUrl}/trades/${settled?.id ?? ''}/rating`, { headers: auth })).json(),
+      );
+      expect(offered.canRate).toBe(true);
+      expect(offered.windowClosesAt).not.toBeNull();
+      // SR2 needs a review to answer, and one that has not been answered.
+      expect(offered.received?.raterName).toBe('Tunde A.');
+      expect(offered.received?.response).toBeNull();
+
+      const shipped = tradesFor('seller', 'with-trades').find((trade) => trade.status === 'SHIPPED');
+      const closed = getTradeRating.schema.response.parse(
+        await (await fetch(`${standin.apiUrl}/trades/${shipped?.id ?? ''}/rating`, { headers: auth })).json(),
+      );
+      expect(closed.canRate).toBe(false);
+      expect(closed.refusal).toBe('NOT_COMPLETED');
+      expect(closed.windowClosesAt).toBeNull();
     } finally {
       await standin.close();
     }

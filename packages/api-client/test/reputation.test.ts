@@ -5,12 +5,17 @@ import {
   getMyPassport,
   getPassport,
   getRelationship,
+  getTradeRating,
   listMyRatings,
   listPassportRatings,
   passportSchema,
+  rateTrade,
   reportUser,
+  respondToRating,
   unblockUser,
 } from '../src/reputation.js';
+
+const trade = '0190b0a0-0000-7000-8000-000000000001';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -117,6 +122,105 @@ describe('the passport endpoints (T-114)', () => {
     const { client } = recording({});
     await expect(
       client.call(reportUser, { params: { slug: 'x' }, body: { reason: 'BLOCK' as never } }),
+    ).rejects.toThrow();
+  });
+});
+
+// F-038's writes. The passport reads above have been bound since T-114; until now neither write was,
+// which is why no screen could leave a review.
+describe('the rating writes (F-038)', () => {
+  it('mirrors the routes, and marks both writes retryable because an idempotency key guards them', () => {
+    expect(getTradeRating).toMatchObject({
+      method: 'get',
+      path: '/trades/:id/rating',
+      scope: 'CONSUMER',
+    });
+    expect(rateTrade).toMatchObject({
+      method: 'post',
+      path: '/trades/:id/rate',
+      scope: 'CONSUMER',
+      retryable: true,
+    });
+    expect(respondToRating).toMatchObject({
+      method: 'post',
+      path: '/ratings/:id/respond',
+      scope: 'CONSUMER',
+      retryable: true,
+    });
+  });
+
+  it('sends the stars and the comment, and reads back the window the platform names', async () => {
+    const { calls, client } = recording(
+      {
+        id: '0190b0a0-0000-7000-8000-000000000002',
+        stars: 5,
+        createdAt: '2026-12-04T09:00:00.000Z',
+        windowClosesAt: '2026-12-18T09:00:00.000Z',
+      },
+      201,
+    );
+    const answer = await client.call(rateTrade, {
+      params: { id: trade },
+      body: { stars: 5, comment: 'Shipped same day' },
+    });
+    expect(calls[0]).toMatchObject({ method: 'POST', url: `https://api.test/v1/trades/${trade}/rate` });
+    expect(JSON.parse(calls[0]?.body ?? '{}')).toEqual({ stars: 5, comment: 'Shipped same day' });
+    expect(answer.windowClosesAt).toBe('2026-12-18T09:00:00.000Z');
+  });
+
+  it('refuses a star count the platform would refuse, before it leaves the device', async () => {
+    const { client } = recording({});
+    for (const stars of [0, 6, 2.5]) {
+      await expect(client.call(rateTrade, { params: { id: trade }, body: { stars } })).rejects.toThrow();
+    }
+  });
+
+  it('reads the trade offer with its refusal and the window, never computing either', async () => {
+    const { calls, client } = recording({
+      tradeId: trade,
+      yourRole: 'SELLER',
+      canRate: false,
+      refusal: 'ALREADY_RATED',
+      windowClosesAt: '2026-12-18T09:00:00.000Z',
+      given: {
+        id: '0190b0a0-0000-7000-8000-000000000003',
+        stars: 4,
+        comment: null,
+        createdAt: '2026-12-04T09:00:00.000Z',
+      },
+      received: {
+        id: '0190b0a0-0000-7000-8000-000000000004',
+        stars: 5,
+        comment: 'Paid promptly',
+        raterName: 'Amaka B.',
+        createdAt: '2026-12-04T09:00:00.000Z',
+        response: null,
+      },
+    });
+    const answer = await client.call(getTradeRating, { params: { id: trade } });
+    expect(calls[0]).toMatchObject({ method: 'GET', url: `https://api.test/v1/trades/${trade}/rating` });
+    expect(answer.canRate).toBe(false);
+    expect(answer.refusal).toBe('ALREADY_RATED');
+    expect(answer.received?.response).toBeNull();
+  });
+
+  it('posts the one response to a rating received', async () => {
+    const rating = '0190b0a0-0000-7000-8000-000000000004';
+    const { calls, client } = recording(
+      { ratingId: rating, body: 'Thanks for the patience', createdAt: '2026-12-04T09:00:00.000Z' },
+      201,
+    );
+    await client.call(respondToRating, { params: { id: rating }, body: { body: 'Thanks for the patience' } });
+    expect(calls[0]).toMatchObject({
+      method: 'POST',
+      url: `https://api.test/v1/ratings/${rating}/respond`,
+    });
+  });
+
+  it('refuses an empty response rather than posting a blank one', async () => {
+    const { client } = recording({});
+    await expect(
+      client.call(respondToRating, { params: { id: trade }, body: { body: '' } }),
     ).rejects.toThrow();
   });
 });

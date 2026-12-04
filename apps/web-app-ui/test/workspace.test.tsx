@@ -18,6 +18,8 @@ import {
   page,
   paymentRead,
   refundRow,
+  ratingRead,
+  ratingReceived,
   refundsRead,
   renderWithApi,
   tradeView,
@@ -676,6 +678,53 @@ describe('the actions tab (CWT-09)', () => {
         show('actions');
         await screen.findByRole('list', { name: 'Actions on this trade' });
         expect(screen.queryByRole('link', { name: /withdraw/i })).toBeNull();
+      },
+    );
+  });
+
+  /* F-038's second entry point. The workspace is where a person lands from their trade list, so if the
+     rating is only offered on the result screen it is missed by everyone who comes back later. Both
+     finished bodies are named here: COMPLETED draws `Settlement`, SETTLED draws `TradeComplete`, and
+     deleting the offer from either one has to turn this red. */
+  describe('the rating, offered from the finished trade (F-038)', () => {
+    it.each([
+      ['COMPLETED', 'BUYER', 'Leave a review'],
+      ['SETTLED', 'BUYER', 'Leave a review'],
+      ['COMPLETED', 'SELLER', 'Rate this buyer'],
+      ['SETTLED', 'SELLER', 'Rate this buyer'],
+    ])('offers it on a %s trade to the %s', async (status, role, label) => {
+      serve(workspaceTrade(status, role as 'BUYER' | 'SELLER'), {
+        'GET /trades/:id/rating': ratingRead({ yourRole: role }),
+      });
+      show();
+      const link = await screen.findByRole('link', { name: label });
+      expect(link.getAttribute('href')).toBe(`/trade/${id(1)}/review`);
+    });
+
+    it('offers the response instead when the other party has reviewed and nobody has answered', async () => {
+      serve(workspaceTrade('SETTLED', 'SELLER'), {
+        'GET /trades/:id/rating': ratingRead({
+          yourRole: 'SELLER',
+          canRate: false,
+          refusal: 'ALREADY_RATED',
+          received: ratingReceived(),
+        }),
+      });
+      show();
+      const link = await screen.findByRole('link', { name: 'Respond to the review' });
+      expect(link.getAttribute('href')).toBe(`/trade/${id(1)}/review/respond`);
+    });
+
+    it.each(['ALREADY_RATED', 'WINDOW_CLOSED'])(
+      'offers nothing once the platform says %s',
+      async (refusal) => {
+        serve(workspaceTrade('SETTLED', 'BUYER'), {
+          'GET /trades/:id/rating': ratingRead({ canRate: false, refusal }),
+        });
+        show();
+        // the body itself has loaded, so the absence below is an answered read and not an unfinished one
+        expect(await screen.findByRole('heading', { name: 'Trade complete' })).toBeTruthy();
+        expect(screen.queryByRole('link', { name: /review|rate this buyer/i })).toBeNull();
       },
     );
   });

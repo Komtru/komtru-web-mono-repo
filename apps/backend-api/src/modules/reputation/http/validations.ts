@@ -70,3 +70,24 @@ export const reportBody = z
   .object({ reason: z.enum(REPORT_REASONS), details: z.string().trim().max(1000).nullish() })
   .strict();
 export const reportResponse = z.object({ reportId: z.uuid() });
+
+/**
+ * F-038: what a completed trade's own screen reads to decide whether to offer the rating. `canRate` and
+ * `windowClosesAt` are the server's answer, so no screen works a window out for itself.
+ */
+export const tradeRatingResponse = z.object({
+  tradeId: z.uuid(),
+  yourRole: z.enum(['BUYER', 'SELLER']),
+  canRate: z.boolean(),
+  refusal: z.enum(['NOT_A_PARTY', 'NOT_COMPLETED', 'WINDOW_CLOSED', 'ALREADY_RATED']).nullable(),
+  windowClosesAt: z.iso.datetime().nullable(),
+  given: z
+    .object({
+      id: z.uuid(),
+      stars: z.number().int(),
+      comment: z.string().nullable(),
+      createdAt: z.iso.datetime(),
+    })
+    .nullable(),
+  received: ratingView.nullable(),
+});

@@ -38,8 +38,23 @@ const BACK = (
  *
  * An invitee only gets this far after signing up with the phone number or email the invitation was sent
  * to. A link or a code is not a key, and the copy says so rather than implying it is.
+ *
+ * `then` is the screen under the trade that the link was for, when the link named one.
  */
-export function TradeByCode({ typed }: { typed: string }): React.JSX.Element {
+/**
+ * The path segment as typed. A malformed escape is left as it is, and fails as "not a Trade Code".
+ * It lives beside the screen that consumes it because every `/trades/<code>` page needs it and the
+ * two of them had drifting copies.
+ */
+export const typedCode = (segment: string): string => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+};
+
+export function TradeByCode({ typed, then }: { typed: string; then?: 'review' }): React.JSX.Element {
   const router = useRouter();
   const client = useApiClient();
   const parsed = tradeCodeSchema.safeParse(typed);
@@ -57,8 +72,14 @@ export function TradeByCode({ typed }: { typed: string }): React.JSX.Element {
 
   const tradeId = lookup.data?.access === 'PARTY' ? lookup.data.trade.id : undefined;
   useEffect(() => {
-    if (tradeId !== undefined) router.replace(`/trade/${tradeId}`);
-  }, [tradeId, router]);
+    // `then` carries the deep link's own destination through the code lookup: F-038's rating invitation
+    // links to `/trades/<code>/review`, and landing on the trade's front page instead would be the gap
+    // that made the whole feature unreachable in the first place. An invitee has no trade yet, so the
+    // claim panel below is still what they see.
+    if (tradeId !== undefined) {
+      router.replace(then === undefined ? `/trade/${tradeId}` : `/trade/${tradeId}/${then}`);
+    }
+  }, [tradeId, then, router]);
 
   if (code === undefined) {
     return (

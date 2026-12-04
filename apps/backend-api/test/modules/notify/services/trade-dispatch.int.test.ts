@@ -148,6 +148,64 @@ describe.runIf(infraEnabled)('trade notifications through the pipeline (T-068)',
     expect((await feed(w.buyer)).length).toBe(once);
   });
 
+  // F-038: the invitation nobody used to get. Both parties, each in their own words, linked to the form.
+  it('invites both parties to rate when a trade completes, straight to the review form', async () => {
+    const w = await world();
+    const completed = {
+      tradeId: w.tradeId,
+      tradeCode: w.tradeCode,
+      via: 'BUYER_CONFIRMED',
+      completedAt: new Date().toISOString(),
+    };
+    await send('notify.on-trade-rating-invited', completed);
+
+    for (const [userId, words] of [
+      [w.buyer, /seller/],
+      [w.seller, /buyer/],
+    ] as const) {
+      const rows = (await feed(userId)).filter((r) => r.template_key === 'trades.rating.invited');
+      expect(rows.map((r) => r.channel).sort()).toEqual(['IN_APP', 'PUSH']);
+      const inApp = rows.find((r) => r.channel === 'IN_APP')!;
+      expect(inApp.rendered_body).toContain(`${notifyConfig.appUrl}/trades/${w.tradeCode}/review`);
+      expect(inApp.rendered_body).toMatch(words);
+      expect(inApp.status).toBe('SENT');
+    }
+  });
+
+  it('does not ask a second time when the completion is delivered again', async () => {
+    const w = await world();
+    const eventId = randomUUID();
+    const completed = {
+      tradeId: w.tradeId,
+      tradeCode: w.tradeCode,
+      via: 'INSPECTION_ELAPSED',
+      completedAt: new Date().toISOString(),
+    };
+    await send('notify.on-trade-rating-invited', completed, eventId);
+    const once = (await feed(w.buyer)).length;
+    expect(once).toBeGreaterThan(0);
+    await send('notify.on-trade-rating-invited', completed, eventId);
+    expect((await feed(w.buyer)).length).toBe(once);
+  });
+
+  it('does not ask someone who turned the channel off', async () => {
+    const w = await world();
+    await t.owner().query(
+      `INSERT INTO notify.notification_preferences (user_id, category, channel, opted_in)
+         VALUES ($1, 'TRADE', 'PUSH', false)`,
+      [w.seller],
+    );
+    await send('notify.on-trade-rating-invited', {
+      tradeId: w.tradeId,
+      tradeCode: w.tradeCode,
+      via: 'BUYER_CONFIRMED',
+      completedAt: new Date().toISOString(),
+    });
+    const rows = (await feed(w.seller)).filter((r) => r.template_key === 'trades.rating.invited');
+    expect(rows.find((r) => r.channel === 'PUSH')?.status).toBe('SUPPRESSED');
+    expect(rows.find((r) => r.channel === 'IN_APP')?.status).toBe('SENT');
+  });
+
   it('sends nothing, and does not fail, for a trade that no longer exists', async () => {
     await syncCatalogue(t.db(), CATALOGUE);
     await send('notify.on-trade-funded', {

@@ -17,6 +17,7 @@ import {
   geoCitiesOf,
   geoStates,
   inspectionFor,
+  tradeRatingFor,
   notificationsFor,
   meFor,
   myPassportFor,
@@ -357,6 +358,15 @@ const ROUTES: readonly Route[] = [
     handle: ({ persona, scenario }, { id }) => {
       const inspection = inspectionFor(persona.id, scenario, id ?? '');
       return inspection === null ? problem(404, 'Trade not found', id) : { status: 200, body: inspection };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/trades/:id/rating',
+    kind: 'consumer',
+    handle: ({ persona, scenario }, { id }) => {
+      const rating = tradeRatingFor(persona.id, scenario, id ?? '');
+      return rating === null ? problem(404, 'Trade not found', id) : { status: 200, body: rating };
     },
   },
   {

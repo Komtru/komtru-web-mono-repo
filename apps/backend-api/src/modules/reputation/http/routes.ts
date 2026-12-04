@@ -4,6 +4,7 @@
 //   GET    /passports/:slug/ratings     PUBLIC    its public ratings, newest first
 //   GET    /me/passport                 CONSUMER  my own passport (Customer-6)
 //   GET    /me/passport/ratings         CONSUMER  ratings I have received
+//   GET    /trades/:id/rating           CONSUMER  may I rate this trade, and until when (F-038's entry point)
 //   POST   /trades/:id/rate             CONSUMER  rate the other party of a finished trade (F-038 draws it)
 //   POST   /ratings/:id/respond         CONSUMER  the rated party's one public response
 //   GET    /passports/:slug/relationship CONSUMER  have I blocked them (I4)
@@ -17,7 +18,12 @@ import type { Db } from '../../../db/index.js';
 import { defineRoute, type RouteDefinition } from '../../../platform/http/route.js';
 import { requireUserId, type Actor } from '../../../platform/http/principal.js';
 import { getOwnPassport, getPassport, listOwnRatings, listRatings } from '../services/passport.service.js';
-import { respondToRating, submitRating, type RatingDeps } from '../services/ratings.service.js';
+import {
+  respondToRating,
+  submitRating,
+  tradeRatingState,
+  type RatingDeps,
+} from '../services/ratings.service.js';
 import { blockUser, relationship, reportUser, unblockUser } from '../services/safety.service.js';
 import {
   pageQuery,
@@ -33,6 +39,7 @@ import {
   respondResponse,
   slugParams,
   tradeParams,
+  tradeRatingResponse,
 } from './validations.js';
 
 /** Public and unauthenticated, so per IP: this page is the front door a stranger opens from a link. */
@@ -95,6 +102,15 @@ export function reputationRoutes(deps: ReputationRouteDeps): RouteDefinition[] {
           limit: ctx.query.limit ?? 20,
           cursor: ctx.cursor,
         }),
+    }),
+    defineRoute({
+      method: 'get',
+      path: '/trades/:id/rating',
+      scope: 'CONSUMER',
+      summary: 'Whether this completed trade still offers you the rating, and when the window shuts',
+      rateLimit: READ,
+      schema: { params: tradeParams, response: tradeRatingResponse },
+      handler: (ctx) => tradeRatingState(deps.ratings(), { userId: me(ctx.actor), tradeId: ctx.params.id }),
     }),
     defineRoute({
       method: 'post',

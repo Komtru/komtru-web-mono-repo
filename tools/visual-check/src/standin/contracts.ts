@@ -11,6 +11,7 @@ import {
   getDeliveryDeadline,
   getInspection,
   getPassport,
+  getTradeRating,
   getPayoutSummary,
   listPassportRatings,
   listBanks,
@@ -45,6 +46,7 @@ import {
   geoCitiesOf,
   geoStates,
   inspectionFor,
+  tradeRatingFor,
   notificationsFor,
   meFor,
   merchantApplicationFor,
@@ -189,6 +191,13 @@ function checkConsumerReads(
       `inspection for ${trade.tradeCode} in ${where}`,
       getInspection.schema.response,
       inspectionFor(persona, scenario, trade.id),
+    );
+    // F-038: whether the trade still offers the rating, and until when.
+    check(
+      failures,
+      `rating offer for ${trade.tradeCode} in ${where}`,
+      getTradeRating.schema.response,
+      tradeRatingFor(persona, scenario, trade.id),
     );
     // F-069/F-073 deliver & inspect
     check(

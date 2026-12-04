@@ -21,6 +21,7 @@ import type {
   PassportRating,
   PayoutSummary,
   ShipOptions,
+  TradeRatingState,
   TradeStandard,
   TradeView,
   VerificationStatus,
@@ -1685,6 +1686,40 @@ export function passportRatingsFor(slug: string): PassportRating[] {
       },
     }),
   ];
+}
+
+/**
+ * `GET /trades/:id/rating` (F-038): whether a finished trade still offers this person the rating.
+ *
+ * Only a finished trade does, which is the rule the screens draw from. The seller's settled trade also carries
+ * the review its buyer left, unanswered, so SR2 has something real to answer; the buyer's does not, so AC5 is
+ * drawn as a first review and not as a reply.
+ */
+export function tradeRatingFor(
+  persona: PersonaId,
+  scenario: ScenarioId,
+  tradeId: string,
+): TradeRatingState | null {
+  const item = tradesFor(persona, scenario).find((candidate) => candidate.id === tradeId);
+  if (item === undefined) return null;
+  const finished = item.status === 'COMPLETED' || item.status === 'SETTLED';
+  const reviewed = persona !== 'buyer' && tradeId === TRADE_IDS.sellerSettled;
+  return {
+    tradeId,
+    yourRole: item.yourRole,
+    canRate: finished,
+    refusal: finished ? null : 'NOT_COMPLETED',
+    windowClosesAt: finished ? '2026-11-23T11:00:00.000Z' : null,
+    given: null,
+    received: reviewed
+      ? passportRating(5, {
+          stars: 4,
+          comment: 'Wrong colour arrived, but it was replaced within a day and return postage was covered.',
+          raterName: 'Tunde A.',
+          createdAt: '2026-11-12T14:14:00.000Z',
+        })
+      : null,
+  };
 }
 
 /** `GET /me/passport`: the persona's own record. The buyer is new, and the seller has a few trades behind them. */

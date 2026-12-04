@@ -213,7 +213,10 @@ describe('who hears what', () => {
       expect(recipients.length, p.templateKey).toBeGreaterThan(0);
       for (const r of recipients) {
         expect(r.variables.tradeCode).toBe(code);
-        expect(r.variables.link).toBe(tradeDeepLink(code));
+        // The trade's own deep link, plus the plan's suffix when it points at a screen under the trade
+        // (F-038's rating invitation goes straight to the review form). Never a link anywhere else.
+        expect(r.variables.link, p.templateKey).toBe(`${tradeDeepLink(code)}${p.linkSuffix ?? ''}`);
+        expect(r.variables.link?.startsWith(tradeDeepLink(code)), p.templateKey).toBe(true);
       }
     }
   });
