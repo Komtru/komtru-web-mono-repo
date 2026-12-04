@@ -27,12 +27,29 @@ export const accountRefFor = (type: LedgerAccountType): AccountRef => {
 
 type Queryable = Pick<pg.Pool, 'query'> | Pick<pg.PoolClient, 'query'>;
 
+/**
+ * Postgres answered and refused the query, rather than the connection failing underneath it.
+ *
+ * A rejected query carries a five-character SQLSTATE. A pooler or socket failure carries either no
+ * `code` at all or a libpq errno such as `ECONNREFUSED`, and it is not an answer to anything. The
+ * helpers below used to fold both into `'no constraint'`, which is how the CI flake of 2026-12-04
+ * became unfalsifiable: a connection PgBouncer closed mid-run was reported as a missing CHECK
+ * constraint, and the assertion blamed the schema for an infrastructure fault. Rethrow instead, so
+ * the next one names its own cause. No test asserts `'no constraint'` or `'no code'`; they are only
+ * ever the shape of a failure.
+ */
+const refusal = (error: unknown): pg.DatabaseError => {
+  const { code } = error as pg.DatabaseError;
+  if (typeof code !== 'string' || !/^[0-9A-Z]{5}$/.test(code)) throw error;
+  return error as pg.DatabaseError;
+};
+
 /** The SQLSTATE of a rejected query, so a test asserts which rule fired rather than that one did. */
 export const sqlState = async (query: Promise<unknown>): Promise<string> => {
   try {
     await query;
   } catch (error) {
-    return (error as pg.DatabaseError).code ?? 'no code';
+    return refusal(error).code ?? 'no code';
   }
   return 'no error';
 };
@@ -42,7 +59,7 @@ export const constraintName = async (query: Promise<unknown>): Promise<string> =
   try {
     await query;
   } catch (error) {
-    return (error as pg.DatabaseError).constraint ?? 'no constraint';
+    return refusal(error).constraint ?? 'no constraint';
   }
   return 'no error';
 };
