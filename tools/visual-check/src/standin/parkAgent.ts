@@ -5,6 +5,7 @@ import {
   getLogisticsMe,
   getParkAgentHubs,
   getParkAgentParcel,
+  logParkArrival,
   listParkAgentParcelEvents,
   listParkAgentParcels,
   type LogisticsMe,
@@ -117,6 +118,16 @@ export function parkAgentParcel(parcelId: string): ParkParcelDetail | undefined 
     : { ...found, hub: HUB, pins: { DROPOFF: { ...pin, verified: true }, PICKUP: pin } };
 }
 export const parkAgentEvents = () => paged(EVENTS);
+/** An arrival the server froze: a damaged seal, so the parcel is in EXCEPTION and a custody case is open. */
+export const parkAgentFrozenArrival = () => ({
+  parcelId: PARK_PARCEL_IDS.held,
+  status: 'EXCEPTION' as const,
+  leg: 'DESTINATION' as const,
+  hubId: PARK_HUB_ID,
+  replayed: false,
+  finalHub: true,
+  caseId: id(0xb61),
+});
 
 type Check = (
   failures: string[],
@@ -135,5 +146,6 @@ export function checkParkAgentFixtures(failures: string[], check: Check): void {
     getParkAgentParcel.schema.response,
     parkAgentParcel(PARK_PARCEL_IDS.inspect),
   );
+  check(failures, 'park agent frozen arrival', logParkArrival.schema.response, parkAgentFrozenArrival());
   check(failures, 'park agent events', listParkAgentParcelEvents.schema.response, parkAgentEvents());
 }

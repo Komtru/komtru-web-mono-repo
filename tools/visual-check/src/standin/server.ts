@@ -43,6 +43,7 @@ import {
 import {
   isParkAgent,
   parkAgentEvents,
+  parkAgentFrozenArrival,
   parkAgentHubs,
   parkAgentParcel,
   parkAgentParcels,
@@ -229,6 +230,15 @@ const ROUTES: readonly Route[] = [
     path: '/logistics/invitations',
     kind: 'logistics',
     handle: (identity) => courierOnly(identity, () => ({ status: 200, body: logisticsInvitationsFor() })),
+  },
+  // F-061: the one write the stand-in serves, so U6 can be drawn. Every arrival answers as a damaged parcel
+  // the server froze, whatever the body. It is `public` only because a `public` route needs no identity; it
+  // proves nothing about the real route's scope or checks (the backend's own tests do).
+  {
+    method: 'POST',
+    path: '/park/agent/arrivals',
+    kind: 'public',
+    handle: () => ({ status: 200, body: parkAgentFrozenArrival() }),
   },
   {
     method: 'POST',

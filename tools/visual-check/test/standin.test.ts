@@ -186,6 +186,12 @@ describe('the Park Agent app (F-061)', () => {
         (await fetch(`${standin.apiUrl}/park/agent/parcels/not-a-parcel`, { headers: auth })).status,
       ).toBe(404);
       expect((await fetch(`${standin.apiUrl}/me/viewer`, { headers: auth })).status).toBe(403);
+      const frozen = await fetch(`${standin.apiUrl}/park/agent/arrivals`, {
+        method: 'POST',
+        headers: { ...auth, 'content-type': 'application/json' },
+        body: JSON.stringify({ reference: 'KMT-88304' }),
+      });
+      expect(await frozen.json()).toMatchObject({ status: 'EXCEPTION', finalHub: true });
     } finally {
       await standin.close();
     }

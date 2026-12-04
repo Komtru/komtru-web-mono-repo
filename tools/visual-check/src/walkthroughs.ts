@@ -412,7 +412,7 @@ export const WALKTHROUGHS: Readonly<Record<string, Walkthrough>> = {
     content: 'main',
   },
   // F-061 the Park Agent app (T-171, T-172). The stand-in serves reads only, so the screens are the ones a URL
-  // reaches: U6 is the result of a saved inspection, a write, and has no walk.
+  // reaches; U6 is the one write, an arrival the stand-in answers as frozen.
   U1: { screen: 'U1', persona: 'park-agent', scenario: 'with-trades', path: '/' },
   U2: {
     screen: 'U2',
@@ -426,6 +426,18 @@ export const WALKTHROUGHS: Readonly<Record<string, Walkthrough>> = {
     persona: 'park-agent',
     scenario: 'with-trades',
     path: `/parcels/${PARK_PARCEL_IDS.inspect}/inspect`,
+  },
+  // U6 is reached as the reference reaches it from an arrival: the stand-in answers the confirm with a frozen parcel.
+  U6: {
+    screen: 'U6',
+    persona: 'park-agent',
+    scenario: 'with-trades',
+    path: '/arrival',
+    steps: [
+      { fill: 'input[autocapitalize="characters"]', value: 'KMT-88304' },
+      { click: 'role=button[name="Confirm arrival"]' },
+      { waitFor: 'text=Damage logged' },
+    ],
   },
   PA10: { screen: 'PA10', persona: 'park-agent', scenario: 'with-trades', path: '/incident' },
 };
