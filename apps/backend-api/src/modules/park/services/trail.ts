@@ -84,7 +84,7 @@ export async function custodyTimeline(
  */
 export async function priorPinAttempt(
   tx: Pick<Tx, 'select'>,
-  input: { parcelId: string; leg: string; idempotencyKey: string },
+  input: { parcelId: string; pinId: string; idempotencyKey: string },
 ): Promise<ParkCustodyEvent | undefined> {
   const [row] = await tx
     .select()
@@ -93,7 +93,10 @@ export async function priorPinAttempt(
       and(
         eq(parkCustodyEvents.parcelId, input.parcelId),
         eq(parkCustodyEvents.kind, 'PIN_ATTEMPT'),
-        sql`${parkCustodyEvents.detail}->>'leg' = ${input.leg}`,
+        // Scoped to the PIN ROW, not to the leg: TrustOps re-issuing a PIN after an incident
+        // (TO-PA5) supersedes the old row and starts a fresh count, and a key used against the old
+        // one must not answer for the new one with a stale `attemptsCount`.
+        sql`${parkCustodyEvents.detail}->>'pinId' = ${input.pinId}`,
         sql`${parkCustodyEvents.detail}->>'idempotencyKey' = ${input.idempotencyKey}`,
       ),
     )
@@ -102,6 +105,18 @@ export async function priorPinAttempt(
   return row;
 }
 
+/**
+ * The part of a custody event's `detail` a client may read.
+ *
+ * `idempotencyKey` and `pinId` are this module's own bookkeeping, not custody history. The key in
+ * particular is a token the client chose: handing it back on a timeline every agent at the hub can
+ * read would let one agent replay another's request.
+ */
+export const publicDetail = (detail: Record<string, unknown> | null): Record<string, unknown> => {
+  const { idempotencyKey: _key, pinId: _pin, ...rest } = detail ?? {};
+  return rest;
+};
+
 /** How many custody events a parcel has, for the timeline's page count. */
 export async function countCustody(tx: Pick<Tx, 'select'>, parcelId: string): Promise<number> {
   const [row] = await tx
@@ -109,20 +124,6 @@ export async function countCustody(tx: Pick<Tx, 'select'>, parcelId: string): Pr
     .from(parkCustodyEvents)
     .where(eq(parkCustodyEvents.parcelId, parcelId));
   return Number(row?.count ?? 0);
-}
-
-/** Whether this kind has already been recorded for the parcel — a cheap repeat guard for a retry. */
-export async function hasCustodyEvent(
-  tx: Pick<Tx, 'select'>,
-  parcelId: string,
-  kind: CustodyEventKind,
-): Promise<boolean> {
-  const [row] = await tx
-    .select({ id: parkCustodyEvents.id })
-    .from(parkCustodyEvents)
-    .where(and(eq(parkCustodyEvents.parcelId, parcelId), eq(parkCustodyEvents.kind, kind)))
-    .limit(1);
-  return row !== undefined;
 }
 
 /**

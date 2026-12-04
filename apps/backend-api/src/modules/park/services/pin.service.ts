@@ -151,7 +151,7 @@ export async function validatePin(tx: Tx, deps: PinDeps, input: ValidateInput): 
   if (input.idempotencyKey !== undefined) {
     const prior = await priorPinAttempt(tx, {
       parcelId: input.parcelId,
-      leg: input.leg,
+      pinId: pin.id,
       idempotencyKey: input.idempotencyKey,
     });
     const detail = prior?.detail as { matched?: boolean; attemptsCount?: number } | undefined;
@@ -207,6 +207,7 @@ export async function validatePin(tx: Tx, deps: PinDeps, input: ValidateInput): 
       matched,
       attemptsCount,
       locked: exhausted,
+      pinId: pin.id,
       ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey }),
     },
   });

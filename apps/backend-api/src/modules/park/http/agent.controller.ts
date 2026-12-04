@@ -26,7 +26,7 @@ import {
   type CustodyDeps,
 } from '../services/custody.service.js';
 import { livePin } from '../services/pin.service.js';
-import { countCustody, custodyTimeline } from '../services/trail.js';
+import { countCustody, custodyTimeline, publicDetail } from '../services/trail.js';
 import type {
   arrivalBody,
   custodyEventsQuery,
@@ -238,7 +238,7 @@ export const custodyEventsHandler = async (
       photoFileId: row.photoFileId,
       hubId: row.hubId,
       actorAgentId: row.actorAgentId,
-      detail: row.detail ?? {},
+      detail: publicDetail(row.detail),
       occurredAt: row.occurredAt,
     })),
     page: query.page,
@@ -273,6 +273,8 @@ export const arrivalHandler = async (
     leg: result.leg,
     hubId: result.hubId,
     replayed: result.replayed,
+    finalHub: result.finalHub,
+    caseId: result.caseId,
   };
 };
 
