@@ -56,6 +56,19 @@ export function useAgentParcels() {
   });
 }
 
+/**
+ * The latest handovers, asked for on their own: the list is newest-first and a hub's live parcels would
+ * otherwise crowd the old releases off its page. A hub's full history is T-174's handover log, not this.
+ */
+export function useRecentHandovers() {
+  const client = useApiClient();
+  return useQuery({
+    queryKey: [...PARCELS_KEY, 'handovers'],
+    queryFn: () => client.call(listParkAgentParcels, { query: { status: 'RELEASED', limit: 20 } }),
+    staleTime: 10_000,
+  });
+}
+
 export function parcelsOf(data: { items: ParkParcel[] } | undefined): ParkParcel[] {
   return data?.items ?? [];
 }

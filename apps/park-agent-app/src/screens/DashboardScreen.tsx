@@ -5,7 +5,7 @@ import { ScreenFooter } from '../components/ScreenFooter';
 import { StatCell } from '../components/StatCell';
 import { ParcelRow } from '../components/ParcelRow';
 import { groupParcels } from '../hubs/dashboard';
-import { parcelsOf, useAgentParcels, useHub } from '../hubs/HubProvider';
+import { parcelsOf, useAgentParcels, useHub, useRecentHandovers } from '../hubs/HubProvider';
 import { useOnline } from '../queue/ActionProvider';
 
 const SECTIONS = [
@@ -19,6 +19,7 @@ const SECTIONS = [
 export function DashboardScreen(): React.JSX.Element {
   const { assignment, can } = useHub();
   const parcels = useAgentParcels();
+  const handovers = useRecentHandovers();
   const online = useOnline();
   const hubId = assignment.hub.id;
 
@@ -53,7 +54,10 @@ export function DashboardScreen(): React.JSX.Element {
     );
   } else {
     const all = parcelsOf(parcels.data);
-    const groups = groupParcels(all, hubId);
+    const groups = {
+      ...groupParcels(all, hubId),
+      handoverLog: groupParcels(parcelsOf(handovers.data), hubId).handoverLog,
+    };
     const total = parcels.data?.total ?? all.length;
     const handoverShown = groups.handoverLog.slice(0, 5);
     body = (
@@ -68,18 +72,21 @@ export function DashboardScreen(): React.JSX.Element {
             Showing the latest {all.length} parcels of {total}.
           </Banner>
         )}
-        <div className="mb-[16px] grid grid-cols-2 gap-[8px]">
+        <div className="mb-[16px] grid grid-cols-3 gap-[8px]">
           <StatCell label="Arriving" value={groups.arriving.length} />
           <StatCell label="Awaiting pickup" value={groups.awaitingPickup.length} />
           <StatCell label="Exceptions" value={groups.exceptions.length} />
-          <StatCell label="Handed over" value={groups.handoverLog.length} />
         </div>
         {SECTIONS.map(({ key, label, empty }) => {
           const rows = key === 'handoverLog' ? handoverShown : groups[key];
           return (
             <section key={key} aria-label={label}>
               <SectionLabel>{label}</SectionLabel>
-              {rows.length === 0 ? (
+              {key === 'handoverLog' && handovers.isError ? (
+                <p className="mb-[14px] text-[12px] text-slate">
+                  The handover log did not load. Try again in a moment.
+                </p>
+              ) : rows.length === 0 ? (
                 <p className="mb-[14px] text-[12px] text-slate">{empty}</p>
               ) : (
                 rows.map((parcel) => <ParcelRow key={parcel.id} parcel={parcel} />)

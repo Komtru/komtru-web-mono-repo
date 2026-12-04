@@ -83,7 +83,7 @@ export function PhotoCapture({
         onClick={() => input.current?.click()}
       >
         {state.kind === 'uploading'
-          ? 'Uploading photo…'
+          ? 'Uploading and checking the photo…'
           : state.kind === 'ready'
             ? 'Retake photo'
             : state.kind === 'failed'

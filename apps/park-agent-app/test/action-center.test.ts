@@ -3,7 +3,15 @@ import { describe, expect, it, vi } from 'vitest';
 import { createActionCenter } from '../src/queue/action-center';
 
 const id = (n: number) => `0190b0a0-0000-7000-8000-${String(n).padStart(12, '0')}`;
-const RESULT = { parcelId: id(1), status: 'AT_SOURCE_HUB', leg: 'SOURCE', hubId: id(2), replayed: false };
+const RESULT = {
+  parcelId: id(1),
+  status: 'AT_SOURCE_HUB',
+  leg: 'SOURCE',
+  hubId: id(2),
+  replayed: false,
+  finalHub: false,
+  caseId: null,
+};
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const problem = (status: number, extra: Record<string, unknown> = {}) =>

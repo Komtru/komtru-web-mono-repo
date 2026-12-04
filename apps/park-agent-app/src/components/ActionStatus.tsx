@@ -10,10 +10,13 @@ import type { ActionState } from '../queue/action-center';
 export function ActionStatus({
   action,
   what,
+  note,
 }: {
   action: ActionState;
   /** Past-tense subject, for example "The arrival". */
   what: string;
+  /** Said under a queued or retrying action, for what is at stake while it waits. */
+  note?: string;
 }): React.JSX.Element | null {
   switch (action.status) {
     case 'queued':
@@ -21,12 +24,14 @@ export function ActionStatus({
         <Banner tone="warning" title="Waiting to send">
           {what} is on this phone and has not reached Komtru yet. It will send by itself when you have a line.
           Keep this screen or come back to it.
+          {note === undefined ? '' : ` ${note}`}
         </Banner>
       );
     case 'retrying':
       return (
         <Banner tone="warning" title="Trying again">
           {what} has not reached Komtru yet. The connection is poor, so we keep trying.
+          {note === undefined ? '' : ` ${note}`}
         </Banner>
       );
     case 'confirmed':

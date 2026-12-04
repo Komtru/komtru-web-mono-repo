@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DashboardScreen } from '../src/screens/DashboardScreen';
 import { expectNoAxeViolations } from './axe';
 import {
+  type Handler,
   HUB_A,
   assignment,
   json,
@@ -28,8 +29,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const list = (items: ReturnType<typeof parcel>[]) =>
-  on('GET', '/park/agent/parcels', () => json({ items, page: 1, limit: 100, total: items.length }));
+// Answers as the server does: the status filter narrows, and the unfiltered list carries every status.
+const list =
+  (items: ReturnType<typeof parcel>[]): Handler =>
+  (url, init) => {
+    if (init.method !== undefined && init.method !== 'GET') return undefined;
+    if (!url.pathname.endsWith('/park/agent/parcels')) return undefined;
+    const status = url.searchParams.get('status');
+    const rows = status === null ? items : items.filter((p) => p.status === status);
+    return json({ items: rows, page: 1, limit: 100, total: rows.length });
+  };
 
 describe('the hub dashboard (U1)', () => {
   it('draws Arriving, Awaiting pickup, Exceptions and the handover log, in that order', async () => {
@@ -50,6 +59,15 @@ describe('the hub dashboard (U1)', () => {
     expect(within(screen.getByRole('region', { name: 'Exceptions' })).getByText('KMT-HELD')).toBeTruthy();
     expect(container.textContent).not.toMatch(/₦|\bNGN\b|earnings|balance|payout|fee/i);
     await expectNoAxeViolations(container);
+  });
+
+  it('reads the handover log on its own, so old releases are not crowded off the page', async () => {
+    const p = platform([list([parcel('RELEASED', { tradeCode: 'KMT-OLD-RELEASE' }), parcel('IN_TRANSIT')])]);
+    client = p.client;
+    renderFrame(client, <DashboardScreen />);
+    expect(await screen.findByText('KMT-OLD-RELEASE')).toBeTruthy();
+    const asked = p.fetchMock.mock.calls.map((call) => String((call as unknown as [string])[0]));
+    expect(asked.some((url) => url.includes('status=RELEASED'))).toBe(true);
   });
 
   it('shows only the hub on screen', async () => {

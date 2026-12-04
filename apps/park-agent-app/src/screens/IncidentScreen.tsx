@@ -82,7 +82,7 @@ export function IncidentScreen({
         </Banner>
         {caseId !== null && (
           <p className="mb-[16px] text-[11px] text-slate">
-            Incident ID <span className="font-mono">{caseId}</span>
+            Case reference <span className="font-mono">{caseId}</span>
           </p>
         )}
         <Button asChild variant="secondary">

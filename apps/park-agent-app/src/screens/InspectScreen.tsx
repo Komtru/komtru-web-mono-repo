@@ -9,13 +9,12 @@ import {
   SectionLabel,
   Skeleton,
   StatusHero,
-  TermList,
-  TermRow,
   TextArea,
 } from '@komtru/ui-kit';
 import { useState } from 'react';
 import { ActionStatus } from '../components/ActionStatus';
 import { ScreenFooter } from '../components/ScreenFooter';
+import { HoldNotice } from '../components/HoldNotice';
 import { PhotoCapture } from '../components/PhotoCapture';
 import { useHub } from '../hubs/HubProvider';
 import { canInspectParcel } from '../hubs/permissions';
@@ -102,34 +101,7 @@ export function InspectScreen({ id }: { id: string }): React.JSX.Element {
   if (result !== undefined) {
     const held = result.status === 'EXCEPTION' || result.caseId !== null;
     if (held) {
-      return (
-        <>
-          <StatusHero tone="warning" title={seal === 'TAMPERED' ? 'Tampering logged' : 'Damage logged'}>
-            {code} is on hold — neither released to the buyer nor returned to the seller until TrustOps
-            reviews your photo and notes.
-          </StatusHero>
-          <Banner tone="warning" title="This parcel is now locked at your hub">
-            Don&apos;t hand it to anyone — including the buyer — until you see it marked &quot;Cleared for
-            pickup&quot; here.
-          </Banner>
-          <SectionLabel>What happens next</SectionLabel>
-          <TermList aria-label="What happens next" className="mb-[16px]">
-            <TermRow label="Buyer & seller">Both notified automatically</TermRow>
-            <TermRow label="Escrow">Stays protected either way</TermRow>
-            <TermRow label="Your role">Nothing further — TrustOps takes it from here</TermRow>
-          </TermList>
-          {result.caseId !== null && (
-            <p className="mb-[16px] text-[11px] text-slate">
-              Incident ID <span className="font-mono">{result.caseId}</span>
-            </p>
-          )}
-          <Button asChild variant="secondary">
-            <a href="/" className="block text-center no-underline">
-              Back to Hub Dashboard
-            </a>
-          </Button>
-        </>
-      );
+      return <HoldNotice code={code} caseId={result.caseId} tampered={seal === 'TAMPERED'} />;
     }
     return (
       <>

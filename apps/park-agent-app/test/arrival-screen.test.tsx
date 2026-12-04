@@ -35,7 +35,15 @@ const COMING = parcel('IN_TRANSIT', { tradeCode: 'KMT-1111111-NG', leg: 'DESTINA
 const list = on('GET', '/park/agent/parcels', () =>
   json({ items: [DROP, COMING], page: 1, limit: 100, total: 2 }),
 );
-const RESULT = { parcelId: id(7), status: 'AT_SOURCE_HUB', leg: 'SOURCE', hubId: HUB_A, replayed: false };
+const RESULT = {
+  parcelId: id(7),
+  status: 'AT_SOURCE_HUB',
+  leg: 'SOURCE',
+  hubId: HUB_A,
+  replayed: false,
+  finalHub: false,
+  caseId: null,
+};
 
 const type = async (label: string | RegExp, value: string) => {
   fireEvent.change(await screen.findByLabelText(label), { target: { value } });
@@ -123,6 +131,59 @@ describe('log arrival (U2)', () => {
     await waitFor(() => {
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Confirm arrival' }).disabled).toBe(false);
     });
+  });
+
+  it('draws U6 from an arrival the server froze, with the case reference', async () => {
+    client = platform([
+      list,
+      on('POST', '/park/agent/arrivals', () =>
+        json({ ...RESULT, status: 'EXCEPTION', leg: 'DESTINATION', finalHub: true, caseId: id(55) }),
+      ),
+    ]).client;
+    renderFrame(client, <ArrivalScreen />);
+    await type(/Trade code or waybill/, 'KMT-1111111-NG');
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm arrival' }));
+    expect(await screen.findByText('Damage logged')).toBeTruthy();
+    expect(screen.getByText('This parcel is now locked at your hub')).toBeTruthy();
+    expect(screen.getByText(id(55))).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Start inspection' })).toBeNull();
+  });
+
+  it('says where the buyer collects from the final-hub flag', async () => {
+    client = platform([
+      list,
+      on('POST', '/park/agent/arrivals', () => json({ ...RESULT, finalHub: true })),
+    ]).client;
+    renderFrame(client, <ArrivalScreen />);
+    await type(/Trade code or waybill/, 'KMT-1111111-NG');
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm arrival' }));
+    expect(await screen.findByText(/The buyer collects it here/)).toBeTruthy();
+  });
+
+  it('treats a 404 as "we do not have this one at this hub", never as "not yours"', async () => {
+    client = platform([
+      list,
+      on('POST', '/park/agent/arrivals', () => problem(404, 'NOT_FOUND', 'Not found')),
+    ]).client;
+    renderFrame(client, <ArrivalScreen />);
+    await type(/Trade code or waybill/, 'KMT-9999999-NG');
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm arrival' }));
+    expect(await screen.findByText("We don't have this one at this hub")).toBeTruthy();
+    expect(screen.queryByText(/not yours|forbidden|not allowed/i)).toBeNull();
+  });
+
+  it('tells the agent a PIN is pending while it waits, and locks the form so it is not typed twice', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    client = platform([list]).client;
+    renderFrame(client, <ArrivalScreen />);
+    await type(/Trade code or waybill/, 'KMT-7398512-NG');
+    await screen.findByText(/seller drop-off/);
+    await type("Seller's drop-off PIN", '0421');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm arrival' }));
+    expect(await screen.findByText(/which Komtru has not checked yet/)).toBeTruthy();
+    expect(screen.getByText(/do not type it again/)).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>("Seller's drop-off PIN").disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Waiting to send…' }).disabled).toBe(true);
   });
 
   it('hides the whole screen from an agent without can_receive', async () => {

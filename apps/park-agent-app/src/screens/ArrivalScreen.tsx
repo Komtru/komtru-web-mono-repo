@@ -3,19 +3,36 @@
 import { Banner, Button, EmptyState, TextField } from '@komtru/ui-kit';
 import { useState } from 'react';
 import { ActionStatus } from '../components/ActionStatus';
+import { HoldNotice } from '../components/HoldNotice';
 import { ScreenFooter } from '../components/ScreenFooter';
 import { BarcodeScanner, type DetectorFactory } from '../components/BarcodeScanner';
 import { findByReference } from '../hubs/dashboard';
 import { parcelsOf, useAgentParcels, useHub } from '../hubs/HubProvider';
-import { useAction, useActions } from '../queue/ActionProvider';
+import { useAction, useActionSnapshot, useActions } from '../queue/ActionProvider';
 
 const PIN = /^[0-9]{4}$/;
 
+interface ArrivalOutcome {
+  parcelId: string | undefined;
+  held: boolean;
+  caseId: string | null;
+  finalHub: boolean;
+}
+
 /** The arrival call's answer, narrowed. The queue hands back `unknown`. */
-const parcelIdOf = (result: unknown): string | undefined =>
-  typeof result === 'object' && result !== null && 'parcelId' in result && typeof result.parcelId === 'string'
-    ? result.parcelId
-    : undefined;
+function outcomeOf(result: unknown): ArrivalOutcome {
+  const r = (typeof result === 'object' && result !== null ? result : {}) as Record<string, unknown>;
+  const caseId = typeof r['caseId'] === 'string' ? r['caseId'] : null;
+  return {
+    parcelId: typeof r['parcelId'] === 'string' ? r['parcelId'] : undefined,
+    held: r['status'] === 'EXCEPTION' || caseId !== null,
+    caseId,
+    finalHub: r['finalHub'] === true,
+  };
+}
+
+const PIN_PENDING_NOTE =
+  "It carries the seller's PIN, which Komtru has not checked yet. If the PIN is wrong it will use one of the three attempts when it sends, so do not type it again.";
 
 /**
  * U2. The agent scans or types the trade code (or the courier's waybill); a seller dropping a parcel off also
@@ -33,6 +50,7 @@ export function ArrivalScreen({ detectorFactory }: { detectorFactory?: DetectorF
   const [touched, setTouched] = useState(false);
   const [actionId, setActionId] = useState<string>();
   const action = useAction(actionId);
+  const snapshot = useActionSnapshot();
 
   if (!can.receive) {
     return (
@@ -55,6 +73,12 @@ export function ArrivalScreen({ detectorFactory }: { detectorFactory?: DetectorF
   const dropOff = known?.leg === 'SOURCE';
   const arrival = known?.leg === 'DESTINATION';
   const busy = action?.status === 'queued' || action?.status === 'retrying';
+  // An arrival from an earlier visit still waiting on this phone: typing a PIN again could spend a second attempt.
+  const waitingElsewhere =
+    !busy &&
+    Object.values(snapshot.actions).some(
+      (a) => a.endpoint === 'logParkArrival' && (a.status === 'queued' || a.status === 'retrying'),
+    );
   const confirmed = action?.status === 'confirmed';
 
   const referenceError =
@@ -75,14 +99,21 @@ export function ArrivalScreen({ detectorFactory }: { detectorFactory?: DetectorF
   };
 
   if (confirmed && action !== undefined) {
-    const parcelId = parcelIdOf(action.result);
+    const outcome = outcomeOf(action.result);
+    const parcelId = outcome.parcelId;
+    if (outcome.held) {
+      return <HoldNotice code={known?.tradeCode ?? reference.trim()} caseId={outcome.caseId} />;
+    }
     return (
       <>
         <ActionStatus action={action} what="The arrival" />
         <p className="mb-[16px] text-[12.5px] text-slate">
           {can.inspect
             ? 'Next, check the seal and take a photo before anyone can collect it.'
-            : 'The parcel is logged. An agent with inspection rights checks the seal next.'}
+            : 'The parcel is logged. An agent with inspection rights checks the seal next.'}{' '}
+          {outcome.finalHub
+            ? 'The buyer collects it here.'
+            : 'It goes on to another hub: this app does not hand it to the onward carrier yet.'}
         </p>
         <div className="flex flex-col gap-[8px]">
           {can.inspect && parcelId !== undefined && (
@@ -160,7 +191,18 @@ export function ArrivalScreen({ detectorFactory }: { detectorFactory?: DetectorF
           helper={pinError ?? 'Four digits. A wrong PIN uses up one of three attempts.'}
         />
       )}
-      {action?.status === 'rejected' && (
+      {waitingElsewhere && (
+        <Banner tone="warning" title="An arrival is still waiting to send">
+          One from this phone has not reached Komtru yet. Wait for it to send before logging another: a PIN
+          typed again could use up a second attempt.
+        </Banner>
+      )}
+      {action?.status === 'rejected' && action.failure?.status === 404 && (
+        <Banner tone="risk" title="We don't have this one at this hub">
+          Check the trade code or waybill, and that the parcel is meant for this hub. Nothing was recorded.
+        </Banner>
+      )}
+      {action?.status === 'rejected' && action.failure?.status !== 404 && (
         <>
           <ActionStatus action={action} what="The arrival" />
           {action.failure?.attemptsRemaining !== undefined && (
@@ -172,9 +214,15 @@ export function ArrivalScreen({ detectorFactory }: { detectorFactory?: DetectorF
           )}
         </>
       )}
-      {busy && action !== undefined && <ActionStatus action={action} what="The arrival" />}
+      {busy && action !== undefined && (
+        <ActionStatus
+          action={action}
+          what="The arrival"
+          {...(pin !== '' && !arrival ? { note: PIN_PENDING_NOTE } : {})}
+        />
+      )}
       <ScreenFooter>
-        <Button type="submit" form="arrival-form" disabled={busy}>
+        <Button type="submit" form="arrival-form" disabled={busy || waitingElsewhere}>
           {busy ? 'Waiting to send…' : 'Confirm arrival'}
         </Button>
       </ScreenFooter>

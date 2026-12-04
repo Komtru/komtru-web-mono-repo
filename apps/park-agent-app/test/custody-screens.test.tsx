@@ -70,7 +70,7 @@ const parcelRoutes = (p: ReturnType<typeof parcel>) => [
       expiresAt: '2026-12-01T10:00:00.000Z',
     }),
   ),
-  on('POST', /\/finalize$/, () => json({ fileId: PHOTO, uploadState: 'RECONCILING' }, 202)),
+  on('POST', /\/finalize$/, () => json({ fileId: PHOTO, hubId: HUB_A, uploadState: 'READY' }, 202)),
 ];
 
 beforeEach(() => {
