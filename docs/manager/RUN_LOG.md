@@ -6,6 +6,12 @@ cost and to find work to resume.
 
 ## Waiting on the owner
 
+- **F-038, three deviations from the reference, none of them guessable.** The feature is built and reachable; these are design calls.
+  - **The rating control is five stars; the reference draws Positive / Mixed / Negative.** T-102 stores a `smallint` constrained 1-5, the rate endpoint takes `stars`, and F-016's shipped Trust Passport already draws stars from live data. Three buttons would have to invent a mapping, and a "Mixed" stored as 3 would read back as three-of-five beside other people's genuine 4s. Shipped as the reference's segmented row with words under the stars (Bad/Poor/Mixed/Good/Great). **Recommendation: the reference changes, not the scale** — changing the scale now would rewrite what existing ratings mean. Both the reviewer and I reached this independently.
+  - **SR1's "What specifically went well?" tags are not built.** There is no column and no contract field for them, and T-127 says build no backend. Folding them into the free-text comment would put words in the seller's mouth. Say if they should exist, and they become a schema change.
+  - **The reference promises "can't be edited after 24 hours"; the platform has no edit route at all**, for a rating or a response, and a grace period is a rule nobody has set. The screens say honestly that a posted review cannot be changed. This one is the reference being wrong rather than the build.
+- **Should the rating invitation also be emailed?** It ships in-app and push only, following `tradeCatalogue.ts`'s rule that email is for where money moved or a clock is about to run — and with `MAILJET_SANDBOX=false`, an email on every completed trade felt like your call rather than a side effect. It is one block of copy if you want it.
+
 - **An identity-verified seller persona. This is now the single highest-leverage unblock on the board: it gates F-024, F-031's IE-03, F-082's per-day limit, F-083's sell-side filter and F-035's whole `stage` half.** Funding is refused until the seller is `IDENTITY_VERIFIED` (design §6.3; Q12 answered "yes, to protect payouts"), and the provisioner pins every persona at `CONTACT_VERIFIED`. **Relaxing the rule is not on the table — it is already your settled answer.** So the fixture has to meet the gate instead: level 2 needs a verified NIN or BVN _and_ a passed liveness check. The NIN half is drivable on staging; the liveness half is not, because VF1's selfie step is the Youverify browser SDK opening a real camera with **no file input, deliberately** (F-045), and staging has a real liveness provider configured. The ask is therefore to seal a passed liveness onto the seller persona, or pin its `verification_level` outright, and declare it in the registry row — the same bargain the provisioner already makes about passwords and handles, but about **money** this time, which is why it is yours. It also needs shell access to the staging host, which was refused in this session and which I have not worked around.
 - **Should F-024 still read `Done`?** My recommendation is no. Nobody has ever funded a trade on a deployed Komtru, no provider checkout has ever been issued, and for a money feature "unproven" is the material fact. Against that: the walk shows no defect, the refusal it hit is correct behaviour, and downgrading moves the headline from 33 to 32. The status vocabulary has no "staging check failed" value — adding one is a deliberate edit to a test-guarded list (`scripts/test/progress-tickets.test.ts`) — so I left `Done` in place with the full finding recorded against it rather than make that call unilaterally.
 - **Should the platform warn before two people author an agreement it cannot fund?** It knows the seller's verification level at proposal time, yet the refusal arrives at the buyer's last press, phrased about somebody else, with no way forward. Should the buyer be told earlier, and should the seller be told anything at all?
@@ -1257,3 +1263,33 @@ owner)` section. MVP features go 66 → 67; the headline reads **MVP 33/67 (49%)
 - The Paystack-iframe half of the new `pay` step has **never been exercised**, because no run has
   reached it. The code, the runbook and the record all say so. The first run that gets that far is the
   thing that proves it.
+
+## 2026-12-04 — F-038 leave a review, built the day it entered the MVP
+
+- The owner brought F-038 into the MVP and asked that it be **reachable**; built end to end and merged in
+  one cycle alongside the funding work. Implementer, opus reviewer, implementer resumed as its own fixer.
+  No migration. One backend route added, `GET /trades/:id/rating`, because the entry point could not
+  otherwise be drawn without computing the rating window on the device.
+- **The gap really was the asking.** Nothing in the platform had ever invited a review; there was no
+  notify template mentioning a rating. There is now, on trade completion, deep-linked to the form.
+- **The must-fix is the most instructive defect of the day.** A double-submit was answered "The terms
+  changed while you were looking" — `problemMessage` maps every CONFLICT to that — instead of "You have
+  already rated this trade". The implementer had reported this one _fixed_, as a bonus find. It was not:
+  the switch to `platformWords` only helps when the problem carries a `detail`, and both 409s passed
+  their sentence as the `title`. **And the test that proved it fixed was built on a response shape the
+  API cannot produce** — the server's title in the `detail` slot — so nothing would ever have gone red.
+  The reviewer proved it rather than inferring it, by feeding `platformWords` a correctly-shaped problem
+  and watching the wrong sentence come out.
+- **The lesson sharpens the one from the last three cycles.** F-061: a route scope no backend test
+  crossed. F-062: a subscriber name that crashed the process at boot. F-038: a _mock that was wrong_,
+  not merely permissive. A fixture is a claim about what the other side sends, and nobody was checking
+  that claim. Worth a convention: a fixture for a platform refusal should be built from the shape
+  `platform/errors.ts` actually writes, and a test asserting "we show the platform's words" is only
+  evidence if its fixture could have come off the wire.
+- Also caught before it shipped, F-061's shape exactly: the new route's `CONSUMER` scope was right but
+  unasserted, so flipping it to `PUBLIC` would have handed the other party's name and comment to anyone
+  holding a trade uuid with the whole backend suite still green.
+- Verified by the orchestrator rather than taken on report: `format.ts` untouched on the branch,
+  `platformWords`' condition, both 409 call sites before and after, the corrected fixture, the added
+  scope assertion, and the suites re-run here — **64 reputation tests** with infra on, **140 files and
+  1915 tests** in web-app-ui.
