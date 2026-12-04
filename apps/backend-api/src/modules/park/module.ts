@@ -28,7 +28,7 @@ import {
   parkParcelReleased,
 } from './domain/events.js';
 import type { CoverageDeps } from './services/coverage.service.js';
-import { invalidateCity } from './services/coverage.service.js';
+import { invalidateCity, invalidateHub } from './services/coverage.service.js';
 import type { CustodyDeps } from './services/custody.service.js';
 import { openRedirectionCases } from './services/parcel.service.js';
 import type { ParkPorts } from './services/ports.js';
@@ -108,10 +108,25 @@ export function createParkModule(): KomtruModule {
         },
       };
       // Login is acceptance: the agent's first logistics sign-in activates their hub assignment.
+      //
+      // And coverage follows it. A hub whose only release-capable agent had not signed in yet was not
+      // serviceable, and is from this update onwards (§7.8 counts ACTIVE assignments), so each hub the
+      // activation touched forgets its city. Without this the ship step tells a seller Park does not
+      // serve their city for up to the cache's 300 seconds after the hub became able to serve it.
+      //
+      // The forget is returned as after-commit work, not done inline: the activation is written by
+      // THIS transaction, so a forget before the commit lets the next reader miss, ask a database
+      // that cannot see the row yet, and cache the stale "no" all over again.
       ctx.events.subscribe({
         name: 'park.on-member-activated',
         event: logisticsMemberActivated,
-        handler: (event, tx) => onMemberActivated(tx, { memberId: event.payload.memberId }),
+        handler: async (event, tx) => {
+          const hubIds = await onMemberActivated(tx, { memberId: event.payload.memberId });
+          if (hubIds.length === 0) return;
+          return async () => {
+            for (const hubId of hubIds) await invalidateHub(coverage, hubId);
+          };
+        },
       });
 
       // --- T-093: what a custody event means to the trade behind the parcel --------------------
@@ -176,27 +191,31 @@ export function createParkModule(): KomtruModule {
       // A cached "Park serves Jos" has to stop being true the moment the Jos hub is suspended or
       // closed, so every hub event forgets its city. Each event carries the city, which is why none
       // of these needs a read.
+      //
+      // One name per subscriber, in the bus's own shape (`module.on-thing-happened`, ONE dot): the
+      // name is a BullMQ queue and a `processed_events` key, and the bus refuses anything else at
+      // subscribe time — which is at boot, in every process.
 
       const forgetCity = async ({ payload }: { payload: { cityId: string } }): Promise<void> => {
         await invalidateCity(coverage, payload.cityId);
       };
       ctx.events.subscribe({
-        name: 'park.coverage-cache.created',
+        name: 'park.forget-coverage-on-hub-created',
         event: parkHubCreated,
         handler: forgetCity,
       });
       ctx.events.subscribe({
-        name: 'park.coverage-cache.activated',
+        name: 'park.forget-coverage-on-hub-activated',
         event: parkHubActivated,
         handler: forgetCity,
       });
       ctx.events.subscribe({
-        name: 'park.coverage-cache.suspended',
+        name: 'park.forget-coverage-on-hub-suspended',
         event: parkHubSuspended,
         handler: forgetCity,
       });
       ctx.events.subscribe({
-        name: 'park.coverage-cache.lifecycle',
+        name: 'park.forget-coverage-on-hub-change',
         event: parkHubLifecycleChanged,
         handler: forgetCity,
       });
