@@ -6,6 +6,59 @@ cost and to find work to resume.
 
 ## Waiting on the owner
 
+### Answered by the owner, 2026-12-05
+
+Eight decisions, taken together. Each supersedes the parked question of the same name below.
+
+1. **The delivery charge is SHOWN but NOT held in escrow.** The seller's quoted charge appears on the
+   checkout labelled as paid to the seller separately and not protected, so the reference's line exists
+   and the buyer is told the truth, but escrow still holds item price + buyer protection fee only. No
+   `fees.yaml` entry, no column, no change to the funded total or the fee snapshot. This is a display and
+   copy change. It answers the same question raised under F-018, F-028 and F-068.
+
+2. **A courier sees a working set, and only once it has ACCEPTED the package.** On accept: the pickup
+   address, the delivery address, a short item description, and each party's FIRST NAME. Phone numbers are
+   revealed only at the pickup and the delivery step, not on the board. Before accept a company sees the
+   city and the item size and nothing else. This unblocks F-066, which is otherwise complete and unusable.
+
+3. **Inspection windows move into config, and the site follows the config.** A standard window plus named
+   per-category overrides live in a config file the way fees do; the database default reads from it; and the
+   marketing site, `HOME_FAQ` and the Help page are generated from the same source so they cannot drift
+   again. The site's published figures — 48h standard, 24h for the named categories — are confirmed as
+   intended. Until this lands the public site states a promise the platform does not encode.
+
+4. **A funding deadline exists, and it is 24 hours.** Set when terms are agreed, shown as a countdown, and
+   swept: an unfunded trade past its deadline becomes `EXPIRED` and both parties are told. Closes open gap
+   **O1**. Needs `trades.funding_deadline_at`, so it takes migration slot `0063`, and no other branch may
+   carry a migration while it is in flight.
+
+5. **The default logistics company cannot be disabled or renamed from the console.** `PATCH
+/admin/logistics/companies/:id` refuses with a 409 when the target is the `isDefault` company. Park is
+   pinned first on every seller's ship step, so one operator with `logistics.manage` could otherwise take
+   Komtru's own hub network out of the product in a single click, with no reason recorded and no second
+   approver.
+
+6. **The rating scale stays five stars; the REFERENCE changes, not the platform.** Three buckets would need
+   an invented mapping, and a “Mixed” stored as 3 would read back as three-of-five beside other people's
+   genuine 4s — quietly changing what every existing rating means. Closes the first of F-038's three
+   deviations.
+
+7. **Build the two-hub Park journey now.** A Park trade is not restricted to one hub: the ship step gains an
+   origin hub and a parcel moves source hub → in transit → destination hub, which is the journey F-061's
+   receipt leg and the parcel state machine were already built for. This makes
+   `AT_DESTINATION_HUB` reachable instead of dead, and makes cross-city Park — the point of a motor-park
+   network — real. It is new feature work, not a fix.
+
+8. **The payment provider is given the payer's own email address.** **Correction recorded on the day: this
+   is ALREADY what the platform does** — `charge.service.ts:200` reads `buyerEmail(db, input.userId)` and
+   sends the signed-in buyer's own address, and it refuses to charge an account that has none. There is no
+   placeholder anywhere in the live path. The question was only ever about TEST personas, whose
+   `@komtru.invalid` addresses Paystack rejects outright (`.example` and `.test` too, confirmed by curl).
+   So: a test persona that must pay carries an address that genuinely belongs to its account, rather than a
+   per-call override that diverges from it. **Consequence to keep in view:** staging sends real email
+   (`MAILJET_SANDBOX=false`), so any deliverable address on a staging persona will really be emailed, and
+   `assertSafeRecipient` must be widened deliberately rather than by accident.
+
 - **Paystack refuses `@komtru.invalid` as a payer address, so no staging run can ever fund a trade until the buyer persona's address changes.** Confirmed by curl: `.invalid`, `.example` and `.test` are all rejected as "not a valid email". The local walk pays as `staging-check-buyer@example.com` through a new `localEmail` on the persona; the staging registry was left untouched, because changing it touches the "nobody real is messaged" rule that `assertSafeRecipient` enforces. `example.com` is IANA-reserved and reaches nobody, so it is probably the right answer — but it is a change to a safety rule and therefore yours.
 
 - **F-038, three deviations from the reference, none of them guessable.** The feature is built and reachable; these are design calls.
