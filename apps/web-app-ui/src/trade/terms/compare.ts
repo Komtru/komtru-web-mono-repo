@@ -8,7 +8,7 @@
 import type { TradeView } from '@komtru/api-client';
 import type { TradeTermsVersion } from '@komtru/shared-types';
 import type { VersionStep } from '@komtru/ui-kit';
-import { addressLine, hoursLabel, naira, nairaShort } from '../format';
+import { addressLine, hoursLabel, nairaShort } from '../format';
 
 const record = (value: unknown): Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -21,6 +21,12 @@ const str = (value: unknown): string | undefined =>
  * How the item travels, read off ONE version rather than off the trade. `readRequest` answers the same
  * question for the current terms; a superseded version needs the same reading of its own snapshot, because
  * the whole point of the comparison is that the two can differ.
+ *
+ * It says it in `readRequest`'s own words — "Courier · <street, landmark>", the street alone when no mode
+ * was chosen — because `TermsRows` draws that same trade's delivery as the street too, and a comparison that
+ * worded it differently would read as a change where there is none. The address is not decoration here: a
+ * counter may change it (`counterBodySchema` takes an `addressId`), and a line that left it out rendered two
+ * different addresses as the same string, so a moved delivery produced no difference to see.
  */
 export function versionDelivery(version: TradeTermsVersion): string {
   const spec = record(version.itemSpec);
@@ -28,16 +34,45 @@ export function versionDelivery(version: TradeTermsVersion): string {
   if (spec.deliveryMode === 'PARK') return `Park · ${parkName ?? 'the chosen Park'}`;
   const charge = str(spec.deliveryChargeMinor);
   if (spec.deliveryMode === 'COURIER') {
-    return ['Courier', charge === undefined ? undefined : naira(charge)].filter(Boolean).join(' · ');
+    // The quoted charge, when the seller has named one, after the address it is being charged to reach.
+    return [
+      'Courier',
+      addressLine(version.deliveryAddress),
+      charge === undefined ? undefined : nairaShort(charge),
+    ]
+      .filter(Boolean)
+      .join(' · ');
   }
   return version.deliveryAddress === null ? 'To be arranged' : addressLine(version.deliveryAddress);
 }
 
-/** The three terms the reference compares, in its order. */
-export const versionTerms = (version: TradeTermsVersion): { label: string; value: string }[] => [
+/** Where the seller is sending it from, as `readRequest`'s `sellerLocation` words it. */
+const versionShipsFrom = (version: TradeTermsVersion): string =>
+  version.shipsFromAddress === null ? 'Not given yet' : addressLine(version.shipsFromAddress);
+
+/**
+ * The three terms the reference compares, in its order — plus "Ships from" when the pair being compared
+ * disagree about it.
+ *
+ * Why those three and not every field on a version:
+ * - `inspectionWindowHours` and `deliveryGraceHours` are copied forward verbatim by the platform
+ *   (`insertNextVersion` in `proposal.service.ts`), so no counter can ever move them. Inspection is still
+ *   drawn, because the reference draws it; grace hours are left out — a row that can never differ in a
+ *   comparison is noise. If a later ticket lets a counter change either, this is the function to revisit.
+ * - `shipsFromAddress` CAN move: a seller's counter sends an `addressId`, and the platform snapshots it as
+ *   the seller's own side of the terms. So it is compared — but only when it actually changed, so the usual
+ *   counter keeps the reference's three rows.
+ * - `itemSpec` is free-form beyond the delivery keys read above, so a change to, say, the condition shows
+ *   up only in the item card, not as a row here. That is the reference's shape, not an oversight.
+ */
+export const versionTerms = (
+  version: TradeTermsVersion,
+  options: { shipsFrom?: boolean } = {},
+): { label: string; value: string }[] => [
   { label: 'Item price', value: nairaShort(version.itemAmountMinor) },
   { label: 'Delivery', value: versionDelivery(version) },
   { label: 'Inspection', value: hoursLabel(version.inspectionWindowHours) },
+  ...(options.shipsFrom === true ? [{ label: 'Ships from', value: versionShipsFrom(version) }] : []),
 ];
 
 export interface ComparisonRow {
@@ -52,6 +87,12 @@ export interface Comparison {
   yours: TradeTermsVersion;
   /** The version the trade points at: the counter waiting to be answered. */
   theirs: TradeTermsVersion;
+  /**
+   * The outer two columns, built here rather than in the screen so all three columns carry the same labels
+   * in the same order: a "Ships from" row on one side and not the other would put the rows out of step.
+   */
+  yourTerms: { label: string; value: string }[];
+  theirTerms: { label: string; value: string }[];
   rows: ComparisonRow[];
   /** Oldest first, as the reference's "Version history" draws it. */
   steps: VersionStep[];
@@ -78,9 +119,12 @@ export function counterComparison(
   );
   if (yours === undefined) return undefined;
 
-  const mine = versionTerms(yours);
-  const rows = versionTerms(theirs).map((row, index) => {
-    const before = mine[index]?.value;
+  // Only when the seller's counter moved their own side; see `versionTerms`.
+  const shipsFrom = versionShipsFrom(yours) !== versionShipsFrom(theirs);
+  const yourTerms = versionTerms(yours, { shipsFrom });
+  const theirTerms = versionTerms(theirs, { shipsFrom });
+  const rows = theirTerms.map((row, index) => {
+    const before = yourTerms[index]?.value;
     return { label: row.label, before: before === row.value ? undefined : before, after: row.value };
   });
 
@@ -100,5 +144,5 @@ export function counterComparison(
     state: version.current ? 'active' : 'done',
   }));
 
-  return { yours, theirs, rows, steps };
+  return { yours, theirs, yourTerms, theirTerms, rows, steps };
 }

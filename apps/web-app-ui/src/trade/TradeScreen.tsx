@@ -39,7 +39,7 @@ import { BuyerChoose } from './create/BuyerChoose';
 import { isRequestShaped, isRequestSpec, isSellerOffer } from './create/request';
 import { SellerRequest } from './create/SellerRequest';
 import { ProofUpload } from './ProofUpload';
-import { CounterComparison } from './terms/CounterComparison';
+import { CounterComparison, useComparison } from './terms/CounterComparison';
 import { TradeExpired } from './terms/TradeExpired';
 import { TradeCancelled } from './cancel/TradeCancelled';
 import { WithdrawalRecorded } from './lifecycle/WithdrawalRecorded';
@@ -142,6 +142,10 @@ function AnswerProposal({ trade }: { trade: TradeView }): React.JSX.Element {
   // A version past the first that the OTHER side wrote: a counter the reader has to answer (DX-13).
   const counter =
     trade.terms !== null && trade.terms.versionNumber > 1 && trade.terms.proposedByRole !== trade.yourRole;
+  // Whether the differences are actually drawn. `CounterComparison` falls back to the plain list whenever it
+  // cannot pair two versions — still loading, the read failed, the reader's own version is off the loaded
+  // page — and a banner telling them to review differences that are not on the screen sends them looking.
+  const differences = useComparison(trade) !== undefined;
   const accept = useAcceptTrade();
   const decline = useDeclineTrade();
   // The standard this trade froze, by its own id: still the one it froze after a newer one is published.
@@ -269,7 +273,9 @@ function AnswerProposal({ trade }: { trade: TradeView }): React.JSX.Element {
     >
       <NoteBanner>
         {counter
-          ? `The ${selling ? 'buyer' : 'seller'} changed the terms. Review the differences before you respond.`
+          ? `The ${selling ? 'buyer' : 'seller'} changed the terms. ${
+              differences ? 'Review the differences' : 'Review the terms'
+            } before you respond.`
           : selling
             ? 'A buyer wants this from you. Review the terms, then accept, change them or decline.'
             : 'A seller proposed these terms. Review them, then accept, change them or decline.'}

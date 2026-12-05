@@ -27,6 +27,10 @@ const api = vi.hoisted(() => ({ call: vi.fn<CallFn>() }));
 
 const SPEC = { brand: 'Apple', model: 'iPhone 13 Pro', condition: 'Sealed box' };
 const TO = { street: '5 Adeola Odeku', landmark: 'Victoria Island', recipient: 'Amaka B.' };
+const TO_INSTEAD = { street: '9 Bourdillon Road', landmark: 'Ikoyi', recipient: 'Amaka B.' };
+const COURIER = { ...SPEC, deliveryMode: 'COURIER' };
+const FROM = { street: '14 Marina Road', landmark: 'Lagos Island' };
+const FROM_INSTEAD = { street: '4 Allen Avenue', landmark: 'Ikeja' };
 
 const version = (n: number, over: Partial<TradeTermsVersion> = {}): TradeTermsVersion => ({
   versionId: id(40 + n),
@@ -79,6 +83,53 @@ const asBuyer = () => ({
   ],
 });
 
+/**
+ * The seller reading a buyer's counter that moved only the delivery address. `counterBodySchema` lets a
+ * counter change exactly four things and `addressId` is one of them, so this is a counter the platform
+ * really sends — and on a courier trade it used to render as no change at all.
+ */
+const addressMoved = () => ({
+  trade: tradeView({
+    yourRole: 'SELLER',
+    initiatorRole: 'SELLER',
+    statusRevision: 3,
+    terms: {
+      versionId: id(42),
+      versionNumber: 2,
+      proposedByRole: 'BUYER',
+      itemAmountMinor: '46000000',
+      currency: 'NGN',
+      itemSpec: COURIER,
+      inspectionWindowHours: 48,
+      deliveryGraceHours: 24,
+      deliveryAddress: TO_INSTEAD,
+      shipsFromAddress: FROM,
+      createdAt: '2026-11-09T09:30:00.000Z',
+    },
+  }),
+  versions: [
+    version(2, {
+      proposedByRole: 'BUYER',
+      proposedByYou: false,
+      itemAmountMinor: '46000000',
+      itemSpec: COURIER,
+      deliveryAddress: TO_INSTEAD,
+      shipsFromAddress: FROM,
+      current: true,
+      supersededAt: null,
+      createdAt: '2026-11-09T09:30:00.000Z',
+    }),
+    version(1, {
+      proposedByRole: 'SELLER',
+      proposedByYou: true,
+      itemAmountMinor: '46000000',
+      itemSpec: COURIER,
+      deliveryAddress: TO,
+      shipsFromAddress: FROM,
+    }),
+  ],
+});
+
 describe('the counter comparison (DX-13)', () => {
   it('pairs the reader’s own last version with the counter that answered it', () => {
     const { trade, versions } = asBuyer();
@@ -124,13 +175,64 @@ describe('the counter comparison (DX-13)', () => {
   });
 
   it('reads a version’s delivery from the version itself, not from the trade', () => {
-    expect(versionDelivery(version(1, { itemSpec: { ...SPEC, deliveryMode: 'COURIER' } }))).toContain(
-      'Courier',
+    // `toBe`, not `toContain`: the address is the half of this line that a counter can change, and an
+    // assertion that only looked for the word "Courier" is what let a missing address through.
+    expect(versionDelivery(version(1, { itemSpec: COURIER }))).toBe(
+      'Courier · 5 Adeola Odeku, Victoria Island',
     );
     expect(
       versionDelivery(version(1, { itemSpec: { ...SPEC, deliveryMode: 'PARK', parkName: 'Jos Central' } })),
     ).toBe('Park · Jos Central');
     expect(versionDelivery(version(1, { deliveryAddress: null }))).toBe('To be arranged');
+  });
+
+  it('says where a courier is taking it in the same words as the terms list', () => {
+    // `readRequest` writes "Courier · <street, landmark>" and `TermsRows` writes the street; one version's
+    // delivery is read the same way, or the comparison and the plain list disagree about the same trade.
+    expect(versionDelivery(version(1, { itemSpec: COURIER, deliveryAddress: null }))).toBe(
+      'Courier · No address on this version',
+    );
+    // The charge a seller quoted is part of the delivery term, so it stays readable after the address.
+    expect(versionDelivery(version(1, { itemSpec: { ...COURIER, deliveryChargeMinor: '350000' } }))).toBe(
+      'Courier · 5 Adeola Odeku, Victoria Island · ₦3,500',
+    );
+  });
+
+  it('marks a moved delivery address as a difference', () => {
+    const { trade, versions } = addressMoved();
+    const rows = counterComparison(versions, trade)?.rows ?? [];
+    expect(rows[1]).toMatchObject({
+      label: 'Delivery',
+      before: 'Courier · 5 Adeola Odeku, Victoria Island',
+      after: 'Courier · 9 Bourdillon Road, Ikoyi',
+    });
+    // The price and the window were not touched, so only the address is struck through.
+    expect(rows[0]?.before).toBeUndefined();
+    expect(rows[2]?.before).toBeUndefined();
+  });
+
+  it('compares where the item ships from when a seller’s counter moved it', () => {
+    const { trade, versions } = asBuyer();
+    const moved = [
+      { ...versions[0]!, shipsFromAddress: FROM_INSTEAD },
+      { ...versions[1]!, shipsFromAddress: FROM },
+    ];
+    const comparison = counterComparison(moved, trade);
+    expect(comparison?.rows.map((row) => row.label)).toEqual([
+      'Item price',
+      'Delivery',
+      'Inspection',
+      'Ships from',
+    ]);
+    expect(comparison?.rows[3]).toMatchObject({
+      before: '14 Marina Road, Lagos Island',
+      after: '4 Allen Avenue, Ikeja',
+    });
+    // All three columns stay in step, or the reader compares rows that are not opposite each other.
+    expect(comparison?.yourTerms.map((row) => row.label)).toEqual(
+      comparison?.theirTerms.map((row) => row.label),
+    );
+    expect(comparison?.theirTerms[3]?.value).toBe('4 Allen Avenue, Ikeja');
   });
 });
 
@@ -168,9 +270,26 @@ describe('the counter comparison on screen', () => {
     expect(within(screen.getByLabelText('Your proposal')).getByText('₦452,000')).toBeTruthy();
     expect(within(screen.getByLabelText('If you accept')).getByText('₦460,000')).toBeTruthy();
     expect(screen.getByText('Version 2 becomes the agreement.')).toBeTruthy();
+    // The banner may promise differences, because a comparison is on screen to read them in.
+    expect(screen.getByText(/Review the differences before you respond/)).toBeTruthy();
   });
 
-  it('says so while the versions are loading, and offers a retry when they cannot be read', async () => {
+  it('says so while the versions are loading', async () => {
+    withCounter();
+    // The versions never answer, so the screen is read in the state it draws while it waits.
+    const answer = api.call.getMockImplementation();
+    api.call.mockImplementation((endpoint, input) =>
+      endpoint.path === '/trades/:id/terms/versions'
+        ? new Promise<unknown>(() => undefined)
+        : (answer?.(endpoint, input) ?? Promise.reject(new Error('no handler'))),
+    );
+    renderWithApi(api.call, <TradeScreen id={id(1)} />);
+    expect(await screen.findByLabelText('Terms of this trade')).toBeTruthy();
+    expect(screen.getByRole('status', { name: 'Loading the earlier versions' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Your proposal' })).toBeNull();
+  });
+
+  it('offers a retry when the versions cannot be read', async () => {
     withCounter({ 'GET /trades/:id/terms/versions': new Error('offline') });
     renderWithApi(api.call, <TradeScreen id={id(1)} />);
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
@@ -183,6 +302,9 @@ describe('the counter comparison on screen', () => {
     renderWithApi(api.call, <TradeScreen id={id(1)} />);
     expect(await screen.findByLabelText('Terms of this trade')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Your proposal' })).toBeNull();
+    // And it does not promise differences the reader cannot see.
+    expect(screen.queryByText(/Review the differences/)).toBeNull();
+    expect(screen.getByText(/Review the terms before you respond/)).toBeTruthy();
   });
 
   it('has no accessibility violations', async () => {

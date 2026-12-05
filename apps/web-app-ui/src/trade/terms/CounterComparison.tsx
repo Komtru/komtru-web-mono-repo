@@ -12,9 +12,24 @@ import { useTradeTermsVersions } from '@komtru/api-client/react';
 import { CounterDiffRow, SectionLabel, Skeleton, TermList, TermRow, VersionTimeline } from '@komtru/ui-kit';
 import { Panel } from '../workspace/layout';
 import { TermsRows } from '../parts';
-import { counterComparison, versionTerms } from './compare';
+import { counterComparison, type Comparison } from './compare';
 
 const roleWord = (role: 'BUYER' | 'SELLER'): string => (role === 'BUYER' ? 'Buyer' : 'Seller');
+
+/**
+ * The comparison this trade's versions make, or `undefined` while it cannot be drawn — still loading, failed,
+ * nothing to compare. `TradeScreen` reads it too, so the banner only promises differences when there are rows
+ * on screen to read them in; both calls share one query, so asking twice costs nothing.
+ */
+export function useComparison(trade: TradeView): Comparison | undefined {
+  const enabled = (trade.terms?.versionNumber ?? 1) > 1;
+  const versions = useTradeTermsVersions(trade.id, enabled);
+  if (!enabled || versions.data === undefined) return undefined;
+  return counterComparison(
+    versions.data.pages.flatMap((page) => page.items),
+    trade,
+  );
+}
 
 /**
  * The comparison, or the plain terms list when there is nothing to compare — an opening proposal, a trade
@@ -24,7 +39,7 @@ export function CounterComparison({ trade }: { trade: TradeView }): React.JSX.El
   // A first proposal answers nothing, so it never asks: the plain list is the whole screen.
   const enabled = (trade.terms?.versionNumber ?? 1) > 1;
   const versions = useTradeTermsVersions(trade.id, enabled);
-  const items = versions.data?.pages.flatMap((page) => page.items) ?? [];
+  const comparison = useComparison(trade);
   const plain = (
     <>
       <SectionLabel>
@@ -65,9 +80,8 @@ export function CounterComparison({ trade }: { trade: TradeView }): React.JSX.El
     );
   }
 
-  const comparison = counterComparison(items, trade);
   if (comparison === undefined) return plain;
-  const { yours, theirs, rows, steps } = comparison;
+  const { theirs, yourTerms, theirTerms, rows, steps } = comparison;
   const theirSide = `${roleWord(theirs.proposedByRole)}’s counter`;
 
   return (
@@ -75,7 +89,7 @@ export function CounterComparison({ trade }: { trade: TradeView }): React.JSX.El
       <div className="mb-[16px] grid gap-[16px] md:grid-cols-2 lg:grid-cols-3">
         <Panel title="Your proposal">
           <TermList aria-label="Your proposal">
-            {versionTerms(yours).map((row) => (
+            {yourTerms.map((row) => (
               <TermRow key={row.label} label={row.label}>
                 {row.value}
               </TermRow>
@@ -102,7 +116,7 @@ export function CounterComparison({ trade }: { trade: TradeView }): React.JSX.El
         </Panel>
         <Panel title="If you accept">
           <TermList aria-label="If you accept">
-            {versionTerms(theirs).map((row) => (
+            {theirTerms.map((row) => (
               <TermRow key={row.label} label={row.label}>
                 {row.value}
               </TermRow>
