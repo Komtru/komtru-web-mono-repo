@@ -12,6 +12,7 @@ import {
   comparisonSchema,
   disputeDetailSchema,
   listTradeRefunds,
+  listTradeTermsVersions,
   disputeSchema,
   merchantApplicationSchema,
   meSchema,
@@ -25,6 +26,7 @@ import {
   inspectionFor,
   merchantApplicationFor,
   paymentStatusFor,
+  TRADE_IDS,
   tradesFor,
 } from '../src/standin/fixtures.ts';
 import {
@@ -371,6 +373,45 @@ describe('the trade, account and dispute routes over HTTP', () => {
     expect(buyerStatuses).toContain('FUNDED');
     expect(buyerStatuses).toContain('INSPECTION');
     expect(buyerStatuses).toContain('DISPUTED');
+  });
+
+  it('serves the superseded terms versions DX-13 compares, newest first, and 404s a trade not yours', async () => {
+    const standin = await startStandin({ port: 0, log: () => undefined });
+    try {
+      const auth = await signedIn(standin.apiUrl, 'buyer', 'with-trades');
+      const url = `${standin.apiUrl}/trades/${TRADE_IDS.buyerCountered}/terms/versions`;
+      const response = await fetch(url, { headers: auth });
+      expect(response.status).toBe(200);
+      const body = listTradeTermsVersions.schema.response.parse(await response.json());
+      expect(body.items.map((v) => v.versionNumber)).toEqual([2, 1]);
+      // The seller countered the buyer's own proposal, so only version 1 is the reader's own.
+      expect(body.items.map((v) => v.proposedByYou)).toEqual([false, true]);
+      expect(body.items.map((v) => v.current)).toEqual([true, false]);
+      expect(BigInt(body.items[1]?.itemAmountMinor ?? '0')).toBeLessThan(
+        BigInt(body.items[0]?.itemAmountMinor ?? '0'),
+      );
+
+      const stranger = await signedIn(standin.apiUrl, 'seller', 'with-trades');
+      const notTheirs = await fetch(url, { headers: stranger });
+      expect(notTheirs.status).toBe(404);
+    } finally {
+      await standin.close();
+    }
+  });
+
+  it('holds one payment at VERIFYING, on a trade that is still awaiting payment (DX-16)', async () => {
+    const standin = await startStandin({ port: 0, log: () => undefined });
+    try {
+      const auth = await signedIn(standin.apiUrl, 'buyer', 'with-trades');
+      const url = `${standin.apiUrl}/trades/${TRADE_IDS.buyerVerifying}/payment/status`;
+      const status = paymentStatusSchema.parse(await (await fetch(url, { headers: auth })).json());
+      expect(status.displayState).toBe('VERIFYING');
+      expect(status.attempt?.confirmedAt).toBeNull();
+      const trade = tradesFor('buyer', 'with-trades').find((t) => t.id === TRADE_IDS.buyerVerifying);
+      expect(trade?.status).toBe('PENDING_PAYMENT');
+    } finally {
+      await standin.close();
+    }
   });
 
   it('answers a trade the person cannot see as not found, and an empty account with no trades', async () => {

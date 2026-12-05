@@ -29,6 +29,7 @@ import {
   payoutAccountsFor,
   payoutBanks,
   tradeActivityFor,
+  termsVersionsFor,
   payoutSummaryFor,
   payoutsFor,
   shipOptionsFor,
@@ -537,6 +538,16 @@ const ROUTES: readonly Route[] = [
     handle: ({ persona, scenario }, { id }) => {
       const read = deliveryDeadlineFor(persona.id, scenario, id ?? '');
       return read === null ? problem(404, 'Trade not found', id) : { status: 200, body: read };
+    },
+  },
+  {
+    // O2 (F-023, F-068): the superseded terms versions DX-13's comparison is drawn from.
+    method: 'GET',
+    path: '/trades/:id/terms/versions',
+    kind: 'consumer',
+    handle: ({ persona, scenario }, { id }) => {
+      const versions = termsVersionsFor(persona.id, scenario, id ?? '');
+      return versions === null ? problem(404, 'Trade not found', id) : page(versions);
     },
   },
   {
