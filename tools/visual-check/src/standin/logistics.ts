@@ -160,12 +160,48 @@ const PARK_COMPANY = {
   createdAt: '2026-09-01T09:00:00.000Z',
 };
 
+// F-066: what a courier is shown, and when. The rule is the backend's
+// (`modules/logistics/domain/disclosure.ts`) and the stand-in mirrors it rather than inventing a
+// payload, because the whole point of the portal's board is that it shows a city and no person.
+const PICKUP = {
+  city: 'Ikeja',
+  state: 'Lagos',
+  streetLine: '4 Allen Avenue, Ikeja',
+  landmark: 'Next to the pharmacy',
+  firstName: 'Tunde',
+};
+const DELIVERY = {
+  city: 'Lekki',
+  state: 'Lagos',
+  streetLine: '12 Admiralty Way, Lekki Phase 1',
+  landmark: 'Opposite the filling station',
+  firstName: 'Amaka',
+};
+
+/** A rejection drops back to the board: turning a job down must not keep what accepting showed. */
+const disclosureOf = (status: LogisticsPackage['status']): 'BOARD' | 'WORKING' =>
+  status === 'REQUESTED' || status === 'REJECTED' ? 'BOARD' : 'WORKING';
+
+/** The city and the state at both levels; everything that names a person waits for the accept. */
+const placeAt = (place: typeof PICKUP, level: 'BOARD' | 'WORKING') =>
+  level === 'WORKING'
+    ? { ...place }
+    : { city: place.city, state: place.state, streetLine: null, landmark: null, firstName: null };
+
 const pkg = (
   n: number,
   company: { id: string; name: string },
   status: LogisticsPackage['status'],
   over: Partial<LogisticsPackage> = {},
 ): LogisticsPackage => ({
+  disclosure: disclosureOf(status),
+  pickup: placeAt(PICKUP, disclosureOf(status)),
+  delivery: placeAt(DELIVERY, disclosureOf(status)),
+  // The size is shown on the board, the description only once the job is taken on.
+  item: {
+    size: 'Medium',
+    description: disclosureOf(status) === 'WORKING' ? 'Samsung Galaxy A34' : null,
+  },
   id: `0190b0a0-0000-7000-8000-0000000${(0xb00 + n).toString(16).padStart(5, '0')}`,
   tradeId: `0190b0a0-0000-7000-8000-0000000${(0xc00 + n).toString(16).padStart(5, '0')}`,
   tradeCode: `KMT-88${String(200 + n).padStart(3, '0')}-NG`,
