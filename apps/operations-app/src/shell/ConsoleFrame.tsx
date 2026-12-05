@@ -1,6 +1,8 @@
 'use client';
 
 import { Button, ConsoleShell, EmptyState, type NavItem } from '@komtru/ui-kit';
+import Link from 'next/link';
+import { forgetPersistedCache } from './persistence';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useMerchantAwaiting } from '../merchant/hooks';
@@ -60,20 +62,23 @@ export function ConsoleFrame({
 
   const leave = (): void => {
     void signOut().finally(() => {
-      // Everything cached belonged to the person who just left.
+      // Everything cached belonged to the person who just left. `clear()` empties the in-memory
+      // cache only — the persisted copy outlives it, and on a shared machine that is the next
+      // person opening the console to the last one's rail.
       queries.clear();
+      forgetPersistedCache();
       router.replace('/sign-in');
     });
   };
 
   const footer = (
     <>
-      <a href={ACCOUNT_HREF} title="My account" aria-label="My account" className={FOOTER_ITEM}>
+      <Link href={ACCOUNT_HREF} title="My account" aria-label="My account" className={FOOTER_ITEM}>
         <span aria-hidden className="inline-flex h-[16px] w-[16px] min-w-[16px] stroke-current">
           {ACCOUNT_ICON}
         </span>
         <span className="hidden lg:inline">My account</span>
-      </a>
+      </Link>
       <button type="button" title="Sign out" aria-label="Sign out" onClick={leave} className={FOOTER_ITEM}>
         <span aria-hidden className="inline-flex h-[16px] w-[16px] min-w-[16px] stroke-current">
           {SIGN_OUT_ICON}
@@ -115,6 +120,10 @@ export function ConsoleFrame({
   return (
     <ConsoleShell
       nav={nav}
+      // Client-side navigation. With a plain anchor every click in the console was a full document
+      // load, which empties the query cache and makes `useStaffViewer` ask `GET /admin/me` again
+      // before the rail can be drawn — the "Checking your access…" flash on every page change.
+      linkAs={Link}
       navFooter={footer}
       title={title}
       {...(description === undefined ? {} : { description })}

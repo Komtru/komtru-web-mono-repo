@@ -112,3 +112,54 @@ describe('ConsoleShell', () => {
     expect(container.firstElementChild?.className).not.toContain('min-h-[620px]');
   });
 });
+
+describe('ConsoleShell navigation', () => {
+  it('draws destinations as plain anchors by default', () => {
+    render(<ConsoleShell nav={NAV} title="All Park Hubs" />);
+    expect(screen.getByRole('link', { name: 'Overview' }).tagName).toBe('A');
+  });
+
+  // The console's rail used to be plain anchors with no way out, so every click in the console was
+  // a full document load: a new JS context, an empty query cache, and `GET /admin/me` again before
+  // the sidebar could be drawn. The shell cannot import `next/link` itself — `next` is an OPTIONAL
+  // peer of this package — so the app hands its own link component in.
+  it('routes through the link component it is given, so an app can navigate client-side', () => {
+    const seen: string[] = [];
+    function Link({
+      href,
+      children,
+      ...rest
+    }: {
+      href: string;
+      children: React.ReactNode;
+    } & React.AnchorHTMLAttributes<HTMLAnchorElement>): React.JSX.Element {
+      seen.push(href);
+      return (
+        <a data-client-side="yes" href={href} {...rest}>
+          {children}
+        </a>
+      );
+    }
+
+    render(<ConsoleShell nav={NAV} title="All Park Hubs" linkAs={Link} />);
+
+    expect(seen).toEqual(['/ops', '/ops/disputes', '/ops/park-agents']);
+    const overview = screen.getByRole('link', { name: 'Overview' });
+    expect(overview.getAttribute('data-client-side')).toBe('yes');
+    // Everything the plain anchor carried still has to arrive: the name, and the current marker.
+    expect(overview.getAttribute('title')).toBe('Overview');
+    expect(screen.getByRole('link', { name: 'Park Agents' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('still draws a destination with no href as a button, whatever link component is given', () => {
+    const Link = ({ children }: { children: React.ReactNode }): React.JSX.Element => <a>{children}</a>;
+    render(
+      <ConsoleShell
+        nav={[{ label: 'Collapse', icon: ICON, onSelect: () => undefined }]}
+        title="x"
+        linkAs={Link}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Collapse' })).toBeTruthy();
+  });
+});
