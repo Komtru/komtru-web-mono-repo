@@ -425,7 +425,8 @@ export async function recordRouteDenial(
     actor: StaffActor;
     route: string;
     permission: string | undefined;
-    reason: 'SCOPE' | 'PERMISSION';
+    /** T-103 added the third: a staff member tried to act while impersonating. */
+    reason: 'SCOPE' | 'PERMISSION' | 'IMPERSONATION_READ_ONLY';
     stated: string | undefined;
   },
 ): Promise<void> {
@@ -437,8 +438,64 @@ export async function recordRouteDenial(
       metadata: {
         route: input.route,
         permission: input.permission ?? null,
-        denied: input.reason === 'SCOPE' ? 'ROUTE_SCOPE' : 'ROUTE_PERMISSION',
+        denied: {
+          SCOPE: 'ROUTE_SCOPE',
+          PERMISSION: 'ROUTE_PERMISSION',
+          IMPERSONATION_READ_ONLY: 'IMPERSONATION_READ_ONLY',
+        }[input.reason],
       },
     }),
   );
+}
+
+// --- T-103's two ports -------------------------------------------------------------------------
+//
+// The admin module owns impersonation but owns no roster, by decision C2. These are the two
+// questions it has to ask identity, exported as plain functions so the arrow points one way:
+// admin imports identity, and identity knows nothing of admin.
+
+/** Is this person real, usable, and are they staff? Staff are refused; see domain/impersonation.ts. */
+export async function impersonationSubject(
+  tx: Tx,
+  userId: string,
+): Promise<{ userId: string; status: string; isStaff: boolean } | null> {
+  const found = await tx.execute<{ id: string; status: string; staff: boolean }>(sql`
+    SELECT u.id,
+           u.status,
+           EXISTS (
+             SELECT 1
+               FROM identity.admin_role_assignments a
+               JOIN identity.roles r ON r.code = a.role_code
+              WHERE a.user_id = u.id
+                AND a.revoked_at IS NULL
+                AND (a.expires_at IS NULL OR a.expires_at > now())
+                AND (NOT r.requires_dual_approval OR a.approved_by IS NOT NULL)
+           ) AS staff
+      FROM identity.users u
+     WHERE u.id = ${userId}
+  `);
+  const row = found.rows[0];
+  return row ? { userId: row.id, status: row.status, isStaff: row.staff } : null;
+}
+
+/**
+ * Tells the SUBJECT, in their own activity, that a staff member looked at their account.
+ *
+ * Here rather than in the admin module's own log because this row is a fact about that person's
+ * account, and the place a person reads their own history is `identity_audit_log`. The admin
+ * module writes its own row too; the duplication is the point.
+ */
+export async function recordImpersonationForSubject(
+  tx: Tx,
+  input: { staffUserId: string; subjectUserId: string; reason: string; event: 'STARTED' | 'ENDED' },
+): Promise<void> {
+  await writeAudit(tx, {
+    action:
+      input.event === 'STARTED' ? AUDIT_ACTIONS.IMPERSONATION_STARTED : AUDIT_ACTIONS.IMPERSONATION_ENDED,
+    outcome: 'SUCCESS',
+    actorType: 'STAFF',
+    actorUserId: input.staffUserId,
+    subjectUserId: input.subjectUserId,
+    metadata: { reason: input.reason },
+  });
 }

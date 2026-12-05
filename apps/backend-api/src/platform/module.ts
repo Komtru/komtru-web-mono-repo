@@ -68,6 +68,12 @@ export interface KomtruModule {
   resolveActor?: (req: Request) => Promise<Actor>;
   /** Told about each scope or permission 403, so identity can audit a refusal no handler saw. */
   onAccessDenied?: MountDeps['onDenied'];
+  /**
+   * Writes the `admin.admin_action_log` row for every STAFF request (T-103). At most one module
+   * may answer — the admin module does — and a registry with none simply does not keep the log,
+   * which is what a process serving no admin routes wants.
+   */
+  recordAdminAction?: MountDeps['onAdminAction'];
   /** Runs at process start, in registry order (e.g. subscribing to events). */
   start?: (ctx: ModuleContext) => Promise<void>;
   /** Runs at shutdown, in reverse registry order. */
@@ -94,12 +100,21 @@ export function mountModules(modules: KomtruModule[], deps: MountDeps): (router:
   }
   const resolveActor = deps.resolveActor ?? resolvers[0]?.resolveActor;
   const onDenied = deps.onDenied ?? resolvers[0]?.onAccessDenied;
+
+  const recorders = modules.filter((module) => module.recordAdminAction !== undefined);
+  if (recorders.length > 1) {
+    // Two admin logs is two partial accounts of what staff did, which is worse than one.
+    throw new Error(`more than one module records admin actions: ${recorders.map((m) => m.name).join(', ')}`);
+  }
+  const onAdminAction = deps.onAdminAction ?? recorders[0]?.recordAdminAction;
+
   return mountRoutes(
     modules.flatMap((module) => module.routes ?? []),
     {
       ...deps,
       ...(resolveActor ? { resolveActor } : {}),
       ...(onDenied ? { onDenied } : {}),
+      ...(onAdminAction ? { onAdminAction } : {}),
     },
   );
 }

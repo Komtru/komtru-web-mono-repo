@@ -319,6 +319,11 @@
       "tag": "0063_trade_funding_deadline",
       "when": 1796475975066,
       "sha256": "495124d32166c0281bfb8bd77e203f1260504dde40f685c1b964708bf7cea7ad"
+    },
+    {
+      "tag": "0064_admin_schema",
+      "when": 1796497258229,
+      "sha256": "e9b1b75c6438fc88c60a5e196a2f04cc222b53b5303b7d61c6d65cbe1c6833c5"
     }
   ]
 }

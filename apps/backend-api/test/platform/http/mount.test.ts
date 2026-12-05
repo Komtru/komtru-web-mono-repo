@@ -277,6 +277,9 @@ describe('mountRoutes scope and permission enforcement', () => {
       scope,
       summary: 'Probe',
       ...(permission ? { permission } : {}),
+      // Every STAFF route declares what it writes to the admin action log (T-103), and the
+      // registry refuses to start without it, so a staff probe has to carry one too.
+      ...(scope === 'STAFF' ? { adminAction: { name: 'ADMIN_PROBE', reason: 'NONE' as const } } : {}),
       schema: { response: item },
       handler: (ctx) => {
         seen?.(ctx.actor);

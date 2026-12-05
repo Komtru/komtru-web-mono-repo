@@ -98,6 +98,10 @@ export * from './domain/otp/challenge.js';
 export * from './domain/registration.js';
 export { resolvePrincipal, type PrincipalDeps } from './services/principal.service.js';
 export { bearerToken, createActorResolver } from './http/middleware.js';
+// T-103: the two questions the admin module asks identity. It owns the roster (C2).
+export { impersonationSubject, recordImpersonationForSubject } from './services/rbac.service.js';
+// T-103: the admin module stamps the same caller facts onto its own log.
+export { callerAgent, callerIp } from './http/controllers/request.js';
 export * from './domain/mfa/policy.js';
 export * from './domain/mfa/totp.js';
 export * from './domain/mfa/recovery-codes.js';
@@ -275,6 +279,12 @@ export interface IdentityAuthOptions {
   logger: Logger;
   /** T-086's `logistics_company_members` lookup. Absent means nobody has a membership yet. */
   companyMembership?: (db: Db, userId: string) => Promise<CompanyMembership | null>;
+  /**
+   * T-103: who this STAFF session is viewing the product as, wired by the registry from the admin
+   * module (identity cannot import admin: admin imports identity). Absent means no session is
+   * ever impersonating, which is right for a process with no admin module.
+   */
+  impersonating?: (db: Db, staffUserId: string) => Promise<string | null>;
   /** T-086: eligibility and login-is-acceptance for `/auth/logistics/*`. Absent means nobody may. */
   logisticsAccess?: LogisticsAccessPort;
   /**
@@ -348,6 +358,7 @@ export function createIdentityAuth(options: IdentityAuthOptions): IdentityAuth {
     epochs,
     logger,
     ...(options.companyMembership ? { companyMembership: options.companyMembership } : {}),
+    ...(options.impersonating ? { impersonating: options.impersonating } : {}),
   };
 
   // §S6 and §S9's pepper. Fails here, naming the variable, rather than at the first registration:

@@ -168,6 +168,7 @@ export function filesRoutes(deps: FilesHttpDeps): RouteDefinition[] {
       method: 'get',
       path: '/admin/files/:id',
       scope: 'STAFF',
+      adminAction: { name: 'ADMIN_FILES_READ', reason: 'NONE' },
       permission: 'audit.view',
       summary: 'A short-lived signed URL for a file a staff session may see',
       schema: { params: fileIdParams, response: retrievalSchema },
@@ -190,6 +191,7 @@ export function filesRoutes(deps: FilesHttpDeps): RouteDefinition[] {
       method: 'post',
       path: '/admin/files/:id/tombstone',
       scope: 'STAFF',
+      adminAction: { name: 'ADMIN_FILES_TOMBSTONE_SET', reason: 'REQUIRED' },
       permission: 'user.close',
       summary: 'Removes a file’s bytes and keeps its row resolvable',
       // A second tombstone is a no-op that returns the first one's reason, so there is nothing for an
@@ -218,6 +220,11 @@ export function filesRoutes(deps: FilesHttpDeps): RouteDefinition[] {
       method: 'post',
       path: '/admin/files/:id/grants',
       scope: 'STAFF',
+      adminAction: {
+        name: 'ADMIN_FILES_GRANTS_SET',
+        reason: 'NONE',
+        because: 'predates T-103; the console does not collect one on this route yet',
+      },
       permission: 'user.update',
       summary: 'Gives a user or a staff role access to a case file',
       // Idempotent on the live-grant index: a repeat returns the existing row.
@@ -237,6 +244,7 @@ export function filesRoutes(deps: FilesHttpDeps): RouteDefinition[] {
       method: 'get',
       path: '/admin/files/:id/grants',
       scope: 'STAFF',
+      adminAction: { name: 'ADMIN_FILES_GRANTS_READ', reason: 'NONE' },
       permission: 'audit.view',
       summary: 'Who currently has access to a case file',
       paginated: 'cursor',
@@ -253,6 +261,11 @@ export function filesRoutes(deps: FilesHttpDeps): RouteDefinition[] {
       method: 'delete',
       path: '/admin/files/:id/grants/:grantId',
       scope: 'STAFF',
+      adminAction: {
+        name: 'ADMIN_FILES_GRANTS_REMOVE',
+        reason: 'NONE',
+        because: 'predates T-103; the console does not collect one on this route yet',
+      },
       permission: 'user.update',
       summary: 'Takes a grantee’s access to a case file away',
       // Revoking a revoked grant is a 404, which is the same answer however many times it is sent.
@@ -266,6 +279,7 @@ export function filesRoutes(deps: FilesHttpDeps): RouteDefinition[] {
       method: 'get',
       path: '/admin/files/:id/access-log',
       scope: 'STAFF',
+      adminAction: { name: 'ADMIN_FILES_ACCESS_LOG_READ', reason: 'NONE' },
       permission: 'audit.view',
       summary: 'Who looked at this file, when, and whether they got it',
       paginated: 'cursor',
@@ -282,6 +296,7 @@ export function filesRoutes(deps: FilesHttpDeps): RouteDefinition[] {
       method: 'get',
       path: '/internal/storage-accounts',
       scope: 'STAFF',
+      adminAction: { name: 'ADMIN_INTERNAL_STORAGE_ACCOUNTS_READ', reason: 'NONE' },
       permission: 'audit.view',
       summary: 'Status and usage for every storage account',
       paginated: 'cursor',
@@ -302,6 +317,11 @@ export function filesRoutes(deps: FilesHttpDeps): RouteDefinition[] {
       method: 'post',
       path: '/internal/storage-accounts',
       scope: 'STAFF',
+      adminAction: {
+        name: 'ADMIN_INTERNAL_STORAGE_ACCOUNTS_SET',
+        reason: 'NONE',
+        because: 'predates T-103; the console does not collect one on this route yet',
+      },
       permission: 'role.grant',
       summary: 'Registers a newly provisioned storage account so rotation picks it up',
       // A repeat is a 409 on the label, cloud name or prefix, so a key would protect nothing.

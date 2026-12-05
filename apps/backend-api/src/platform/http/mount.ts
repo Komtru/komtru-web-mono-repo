@@ -41,7 +41,7 @@ export interface AccessDenial {
   route: RouteDefinition;
   actor: Actor;
   req: Request;
-  reason: 'SCOPE' | 'PERMISSION';
+  reason: 'SCOPE' | 'PERMISSION' | 'IMPERSONATION_READ_ONLY';
 }
 
 export interface MountDeps {
@@ -60,7 +60,78 @@ export interface MountDeps {
    * caller still gets their 403.
    */
   onDenied?: (denial: AccessDenial) => Promise<void>;
+  /**
+   * Told about every request to a STAFF route, with its outcome (T-103, M14). The admin module
+   * writes the `admin.admin_action_log` row; the platform decides *that* one is written, so no
+   * route can forget.
+   *
+   * **Not best-effort, unlike `onDenied`.** A failure here fails the request. An administrative
+   * action that happened with no record of it is the exact thing M14 exists to prevent, and
+   * "the log was down" is not a reason to let one through unrecorded.
+   */
+  onAdminAction?: (record: AdminActionRecord) => Promise<void>;
 }
+
+/** One admin request as the log receives it. Assembled by the mount; written by the admin module. */
+export interface AdminActionRecord {
+  route: RouteDefinition;
+  actor: Actor;
+  req: Request;
+  action: string;
+  outcome: 'SUCCESS' | 'FAILURE' | 'DENIED';
+  /** What the actor gave, on a route that requires one; null on a read. */
+  reason: string | null;
+  /** Named by the handler through `ctx.admin`. Never inferred from the path. */
+  subject: { type: string; id: string } | null;
+  metadata: Record<string, unknown> | null;
+}
+
+/**
+ * How a handler names what it acted on.
+ *
+ * The path cannot be trusted to say it — `/admin/users/:id/roles` acts on a user *and* a role, and
+ * plenty of admin routes carry no id at all — so the handler says, and says it explicitly.
+ */
+export interface AdminActionContext {
+  subject: (type: string, id: string) => void;
+  detail: (metadata: Record<string, unknown>) => void;
+}
+
+const adminContext = (): {
+  ctx: AdminActionContext;
+  read: () => Pick<AdminActionRecord, 'subject' | 'metadata'>;
+} => {
+  let subject: { type: string; id: string } | null = null;
+  let metadata: Record<string, unknown> | null = null;
+  return {
+    ctx: {
+      subject: (type, id) => {
+        subject = { type, id };
+      },
+      detail: (extra) => {
+        metadata = { ...(metadata ?? {}), ...extra };
+      },
+    },
+    read: () => ({ subject, metadata }),
+  };
+};
+
+/** 422 when a route that must be justified was called with no justification. */
+const reasonMissing = (): ApiError =>
+  new ApiError(
+    422,
+    'REASON_REQUIRED',
+    'This action needs a reason',
+    'Every administrative change is recorded with the reason it was made. Say why, and try again.',
+  );
+
+const reasonFrom = (body: unknown): string | null => {
+  if (typeof body !== 'object' || body === null) return null;
+  const value = (body as { reason?: unknown }).reason;
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length === 0 ? null : trimmed;
+};
 
 export { ANONYMOUS_ACTOR } from './principal.js';
 
@@ -98,7 +169,7 @@ function enforceAccess(
   route: RouteDefinition,
   actor: Actor,
   res: Response,
-): { denied: 'SCOPE' | 'PERMISSION' } | undefined {
+): { denied: AccessDenial['reason'] } | undefined {
   if (route.scope === 'PUBLIC') return;
 
   const { principal } = actor;
@@ -111,18 +182,41 @@ function enforceAccess(
   }
   if (principal.scope !== route.scope) return { denied: 'SCOPE' };
   if (route.permission && !principal.permissions.has(route.permission)) return { denied: 'PERMISSION' };
+  // T-103: impersonation is read-only, and it is read-only HERE rather than in each handler.
+  // A route added next year is covered by this line; a convention asking handlers to check is
+  // covered by whoever remembers. The method is the test because it is the one property every
+  // route already has to declare honestly — a POST that changes nothing is still a POST.
+  if (
+    principal.impersonatedUserId &&
+    MUTATING_METHODS.includes(route.method) &&
+    !route.allowedWhileImpersonating
+  ) {
+    return { denied: 'IMPERSONATION_READ_ONLY' };
+  }
   return undefined;
 }
 
-const deniedError = (route: RouteDefinition, denied: 'SCOPE' | 'PERMISSION'): ApiError =>
-  denied === 'SCOPE'
-    ? new ApiError(
-        403,
-        'FORBIDDEN',
-        'This session cannot call this endpoint',
-        `Sign in with a ${route.scope.toLowerCase()} session`,
-      )
-    : new ApiError(403, 'FORBIDDEN', 'You do not have permission to do that');
+const MUTATING_METHODS: readonly string[] = ['post', 'put', 'patch', 'delete'];
+
+const deniedError = (route: RouteDefinition, denied: AccessDenial['reason']): ApiError => {
+  if (denied === 'SCOPE') {
+    return new ApiError(
+      403,
+      'FORBIDDEN',
+      'This session cannot call this endpoint',
+      `Sign in with a ${route.scope.toLowerCase()} session`,
+    );
+  }
+  if (denied === 'IMPERSONATION_READ_ONLY') {
+    return new ApiError(
+      403,
+      'IMPERSONATION_READ_ONLY',
+      'You are viewing this account, not using it',
+      'Impersonation is read-only: it shows you what the person sees and never acts for them. Stop impersonating to do something yourself.',
+    );
+  }
+  return new ApiError(403, 'FORBIDDEN', 'You do not have permission to do that');
+};
 
 const EMPTY = z.object({});
 
@@ -166,11 +260,31 @@ export function mountRoutes(routes: RouteDefinition[], deps: MountDeps): (router
         const actor = await resolveActor(req);
         // Before the rate limiter: a caller who may not be here at all should not be able to spend
         // another caller's budget, and refusing costs nothing to meter.
+        const admin = route.adminAction ? adminContext() : undefined;
+        const logAdmin = async (
+          outcome: AdminActionRecord['outcome'],
+          reason: string | null,
+        ): Promise<void> => {
+          if (!route.adminAction || !deps.onAdminAction) return;
+          await deps.onAdminAction({
+            route,
+            actor,
+            req,
+            action: route.adminAction.name,
+            outcome,
+            reason,
+            ...(admin?.read() ?? { subject: null, metadata: null }),
+          });
+        };
+
         const refusal = enforceAccess(route, actor, res);
         if (refusal) {
           await deps
             .onDenied?.({ route, actor, req, reason: refusal.denied })
             .catch((error: unknown) => logger.error({ err: error }, 'access denial hook failed'));
+          // A refusal is an administrative act: somebody with a staff session tried to do this.
+          // Recorded only once there is an actor to record — an anonymous 401 never gets here.
+          if (actor.principal) await logAdmin('DENIED', null);
           throw deniedError(route, refusal.denied);
         }
 
@@ -191,13 +305,18 @@ export function mountRoutes(routes: RouteDefinition[], deps: MountDeps): (router
           await rateLimit({ route, req, res, actor, parsed, phase: 'after-parse' });
         }
 
+        // T-103. The reason is read once, here, from the parsed body — so a route cannot be
+        // justified by a query string or a header, and the 422 arrives before anything happens.
+        const reason = route.adminAction?.reason === 'REQUIRED' ? reasonFrom(parsed.body) : null;
+        if (route.adminAction?.reason === 'REQUIRED' && reason === null) throw reasonMissing();
+
         // Decoded here rather than in each handler: a tampered cursor is then a 422 by construction.
         const rawCursor = (parsed.query as { cursor?: string }).cursor;
         const cursor: CursorKey | undefined =
           route.paginated === 'cursor' && rawCursor ? decodeCursor(rawCursor) : undefined;
 
         const run = async (): Promise<{ status: number; body: unknown }> => {
-          const result = await route.handler({ ...parsed, cursor, actor, req, res });
+          const result = await route.handler({ ...parsed, cursor, actor, req, res, admin: admin?.ctx });
           const check = route.schema.response.safeParse(result);
           if (!check.success) {
             // The client did nothing wrong: this is the server breaking its own contract, so it is
@@ -222,10 +341,23 @@ export function mountRoutes(routes: RouteDefinition[], deps: MountDeps): (router
           return { status: defaultStatus, body: check.data };
         };
 
-        const { status, body } =
-          route.retryable && idempotency
-            ? await idempotency({ route, req, res, actor, body: parsed.body }, run)
-            : await run();
+        // The log row is written after the handler, with the outcome it actually had: a failure
+        // recorded as a success is worse than no log, and a failure recorded as nothing at all
+        // hides the attempt. The handler has named its subject by now, which is why it is here
+        // and not before.
+        let outcome: AdminActionRecord['outcome'] = 'SUCCESS';
+        const { status, body } = await (async () => {
+          try {
+            return route.retryable && idempotency
+              ? await idempotency({ route, req, res, actor, body: parsed.body }, run)
+              : await run();
+          } catch (error) {
+            outcome = 'FAILURE';
+            throw error;
+          } finally {
+            await logAdmin(outcome, reason);
+          }
+        })();
 
         // A gate may already have answered (a 429 or a replay that streamed its own body).
         if (res.headersSent) return;

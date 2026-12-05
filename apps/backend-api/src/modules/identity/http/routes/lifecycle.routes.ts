@@ -113,6 +113,7 @@ export function lifecycleRoutes(deps: LifecycleControllerDeps): RouteDefinition[
       method: 'get',
       path: '/admin/recovery-requests',
       scope: 'STAFF',
+      adminAction: { name: 'ADMIN_RECOVERY_REQUESTS_READ', reason: 'NONE' },
       // Plan, owner decision 6: reviewing recovery reuses `user.reinstate`, the nearest "restore access".
       permission: 'user.reinstate',
       summary: 'Account recovery requests awaiting review',
@@ -126,6 +127,7 @@ export function lifecycleRoutes(deps: LifecycleControllerDeps): RouteDefinition[
       method: 'post',
       path: '/admin/recovery-requests/:id/decision',
       scope: 'STAFF',
+      adminAction: { name: 'ADMIN_RECOVERY_REQUESTS_DECISION_SET', reason: 'REQUIRED' },
       permission: 'user.reinstate',
       summary: 'Approve or reject an account recovery request',
       retryable: true,
