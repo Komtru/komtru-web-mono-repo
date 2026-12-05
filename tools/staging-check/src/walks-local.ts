@@ -1200,12 +1200,15 @@ const parkCustodyLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk 
         '201, the PUTs to Cloudinary never completed, the rows stayed `upload_state = PENDING`, and the walk ' +
         'reported the symptom the screen showed — the photo count never reaching “3 of 3”. A re-run passed ' +
         'with nothing changed. Worth knowing before a local-check failure is read as a defect.',
-      'NOT A DEFECT, worth knowing — the ₦2,000,000 daily sell limit is per non-merchant seller and is shared ' +
-        'by every walk that sells. Two Park walks plus the trades earlier sessions left behind exhausted the ' +
-        'registry seller’s allowance (“you have ₦0 left today”), and `sellingTodayMinor` counts a seller’s ' +
-        'counters as well as accepted trades, and counts a Lagos day, so trades made after 23:00 UTC count ' +
-        'against the next day. Both Park walks therefore buy from `stagingcheckmerchant`, which holds ' +
-        'MERCHANT/ACTIVE and no cap — a real seller, not a way round the rule.',
+      'NOT A DEFECT, worth knowing — F-082’s own fixture takes the registry seller out of service for the ' +
+        'rest of the day. `pnpm local-check:sell-day` fills that seller’s ₦2,000,000 day with real trades on ' +
+        'purpose and deliberately does not cancel them, so every later walk that needs the SAME seller to ' +
+        'sell is refused with “Without merchant status you can sell up to ₦2,000,000 a day, and you have ₦0 ' +
+        'left today.” It bit here on 2026-12-05, and `sellingTodayMinor` counts a Lagos day, so a sell-day ' +
+        'run after 23:00 UTC spends tomorrow’s allowance. Both Park walks therefore buy from the `merchant` ' +
+        'persona, whose MERCHANT capability is ACTIVE and uncapped. Note what that rests on: LOCAL.md records ' +
+        'that capability as WRITTEN, not decided — so these records prove the Park custody chain and say ' +
+        'nothing whatever about a merchant’s exemption from the limit, which is F-082’s to prove.',
       'NOT PROVEN by this run: the destination-hub leg (a parcel received at a second hub), because X2 cannot ' +
         'make one; anything TrustOps does with the custody case the hold opens, which is a console journey ' +
         'and not this walk’s; and that a frozen parcel refuses a release, which would need the release screen ' +
@@ -1462,12 +1465,15 @@ const parkHandoverLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk
         '201, the PUTs to Cloudinary never completed, the rows stayed `upload_state = PENDING`, and the walk ' +
         'reported the symptom the screen showed — the photo count never reaching “3 of 3”. A re-run passed ' +
         'with nothing changed. Worth knowing before a local-check failure is read as a defect.',
-      'NOT A DEFECT, worth knowing — the ₦2,000,000 daily sell limit is per non-merchant seller and is shared ' +
-        'by every walk that sells. Two Park walks plus the trades earlier sessions left behind exhausted the ' +
-        'registry seller’s allowance (“you have ₦0 left today”), and `sellingTodayMinor` counts a seller’s ' +
-        'counters as well as accepted trades, and counts a Lagos day, so trades made after 23:00 UTC count ' +
-        'against the next day. Both Park walks therefore buy from `stagingcheckmerchant`, which holds ' +
-        'MERCHANT/ACTIVE and no cap — a real seller, not a way round the rule.',
+      'NOT A DEFECT, worth knowing — F-082’s own fixture takes the registry seller out of service for the ' +
+        'rest of the day. `pnpm local-check:sell-day` fills that seller’s ₦2,000,000 day with real trades on ' +
+        'purpose and deliberately does not cancel them, so every later walk that needs the SAME seller to ' +
+        'sell is refused with “Without merchant status you can sell up to ₦2,000,000 a day, and you have ₦0 ' +
+        'left today.” It bit here on 2026-12-05, and `sellingTodayMinor` counts a Lagos day, so a sell-day ' +
+        'run after 23:00 UTC spends tomorrow’s allowance. Both Park walks therefore buy from the `merchant` ' +
+        'persona, whose MERCHANT capability is ACTIVE and uncapped. Note what that rests on: LOCAL.md records ' +
+        'that capability as WRITTEN, not decided — so these records prove the Park custody chain and say ' +
+        'nothing whatever about a merchant’s exemption from the limit, which is F-082’s to prove.',
       'NOT PROVEN by this run: the 409 that locks a PIN after three failures. The cap counts the SUCCESSFUL ' +
         'attempt too — after two wrong PINs and the right one this parcel’s `park_handover_pins` row reads ' +
         '`attempts_count` 3 of 3 — so a third wrong PIN would have frozen the release permanently and no ' +
