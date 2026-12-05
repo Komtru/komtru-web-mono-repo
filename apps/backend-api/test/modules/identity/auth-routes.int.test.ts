@@ -30,6 +30,9 @@ const probe = (scope: SessionScope) =>
     path: `/_probe/${scope.toLowerCase()}`,
     scope,
     summary: 'Probe',
+    // T-103: a STAFF route must say what it writes to the admin action log, and the registry
+    // refuses to mount one that does not — including a probe.
+    ...(scope === 'STAFF' ? { adminAction: { name: 'ADMIN_PROBE', reason: 'NONE' as const } } : {}),
     schema: { response: z.object({ userId: z.uuid(), scope: z.string() }) },
     handler: (ctx) =>
       Promise.resolve({

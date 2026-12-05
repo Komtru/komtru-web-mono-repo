@@ -70,14 +70,27 @@ export interface RateLimitSpec {
  * reason", and the only way to mean that is to make forgetting impossible rather than to
  * remember it per route.
  *
- * `reason: 'REQUIRED'` makes the middleware refuse the request with 422 when the body carries
+ * `reason: 'REQUIRED'` makes the middleware refuse the request with 400 when the body carries
  * none, so the guarantee is the platform's. A read declares `'NONE'` — it has no body to carry
  * one — and is logged anyway, because "who looked at whose record" is the question the audited
  * reveal on OP-27 exists to answer and a log of writes alone cannot answer it.
  */
 export type AdminActionSpec =
-  /** The caller must say why. The middleware answers 422 when the body carries no `reason`. */
+  /** The caller must say why. The middleware answers 400 when the request carries no `reason`. */
   | { name: string; reason: 'REQUIRED' }
+  /**
+   * A reason is recorded when the caller gives one and the request is not refused without one.
+   *
+   * This exists because a route's reason rule is the handler's, not the log's. Two T-046 routes
+   * — adding and merging a city request — have answered without a reason since they shipped, and
+   * a logging ticket is the wrong place to tighten a contract the console already calls. Declaring
+   * `'REQUIRED'` on them would reject work that used to succeed.
+   *
+   * It is still an opt-out from the M14 default, so `because` is mandatory on a mutating route
+   * exactly as it is for `'NONE'`. The difference from `'NONE'` is only that a reason the caller
+   * does supply reaches the log instead of being dropped.
+   */
+  | { name: string; reason: 'OPTIONAL'; because?: string }
   /**
    * No reason is collected. Always right for a read — there is no body to carry one in — and on
    * a *mutating* route it is an opt-out, so `because` is mandatory there and the registry refuses
@@ -279,16 +292,16 @@ export function assertRouteInvariants(routes: RouteDefinition[]): void {
     if (
       route.adminAction &&
       MUTATING.includes(route.method) &&
-      route.adminAction.reason === 'NONE' &&
+      route.adminAction.reason !== 'REQUIRED' &&
       !route.adminAction.because
     ) {
       problems.push(
         `${label}: a mutating admin route collects a reason (reason: 'REQUIRED') or says in "because" why it does not — an administrative change nobody has to justify is what the log exists to prevent`,
       );
     }
-    if (route.adminAction?.reason === 'REQUIRED' && !MUTATING.includes(route.method)) {
+    if (route.adminAction?.reason !== 'NONE' && route.adminAction && !MUTATING.includes(route.method)) {
       problems.push(
-        `${label}: cannot require a reason — it has no body to carry one in. Use reason: 'NONE'; the row is written either way`,
+        `${label}: cannot collect a reason — it has no body to carry one in. Use reason: 'NONE'; the row is written either way`,
       );
     }
     // A permission on a route anyone may call reads as protection and is never checked, which is
