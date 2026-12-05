@@ -314,6 +314,11 @@
       "tag": "0062_park_schema",
       "when": 1796318330631,
       "sha256": "279c86ef086751cce9ffdf4a6d5d92e1fbbbacbc049b7c93e5a7a0cc0eeab730"
+    },
+    {
+      "tag": "0063_trade_funding_deadline",
+      "when": 1796475975066,
+      "sha256": "495124d32166c0281bfb8bd77e203f1260504dde40f685c1b964708bf7cea7ad"
     }
   ]
 }
