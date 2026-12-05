@@ -119,6 +119,389 @@ const fundEscrowLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk =
 };
 
 /**
+ * The one city a Park hub serves on this laptop, and the address blocks that put a trade in it.
+ *
+ * `pnpm local-check:seed` writes one hub, `H-LOC-13D` in Aba, Abia, and §7.8 makes a city served
+ * only by a hub that is ACTIVE and OPEN with an ACTIVE agent who can receive and one who can
+ * release. `GET /park/coverage` therefore answers with Aba and nothing else.
+ *
+ * Both ends have to be there, not just the buyer's: `parkAvailability` refuses Park unless the
+ * DELIVERY city and the SHIPS-FROM city are both serviceable (design §7.8 Q15), so the seller needs
+ * an Aba address too or the ship step never offers Park at all. The personas' standing addresses
+ * are the Lagos ones F-024 made, which is why these blocks add a second address rather than reuse
+ * one — and why the Park walks leave an extra address on each persona every run.
+ */
+const abaAddress = (label: string, recipient: string, phone: string, street: string): readonly Step[] =>
+  Object.freeze([
+    // The picker draws the form outright for an account with no address and this button for an
+    // account with one. `optional` is on the BUTTON, never on an assertion: both paths end with the
+    // same form on the screen, and the fills below are not optional on either.
+    { click: 'button:Add a new address', optional: true, as: 'add an address in a city Park serves' },
+    { fill: 'label:Name for this address', value: label },
+    { fill: 'label:Recipient name', value: recipient },
+    { fill: 'label:Recipient phone', value: phone },
+    { fill: 'label:Street address', value: street },
+    { select: 'label:State', option: 'Abia' },
+    { select: 'label:City', option: 'Aba', as: 'Aba — the one city a Park hub serves on this stack' },
+    { click: 'button:Save address' },
+    { expectNoText: 'We couldn’t save that address', as: 'the platform kept it' },
+    { expectText: 'Aba, Abia', as: 'and it is the chosen one, so this trade is a trade Park can carry' },
+  ] as Step[]);
+
+/**
+ * Who is selling, for a walk that cannot use the registry's `seller`.
+ *
+ * `stagingcheckseller` is NOT a merchant, so §the sell limit caps it at ₦2,000,000 a day
+ * (`sellLimitFor` lifts the cap only for a MERCHANT capability that is ACTIVE). On this laptop that
+ * ceiling is reached in an afternoon: every counter the seller sends counts, and the trades an
+ * earlier session left waiting count too, so the second Park walk of the day met
+ * "Without merchant status you can sell up to ₦2,000,000 a day, and you have ₦0 left today." That
+ * is the product working, not a defect, and the honest answer is a seller who has room rather than
+ * a seeded row that makes the refusal go away — so F-062 buys from `stagingcheckmerchant`, which
+ * holds MERCHANT/ACTIVE and therefore no daily cap. It also stops the two Park walks competing for
+ * one allowance.
+ */
+interface SellingPersona {
+  /** The actor id in the persona registry. */
+  actor: string;
+  /** The handle the buyer types into "Who’s the seller?". */
+  handle: string;
+  /** The display name every screen shows for them. */
+  name: string;
+  /** Their reserved test number, for the ships-from address. */
+  phone: string;
+}
+
+const SELLING = Object.freeze({
+  seller: {
+    actor: 'seller',
+    handle: SELLER,
+    name: 'Staging Check Seller',
+    phone: '+442079460102',
+  },
+  merchant: {
+    actor: 'merchant',
+    handle: 'stagingcheckmerchant',
+    name: 'Staging Check Merchant',
+    phone: '+442079460104',
+  },
+});
+
+/** F-024's step, said by whoever is selling in this walk. */
+const asSeller = (step: Step, selling: SellingPersona): Step => {
+  const next: Step = step.actor === 'seller' ? { ...step, actor: selling.actor } : { ...step };
+  if (selling.actor === 'seller') return next;
+  if ('fill' in next && next.value === SELLER) return { ...next, value: selling.handle };
+  if ('expectText' in next && next.expectText.includes('Staging Check Seller')) {
+    return { ...next, expectText: next.expectText.replace('Staging Check Seller', selling.name) };
+  }
+  return next;
+};
+
+/**
+ * F-024's funding, with both ends of the trade in Aba and the trade code read off the screen.
+ *
+ * Built FROM the local F-024 walk, which is itself built from the staging one, so the ninety steps
+ * that prove the payment cannot drift from the walk whose record speaks for them. Three changes,
+ * all of them about Park and none about funding:
+ *
+ *  - the buyer's delivery address and the seller's ships-from address are in Aba, because Park is
+ *    offered only when both cities are served;
+ *  - the optional address steps F-024 carries are dropped, since these two blocks replace them;
+ *  - the trade code is captured off CT-B5's own Trade Code card, because every screen after this —
+ *    the agent typing it at the counter, the buyer's own row in a list of fifty — needs to name THIS
+ *    trade, and no walk can be written with a code that does not exist until it runs.
+ */
+const fundInAbaLocally = (
+  stagingWalks: Readonly<Record<string, Walk>>,
+  selling: SellingPersona = SELLING.seller,
+): Walk => {
+  const fund = fundEscrowLocally(stagingWalks);
+  const steps: Step[] = [];
+  let delivered = false;
+  let shipsFrom = false;
+  let coded = false;
+  const sold = (text: string): string => text.replace('Staging Check Seller', selling.name);
+  for (const raw of fund.steps) {
+    // Every `optional` step in F-024 is part of one of the two address forms, and both are replaced.
+    if (raw.optional === true) continue;
+    const step = asSeller(raw, selling);
+    steps.push(step);
+    if (!delivered && 'expectText' in step && step.expectText === 'Item & delivery') {
+      steps.push(
+        ...abaAddress('Local check Aba address', 'Staging Check Buyer', '+442079460101', '5 Local Check Way'),
+      );
+      delivered = true;
+    }
+    if (!coded && 'expectText' in step && step.expectText === sold('Sent to Staging Check Seller')) {
+      steps.push({
+        capture: 'div:text-is("Your Trade Code") + div',
+        into: 'TRADE_CODE',
+        as: 'the buyer reads the trade code off CT-B5, which is how everyone else will name this trade',
+      });
+      coded = true;
+    }
+    // F-024 proves the send with a negative alone — "We couldn’t send that" is absent — and a
+    // negative is satisfied by a button that still reads "Sending…". This run watched the platform
+    // answer that POST with a 422, the screen show the server's own sentence instead of the app's
+    // fallback, and the walk sail past it and fail twenty steps later on the buyer's screen. Two
+    // positives close it: the seller lands on "Request sent", and the Trade Code on that screen is
+    // THIS run's, which is also the only proof that the seller filled in the right trade.
+    // The platform's own asynchronous finalize, waited out where the app does not wait for it. See
+    // the findings: this is a defect, and the pause is here so F-061 can go past it, not to hide it.
+    if ('expectText' in step && step.expectText === '3 of 3') {
+      steps.push({
+        pause: 6_000,
+        actor: selling.actor,
+        as: 'let the uploads the platform accepted actually finish (see the findings)',
+      });
+    }
+    if ('expectNoText' in step && step.expectNoText === 'We couldn’t send that') {
+      steps.push(
+        {
+          expectText: 'Request sent',
+          actor: selling.actor,
+          as: 'the platform accepted it and said so',
+        },
+        {
+          expectText: '{{TRADE_CODE}}',
+          actor: selling.actor,
+          as: 'and the trade they completed is the one this run made',
+        },
+        { shot: 'CT-S2-after-send', actor: selling.actor },
+      );
+    }
+    if (!shipsFrom && 'click' in step && step.click === 'radio:1–3 days') {
+      steps.push(
+        ...abaAddress('Local check Aba shop', selling.name, selling.phone, '6 Local Check Way').map(
+          (inner) => ({ ...inner, actor: selling.actor }),
+        ),
+      );
+      shipsFrom = true;
+    }
+  }
+  // The id, off the address bar of the screen the money landed on. `WAITING_ON_ME` got the buyer
+  // this far, and it cannot get them back: after the payment the trade is no longer "waiting on me",
+  // the list row prints no code, and `/trades/<code>` — the app's own by-code route — answers 500
+  // (recorded in the findings). The URL the buyer is standing on is the only thing left that names
+  // THIS trade, and it is as real as anything else on the screen.
+  steps.push({
+    captureUrl: '/trade/([0-9a-f-]{36})',
+    into: 'TRADE_ID',
+    as: 'remember which trade this run paid for, so every later screen is about that one',
+  });
+  if (!delivered || !shipsFrom || !coded) {
+    throw new Error(
+      'walks.ts’s F-024 no longer has the three places the Park walks hang off: the “Item & delivery” ' +
+        'stage, CT-B5’s “Sent to Staging Check Seller”, and the seller’s “1–3 days” choice.',
+    );
+  }
+  return {
+    ...fund,
+    persona: 'buyer',
+    alsoAs: [selling.actor],
+    steps,
+  };
+};
+
+/**
+ * X2's Park branch: the seller sends a funded trade through a hub and gets their drop-off PIN.
+ *
+ * The `viewport` step is the finding, not a convenience. `DispatchRoute` draws the phone's dispatch
+ * step below 768px and the ship workspace at or above it, and the ship workspace is the ONLY place
+ * in the consumer app where Park is offered — `shipHref`, the one helper that answers "where does a
+ * seller ship", returns `/trade/:id/dispatch`, and nothing anywhere links to `/trade/:id/ship`. So
+ * on the phone this app is built for, a seller cannot choose Park at all. The walk widens the window
+ * because that is what a seller would have to do, and says so in the record rather than quietly
+ * running the whole walk at tablet width and letting the gap disappear.
+ */
+const SHIP_VIA_PARK_STEPS: readonly Step[] = Object.freeze([
+  { go: '/home', actor: 'seller', as: 'the seller opens the app' },
+  { click: 'button:Sell', actor: 'seller', as: 'switch to the selling side' },
+  { go: '/trades', actor: 'seller', as: 'open the trades they are selling' },
+  {
+    expectText: 'Ship it',
+    actor: 'seller',
+    as: 'the funded trade is waiting on the seller — which is itself proof the money arrived',
+  },
+  { go: '/trade/{{TRADE_ID}}', actor: 'seller', as: 'open the trade this run funded' },
+  {
+    expectText: 'Prepare and dispatch',
+    actor: 'seller',
+    as: 'and the seller is told the funds are protected',
+  },
+  {
+    viewport: 'tablet',
+    actor: 'seller',
+    as: 'widen the window — below 768px this app has no Park option at all (see the findings)',
+  },
+  { click: 'link:Ship this order', actor: 'seller' },
+  { expectText: 'Logistics: ready to ship', actor: 'seller', as: 'X2, the ship workspace' },
+  {
+    expectText: 'How will you send it?',
+    actor: 'seller',
+    as: 'Park is available for this trade, so the platform asks which way',
+  },
+  {
+    expectText: 'Through a Park hub — the buyer collects it with a PIN, and Komtru holds the custody trail',
+    actor: 'seller',
+  },
+  {
+    click: 'radio:Through a Park hub — the buyer collects it with a PIN, and Komtru holds the custody trail',
+    actor: 'seller',
+    as: 'choose Park',
+  },
+  { expectText: 'Which hub will the buyer collect from?', actor: 'seller' },
+  {
+    expectText: 'Local Check Motor Park',
+    actor: 'seller',
+    as: 'the hub serving the delivery city is offered, by name and address',
+  },
+  {
+    expectNoText: 'No hub is taking parcels in that city right now',
+    actor: 'seller',
+    as: 'and §7.8 did not refuse the city',
+  },
+  { shot: 'X2-choose-a-hub', actor: 'seller' },
+  { click: 'radio:Local Check Motor Park 3 Local Check Way', actor: 'seller', as: 'pick the hub' },
+  { click: 'button:Use this hub', actor: 'seller' },
+  { expectText: 'Hub chosen — drop it off next', actor: 'seller', as: 'the parcel exists' },
+  {
+    expectText: 'until then the item is still yours',
+    actor: 'seller',
+    as: 'and the platform does not call it shipped, because the seller still has it',
+  },
+  { expectText: 'Your drop-off PIN', actor: 'seller' },
+  {
+    expectText: 'Only give this to the agent, in person, at the hub — never over the phone.',
+    actor: 'seller',
+  },
+  {
+    capture: 'div:text-is("Your drop-off PIN") + div',
+    into: 'DROPOFF_PIN',
+    actor: 'seller',
+    as: 'the seller reads their drop-off PIN, which is what they hand over at the counter',
+  },
+  { shot: 'X2-drop-off-pin', actor: 'seller' },
+] as Step[]);
+
+/** The same steps, said by whoever is selling in this walk. */
+const shipViaPark = (selling: SellingPersona): Step[] =>
+  SHIP_VIA_PARK_STEPS.map((step) => ({ ...step, actor: selling.actor }));
+
+/** U1 and U2: the hub dashboard, and the arrival logged by the trade code typed in by hand. */
+const LOG_ARRIVAL: readonly Step[] = Object.freeze([
+  { go: '/', actor: 'parkagent', as: 'the agent opens the hub dashboard (U1)' },
+  {
+    expectText: 'Local Check Motor Park',
+    actor: 'parkagent',
+    as: 'every screen names the hub the agent is claiming custody at',
+  },
+  { expectText: 'H-LOC-13D', actor: 'parkagent', as: 'with its code' },
+  { expectText: 'Primary agent', actor: 'parkagent', as: 'and the duty they hold there' },
+  { expectText: 'Arriving', actor: 'parkagent', as: 'the four groups, in the order the epic fixes' },
+  { expectText: 'Awaiting pickup', actor: 'parkagent' },
+  { expectText: 'Exceptions', actor: 'parkagent' },
+  { expectText: 'Handover log', actor: 'parkagent' },
+  {
+    expectText: '{{TRADE_CODE}}',
+    actor: 'parkagent',
+    as: 'the parcel the seller set up is already expected here',
+  },
+  { expectText: 'Expecting drop-off', actor: 'parkagent', as: 'in the state the platform gives it' },
+  {
+    expectNoText: 'Nothing is on its way to this hub right now.',
+    actor: 'parkagent',
+    as: 'so Arriving is not empty',
+  },
+  { shot: 'U1-hub-dashboard', actor: 'parkagent' },
+
+  // U2. The camera is not drivable by a browser with no camera, and the screen's own fallback is
+  // the point of this walk: the agent types the code printed on the waybill.
+  { click: 'link:Log an arriving parcel', actor: 'parkagent' },
+  { expectText: 'Log Arrival', actor: 'parkagent', as: 'U2' },
+  {
+    expectText: 'Scan the waybill barcode, or type the code printed on it.',
+    actor: 'parkagent',
+    as: 'the screen offers both, and this walk takes the manual one',
+  },
+  {
+    fill: 'label:Trade code or waybill',
+    value: '{{TRADE_CODE}}',
+    actor: 'parkagent',
+    as: 'type the trade code the seller gave at the counter',
+  },
+  {
+    expectText: 'This is a seller drop-off. Ask the seller for the 4-digit PIN from their trade.',
+    actor: 'parkagent',
+    as: 'the app recognises it as a parcel this hub is expecting, and asks for the PIN',
+  },
+  {
+    fill: 'label:Seller’s drop-off PIN',
+    value: '{{DROPOFF_PIN}}',
+    actor: 'parkagent',
+    as: 'the PIN the seller read off their own screen',
+  },
+  { shot: 'U2-log-arrival', actor: 'parkagent' },
+  { click: 'button:Confirm arrival', actor: 'parkagent' },
+  {
+    expectText: 'The arrival is recorded.',
+    actor: 'parkagent',
+    as: 'and the screen says so only because Komtru answered, not because the tap happened',
+  },
+  {
+    expectText: 'Next, check the seal and take a photo before anyone can collect it.',
+    actor: 'parkagent',
+  },
+  {
+    expectText: 'The buyer collects it here.',
+    actor: 'parkagent',
+    as: 'one hub, both ends: this receipt is also the arrival the buyer is waiting for',
+  },
+  { shot: 'U2-arrival-recorded', actor: 'parkagent' },
+
+  // The parcel itself and its append-only timeline, reached the way an agent would.
+  { click: 'link:Back to the hub dashboard', actor: 'parkagent' },
+  {
+    expectText: 'In your custody',
+    actor: 'parkagent',
+    as: 'the parcel has moved out of Arriving and into the hub’s hands',
+  },
+  {
+    expectNoText: 'No parcel is waiting for collection.',
+    actor: 'parkagent',
+    as: 'so Awaiting pickup is not empty either',
+  },
+  {
+    // By its trade code: a hub that has taken in more than one parcel shows a row for each, and
+    // `ParcelRow` prints the code inside the link, so this is the row the agent would tap.
+    click: 'a[href^="/parcels/"]:has-text("{{TRADE_CODE}}")',
+    actor: 'parkagent',
+    as: 'open the parcel',
+  },
+  { expectText: '{{TRADE_CODE}}', actor: 'parkagent', as: 'the parcel is this run’s trade' },
+  { expectText: 'Drop-off PIN', actor: 'parkagent' },
+  { expectText: 'Checked', actor: 'parkagent', as: 'the seller’s PIN was spent on the arrival' },
+  { expectText: 'Pickup PIN', actor: 'parkagent' },
+  {
+    expectText: 'Waiting, 3 attempts left',
+    actor: 'parkagent',
+    as: 'and the buyer’s has not been tried — the screen never shows either number',
+  },
+  { expectText: 'Custody timeline', actor: 'parkagent' },
+  {
+    expectText: 'Dropped off and logged in',
+    actor: 'parkagent',
+    as: 'the arrival is on the record, with the server’s own time',
+  },
+  {
+    expectNoText: 'Nothing has been logged on this parcel yet.',
+    actor: 'parkagent',
+  },
+  { shot: 'U2-parcel-and-custody-timeline', actor: 'parkagent' },
+] as Step[]);
+
+/**
  * IE-03, from the funded trade onwards: ship it, receive it, and ask for more time to inspect it.
  *
  * Everything here is downstream of a payment, which is why the feature has sat unproved: there has
@@ -633,6 +1016,447 @@ const parkHubApprovedLocally = (): Walk => ({
   findings: [],
 });
 
+/** What both Park walks leave behind, said once. */
+const parkSideEffects = (fund: Walk, tail: readonly string[]): readonly string[] => [
+  ...fund.sideEffects,
+  'Writes: a second delivery address on the buyer and a second ships-from address on the seller, both in ' +
+    'Aba — Park is offered only when both cities are served, and the personas’ standing addresses are the ' +
+    'Lagos ones F-024 made. An address is never deleted (a trade snapshots it), so every run leaves one more.',
+  'Writes: a Park parcel against the funded trade, with a drop-off PIN and a pickup PIN, and the custody ' +
+    'events the hub logs on it. None of it can be undone through any screen.',
+  ...tail,
+];
+
+/**
+ * F-061, the whole way to a parcel this hub is holding — and then freezes.
+ *
+ * The seal is logged DAMAGED on purpose, and it is the half of F-061 that cannot be had any other
+ * way: U6 exists only when the server puts the parcel on hold, the screen is drawn from the server's
+ * answer and never from what the agent tapped, and a parcel that is frozen can never be released.
+ * So one parcel cannot show both U6 and the ordinary "ready for pickup" ending, and this walk takes
+ * the one that is otherwise unreachable. The intact path, the inspection that passes and the parcel
+ * that becomes collectable, is F-062's walk, which funds a trade of its own.
+ */
+const parkCustodyLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk => {
+  // The certified merchant sells, for the reason `SELLING` records: the registry's `seller` is not
+  // a merchant and cannot put two Park trades through one day's ₦2,000,000 allowance — and the
+  // allowance is shared with every other walk that sells, so the ordinary seller runs out first.
+  const selling = SELLING.merchant;
+  const fund = fundInAbaLocally(stagingWalks, selling);
+  return {
+    feature: 'F-061',
+    title: 'Log an arrival, inspect and hold an item in custody',
+    target: 'app',
+    persona: 'buyer',
+    alsoAs: [selling.actor, 'parkagent'],
+    proves:
+      'A Park agent takes a real parcel into custody and freezes it. The walk makes the parcel the only way one ' +
+      'can be made: it funds a trade (the whole of F-024, both addresses in Aba so §7.8 serves it), and the ' +
+      'seller sends it through a Park hub on X2 and is given a drop-off PIN. Then, as the agent at :3004 — ' +
+      'U1, the hub dashboard, naming the hub and its code on every screen and listing the parcel under Arriving ' +
+      'as "Expecting drop-off"; U2, the arrival, logged by TYPING the trade code (the camera fallback a browser ' +
+      'can drive) and the seller’s own PIN, which the server validates before anything moves; the parcel screen ' +
+      'with its PIN states and the append-only custody timeline; and U3, the inspection, with a photo really ' +
+      'uploaded through the custody evidence route and a DAMAGED seal. The server answers with a hold, so U6 is ' +
+      'drawn — "Damage logged", the parcel locked at the hub, escrow protected either way — the dashboard files ' +
+      'it under Exceptions, and the BUYER is told on their own delivery screen that the parcel is on hold while ' +
+      'Komtru looks into it. Every one of those states is the server’s: the app counts nothing and decides ' +
+      'nothing.',
+    sideEffects: parkSideEffects(fund, [
+      'Writes: a custody photo on the parcel, uploaded to local storage through the park evidence route.',
+      'Leaves the parcel FROZEN (EXCEPTION) and the trade on a PARK_EXCEPTION hold, with a custody case open ' +
+        'for TrustOps. That is the state this walk exists to prove and it is deliberate; the trade cannot be ' +
+        'released, cancelled or completed afterwards from any consumer screen.',
+      'Local only: every row is in this laptop’s Postgres and every email is in Mailpit.',
+    ]),
+    status: 'implemented',
+    steps: [
+      ...fund.steps,
+      ...shipViaPark(selling),
+      ...LOG_ARRIVAL,
+
+      // U3, and the hold it produces.
+      { click: 'link:Inspect this parcel', actor: 'parkagent', as: 'start the inspection (U3)' },
+      { expectText: 'Package seal condition', actor: 'parkagent' },
+      { expectText: 'Intact — no visible tampering', actor: 'parkagent', as: 'the three seal states' },
+      { expectText: 'Damaged — dented or torn packaging', actor: 'parkagent' },
+      { expectText: 'Tampered — resealed or opened', actor: 'parkagent' },
+      {
+        click: 'radio:Damaged — dented or torn packaging',
+        actor: 'parkagent',
+        as: 'the box is dented, so the agent says so',
+      },
+      {
+        expectText: 'Damaged or tampered parcels are put on hold for TrustOps. Don’t release this one.',
+        actor: 'parkagent',
+        as: 'and is warned what that will mean before saving it',
+      },
+      { expectText: 'Photo of parcel on arrival', actor: 'parkagent' },
+      {
+        upload: 'input[type="file"]',
+        file: 'staging-check-item-1.png',
+        actor: 'parkagent',
+        as: 'the timestamped baseline photo, through the real custody evidence route',
+      },
+      {
+        expectText: 'Retake photo',
+        actor: 'parkagent',
+        as: 'the upload finished and the platform confirmed the file',
+      },
+      { expectNoText: 'Photo not uploaded', actor: 'parkagent' },
+      {
+        fill: 'label:Note (optional)',
+        value: 'Local check: one corner of the box is crushed.',
+        actor: 'parkagent',
+      },
+      { shot: 'U3-inspection', actor: 'parkagent' },
+      { click: 'button:Save inspection', actor: 'parkagent' },
+      {
+        expectText: 'Damage logged',
+        actor: 'parkagent',
+        as: 'U6 — and it is the SERVER that put the parcel on hold, not the tap',
+      },
+      {
+        expectText: 'is on hold — neither released to the buyer nor returned to the seller until TrustOps',
+        actor: 'parkagent',
+      },
+      {
+        expectText: 'This parcel is now locked at your hub',
+        actor: 'parkagent',
+        as: 'with the instruction that matters at a counter',
+      },
+      {
+        expectText: 'until you see it marked “Cleared for pickup” here',
+        actor: 'parkagent',
+      },
+      { expectText: 'Stays protected either way', actor: 'parkagent', as: 'and what happens to the money' },
+      { shot: 'U6-damage-logged', actor: 'parkagent' },
+      { click: 'link:Back to Hub Dashboard', actor: 'parkagent' },
+      { expectText: 'On hold', actor: 'parkagent', as: 'the dashboard files it under Exceptions' },
+      { expectNoText: 'No parcel is on hold.', actor: 'parkagent' },
+      { shot: 'U1-exceptions', actor: 'parkagent' },
+
+      // And the trade behind it. A hold nobody is told about is not a hold.
+      { go: '/trade/{{TRADE_ID}}', as: 'the buyer opens the trade whose parcel is frozen' },
+      { click: 'link:Actions', as: 'what can be done with it now' },
+      { expectText: 'Track delivery', as: 'the trade really did ship, on the agent’s receipt' },
+      { click: 'a[href$="/track"]', as: 'follow the parcel' },
+      { expectText: 'Custody timeline' },
+      { click: 'link:Delivery details' },
+      { expectText: 'Collect from', as: 'AB2 — the buyer collects this one from a hub' },
+      { expectText: 'Local Check Motor Park', as: 'named, with its address and its code' },
+      { expectText: 'H-LOC-13D' },
+      {
+        expectText: 'On hold while Komtru looks into it',
+        as: 'and the buyer is told their parcel is frozen, in their own words',
+      },
+      { shot: 'AB2-parcel-on-hold' },
+    ],
+    findings: [
+      'DEFECT — the app’s own by-code route answers 500. `/trades/<code>` is where `/scan` pushes (SP-M20, ' +
+        'F-031) and where every shared Trade Code link lands, and it throws before it renders: ' +
+        '“Attempted to call typedCode() from the server but typedCode is on the client”, from ' +
+        '`app/(app)/trades/[code]/page.tsx:23` — the page is a server component and `typedCode` is exported ' +
+        'from `TradeByCode.tsx`, which carries `use client`. Driven on 2026-12-05: ' +
+        '`GET /trades/KMT-3488965-NG 500 in 3353ms`, digest 3389097262, and the browser showed “This page ' +
+        'didn’t load”. Nothing in these walks depends on it any more — they carry the trade’s id instead — ' +
+        'but a buyer who scans a code, or taps a link a seller shared, gets an error screen.',
+      'DEFECT — a seller can lose the race against the platform’s own upload. `POST /v1/files/:id/finalize` ' +
+        'answers 202 and the worker finishes about a second and a half later; `ProofCapture` returns as soon ' +
+        'as the 202 lands, the screen says “3 of 3”, and `POST /v1/trades/:id/counter` then refuses the send ' +
+        'with 422 “Some proof files cannot be used — Proof must be your own finished uploads, not used ' +
+        'anywhere else.” Measured on 2026-12-05: upload-url 11:43:53.43, finalize 202 at 11:43:54.63, counter ' +
+        '422 at 11:43:55.78, and the third file’s `finalized_at` 11:43:56.08 — it lost by 0.3s. Four runs in a ' +
+        'row. A person filling in a delivery address takes longer than that, so this is a fast-client defect ' +
+        'rather than one a hand test will find, and the sentence it shows blames the seller for the ' +
+        'platform’s own queue. The walk waits six seconds there; the wait is recorded in the steps and hides ' +
+        'nothing.',
+      'The staging F-024 walk proves CT-S2’s send with a NEGATIVE alone — “We couldn’t send that” is absent — ' +
+        'and that negative is satisfied by a button still reading “Sending…”. That is how the 422 above went ' +
+        'unnoticed: the walk passed the send and failed twenty steps later on the buyer’s screen, which is ' +
+        'the wrong place to look. The local walk adds two positives after it — the seller lands on “Request ' +
+        'sent”, and the Trade Code on that screen is this run’s, which is also the only proof the seller ' +
+        'filled in the right trade.',
+      'GAP — on a phone, a seller cannot send through a Park hub at all. `shipHref` returns ' +
+        '`/trade/:id/dispatch` and nothing in the app links to `/trade/:id/ship`; `DispatchRoute` draws the ' +
+        'self-arranged dispatch step below 768px and the ship workspace at or above it, and the ship ' +
+        'workspace is the only place the Park branch exists. The consumer app is drawn mobile-first at 390px. ' +
+        'The walk widens the window to 834px with a `viewport` step, which is exactly what a seller would have ' +
+        'to do, and says so here rather than running at tablet width throughout and letting the gap disappear.',
+      'NARROWING (already known, confirmed) — X2 sends only a destination hub, so a Park trade is a one-hub ' +
+        'journey: the parcel is logged in at the SOURCE hub and stays `AT_SOURCE_HUB` until it is released. ' +
+        '`PARCEL_WORDS` in `delivery/Pickup.tsx` has an `AT_DESTINATION_HUB` line — “At the collection hub, ' +
+        'ready for you” — that no app-driven trade can reach, and F-061’s destination-receipt leg is ' +
+        'unreachable from the app for the same reason. What the buyer actually reads is “In the hub’s ' +
+        'custody”, which is what these walks assert.',
+      'NOT A DEFECT, worth knowing — the ₦2,000,000 daily sell limit is per non-merchant seller and is shared ' +
+        'by every walk that sells. Two Park walks plus the trades earlier sessions left behind exhausted the ' +
+        'registry seller’s allowance (“you have ₦0 left today”), and `sellingTodayMinor` counts a seller’s ' +
+        'counters as well as accepted trades, and counts a Lagos day, so trades made after 23:00 UTC count ' +
+        'against the next day. Both Park walks therefore buy from `stagingcheckmerchant`, which holds ' +
+        'MERCHANT/ACTIVE and no cap — a real seller, not a way round the rule.',
+      'NOT PROVEN by this run: the destination-hub leg (a parcel received at a second hub), because X2 cannot ' +
+        'make one; anything TrustOps does with the custody case the hold opens, which is a console journey ' +
+        'and not this walk’s; and that a frozen parcel refuses a release, which would need the release screen ' +
+        'to be driven against it.',
+    ],
+  };
+};
+
+/**
+ * F-062: the parcel is cleared, the buyer comes for it, and the PIN is what releases it.
+ *
+ * A trade of its own, for the reason F-061's walk records: a frozen parcel can never be released, so
+ * the two endings cannot be had from one parcel. This one inspects INTACT, which is also where the
+ * ordinary U3 ending — "Inspection saved … ready for pickup" — is proved.
+ */
+const parkHandoverLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk => {
+  // The same merchant as F-061's walk, and for the same reason (`SELLING`).
+  const selling = SELLING.merchant;
+  const fund = fundInAbaLocally(stagingWalks, selling);
+  return {
+    feature: 'F-062',
+    title: 'Safe handover at the hub',
+    target: 'app',
+    persona: 'buyer',
+    alsoAs: [selling.actor, 'parkagent'],
+    proves:
+      'The PIN is the only thing that gets a parcel out of a Park hub, and a wrong one costs an attempt. The ' +
+      'walk funds a trade — bought, like F-061’s, from the certified merchant, because a non-merchant cannot ' +
+      'put this much through one day under the ₦2,000,000 sell limit — sends it through the hub and logs it ' +
+      'in as F-061’s does, then inspects it ' +
+      'INTACT — which is the ordinary U3 ending, "ready for pickup". The buyer opens their own delivery screen ' +
+      '(AB2), is shown their pickup PIN and told never to give it over the phone, and the agent is offered the ' +
+      'handover. On U4 a WRONG PIN releases nothing: the parcel stays held, the warning is the server’s 422 and ' +
+      'the attempts left are the server’s own count — "Two more attempts before this gets flagged for TrustOps ' +
+      'review", then "One more attempt" — because the app never counts. The buyer’s real PIN then releases it: ' +
+      '"Handed over", the cash handling fee named as cash and recorded nowhere (C23), the parcel in the ' +
+      'handover log, and the trade moved on to the buyer’s inspection window by the release alone.',
+    sideEffects: parkSideEffects(fund, [
+      'Writes: a custody photo, two failed PIN attempts and a release on the parcel. The failed attempts are ' +
+        'permanent on its timeline, which is the point of them.',
+      'Leaves the trade in INSPECTION with the money still held: the release is a delivery signal, and ' +
+        'accepting the item would pay the seller, which this walk is not about.',
+      'Local only: every row is in this laptop’s Postgres and every email is in Mailpit.',
+    ]),
+    status: 'implemented',
+    steps: [
+      ...fund.steps,
+      ...shipViaPark(selling),
+      ...LOG_ARRIVAL,
+
+      // U3, the ordinary ending.
+      { click: 'link:Inspect this parcel', actor: 'parkagent', as: 'inspect it (U3)' },
+      { expectText: 'Package seal condition', actor: 'parkagent' },
+      {
+        expectText: 'This photo becomes part of the Trust Trail',
+        actor: 'parkagent',
+        as: 'and the agent is told what the photo is for',
+      },
+      {
+        upload: 'input[type="file"]',
+        file: 'staging-check-item-2.png',
+        actor: 'parkagent',
+        as: 'the baseline photo, through the real custody evidence route',
+      },
+      { expectText: 'Retake photo', actor: 'parkagent', as: 'the platform confirmed the file' },
+      { expectNoText: 'Photo not uploaded', actor: 'parkagent' },
+      { shot: 'U3-inspection-intact', actor: 'parkagent' },
+      { click: 'button:Save inspection', actor: 'parkagent', as: 'save it with the seal intact' },
+      { expectText: 'Inspection saved', actor: 'parkagent' },
+      {
+        expectText: 'is logged as intact, with your photo. It is ready for pickup.',
+        actor: 'parkagent',
+        as: 'the parcel may now be collected',
+      },
+      { expectNoText: 'Damage logged', actor: 'parkagent', as: 'and nothing was put on hold' },
+      { shot: 'U3-ready-for-pickup', actor: 'parkagent' },
+
+      // AB2 — the buyer's own PIN, which is the only thing that will open it.
+      { go: '/trade/{{TRADE_ID}}', as: 'the buyer opens their trade' },
+      { click: 'link:Actions' },
+      { click: 'a[href$="/track"]', as: 'follow the parcel' },
+      { click: 'link:Delivery details' },
+      { expectText: 'Collect from', as: 'AB2' },
+      {
+        expectText: 'it is the only thing that unlocks your parcel',
+        as: 'and the buyer is told what the PIN is for',
+      },
+      { expectText: 'Your pickup PIN' },
+      {
+        expectText: 'Only share this in person, at the hub',
+        as: 'and warned where not to give it',
+      },
+      {
+        // `PARCEL_WORDS` in `delivery/Pickup.tsx` keys off the parcel's own status, and a one-hub
+        // journey never leaves AT_SOURCE_HUB — "At the collection hub, ready for you" belongs to
+        // AT_DESTINATION_HUB, which X2 cannot produce (see the findings). This is the sentence the
+        // buyer of a Park trade actually reads.
+        expectText: 'In the hub’s custody',
+        as: 'the parcel is at the hub, in the buyer’s own words',
+      },
+      {
+        expectText: 'Bring your PIN and collect it at any time the hub is open.',
+        as: 'and the inspection cleared it, so they are told to come for it',
+      },
+      {
+        capture: 'div:text-is("Your pickup PIN") + div',
+        into: 'PICKUP_PIN',
+        as: 'the buyer reads their PIN, to give the agent at the counter',
+      },
+      { shot: 'AB2-pickup-pin' },
+
+      // U4 — and first, U5, because a wrong PIN is the state that matters.
+      { go: '/', actor: 'parkagent', as: 'the agent, back at the dashboard' },
+      { expectText: 'Awaiting pickup', actor: 'parkagent' },
+      {
+        click: 'a[href^="/parcels/"]:has-text("{{TRADE_CODE}}")',
+        actor: 'parkagent',
+        as: 'open the parcel the buyer has come for',
+      },
+      { expectText: '{{TRADE_CODE}}', actor: 'parkagent' },
+      { click: 'link:Hand over to the buyer', actor: 'parkagent' },
+      { expectText: 'Ask the buyer for their pickup PIN', actor: 'parkagent', as: 'U4' },
+      {
+        expectText: 'Never release a parcel without this PIN matching',
+        as: 'the rule the whole screen is for',
+        actor: 'parkagent',
+      },
+      { shot: 'U4-handover', actor: 'parkagent' },
+      {
+        fill: 'label:Ask the buyer for their pickup PIN',
+        value: '0000',
+        actor: 'parkagent',
+        as: 'the person at the counter gives a PIN that is not the buyer’s',
+      },
+      { click: 'button:Validate & release parcel', actor: 'parkagent' },
+      {
+        expectText: 'PIN doesn’t match — parcel stays held',
+        actor: 'parkagent',
+        as: 'U5 — and nothing was released',
+      },
+      {
+        expectText: 'Nothing releases on a wrong PIN. Ask the person to check their Active Trade screen',
+        actor: 'parkagent',
+      },
+      {
+        expectText: 'Two more attempts before this gets flagged for TrustOps review',
+        actor: 'parkagent',
+        as: 'the count is the server’s own 422, not the app’s arithmetic',
+      },
+      { shot: 'U5-wrong-pin', actor: 'parkagent' },
+      { click: 'button:Try again', actor: 'parkagent' },
+      {
+        fill: 'label:Ask the buyer for their pickup PIN',
+        value: '1111',
+        actor: 'parkagent',
+        as: 'and a second wrong one',
+      },
+      { click: 'button:Validate & release parcel', actor: 'parkagent' },
+      {
+        expectText: 'One more attempt before this gets flagged for TrustOps review',
+        actor: 'parkagent',
+        as: 'the server counted the second attempt down, and the app only repeated it',
+      },
+      { shot: 'U5-last-attempt', actor: 'parkagent' },
+
+      // The real one.
+      { click: 'button:Try again', actor: 'parkagent' },
+      {
+        fill: 'label:Ask the buyer for their pickup PIN',
+        value: '{{PICKUP_PIN}}',
+        actor: 'parkagent',
+        as: 'the buyer reads out their own PIN',
+      },
+      { click: 'button:Validate & release parcel', actor: 'parkagent' },
+      { expectText: 'Handed over', actor: 'parkagent', as: 'the server released it' },
+      {
+        expectText: 'The PIN matched, and Komtru has recorded the handover against your hub.',
+        actor: 'parkagent',
+      },
+      {
+        expectText: 'Collect the cash handling fee now',
+        actor: 'parkagent',
+        as: 'and the fee is cash between the buyer and the agent',
+      },
+      {
+        expectText: 'Komtru records nothing about it',
+        actor: 'parkagent',
+        as: 'with no amount anywhere on the screen (C23)',
+      },
+      { shot: 'U4-handed-over', actor: 'parkagent' },
+      { click: 'link:Back to Hub Dashboard', actor: 'parkagent' },
+      { expectText: 'Handed over', actor: 'parkagent', as: 'and it is in the handover log' },
+      { expectNoText: 'No parcel has been handed over yet.', actor: 'parkagent' },
+      { shot: 'U1-handover-log', actor: 'parkagent' },
+
+      // The trade moved on, on the release alone.
+      { go: '/trades', as: 'the buyer’s trades again' },
+      {
+        expectText: 'Inspect it',
+        as: 'the handover started the inspection window — nobody confirmed a delivery by hand',
+      },
+      { go: '/trade/{{TRADE_ID}}' },
+      { expectText: 'Inspect the item', as: 'the trade is in INSPECTION' },
+      {
+        expectText: 'You can accept the item, report an issue or ask for more time.',
+        as: 'and the buyer has the three things F-031 is about',
+      },
+      { shot: 'AB2-trade-in-inspection' },
+    ],
+    findings: [
+      'DEFECT — the app’s own by-code route answers 500. `/trades/<code>` is where `/scan` pushes (SP-M20, ' +
+        'F-031) and where every shared Trade Code link lands, and it throws before it renders: ' +
+        '“Attempted to call typedCode() from the server but typedCode is on the client”, from ' +
+        '`app/(app)/trades/[code]/page.tsx:23` — the page is a server component and `typedCode` is exported ' +
+        'from `TradeByCode.tsx`, which carries `use client`. Driven on 2026-12-05: ' +
+        '`GET /trades/KMT-3488965-NG 500 in 3353ms`, digest 3389097262, and the browser showed “This page ' +
+        'didn’t load”. Nothing in these walks depends on it any more — they carry the trade’s id instead — ' +
+        'but a buyer who scans a code, or taps a link a seller shared, gets an error screen.',
+      'DEFECT — a seller can lose the race against the platform’s own upload. `POST /v1/files/:id/finalize` ' +
+        'answers 202 and the worker finishes about a second and a half later; `ProofCapture` returns as soon ' +
+        'as the 202 lands, the screen says “3 of 3”, and `POST /v1/trades/:id/counter` then refuses the send ' +
+        'with 422 “Some proof files cannot be used — Proof must be your own finished uploads, not used ' +
+        'anywhere else.” Measured on 2026-12-05: upload-url 11:43:53.43, finalize 202 at 11:43:54.63, counter ' +
+        '422 at 11:43:55.78, and the third file’s `finalized_at` 11:43:56.08 — it lost by 0.3s. Four runs in a ' +
+        'row. A person filling in a delivery address takes longer than that, so this is a fast-client defect ' +
+        'rather than one a hand test will find, and the sentence it shows blames the seller for the ' +
+        'platform’s own queue. The walk waits six seconds there; the wait is recorded in the steps and hides ' +
+        'nothing.',
+      'The staging F-024 walk proves CT-S2’s send with a NEGATIVE alone — “We couldn’t send that” is absent — ' +
+        'and that negative is satisfied by a button still reading “Sending…”. That is how the 422 above went ' +
+        'unnoticed: the walk passed the send and failed twenty steps later on the buyer’s screen, which is ' +
+        'the wrong place to look. The local walk adds two positives after it — the seller lands on “Request ' +
+        'sent”, and the Trade Code on that screen is this run’s, which is also the only proof the seller ' +
+        'filled in the right trade.',
+      'GAP — on a phone, a seller cannot send through a Park hub at all. `shipHref` returns ' +
+        '`/trade/:id/dispatch` and nothing in the app links to `/trade/:id/ship`; `DispatchRoute` draws the ' +
+        'self-arranged dispatch step below 768px and the ship workspace at or above it, and the ship ' +
+        'workspace is the only place the Park branch exists. The consumer app is drawn mobile-first at 390px. ' +
+        'The walk widens the window to 834px with a `viewport` step, which is exactly what a seller would have ' +
+        'to do, and says so here rather than running at tablet width throughout and letting the gap disappear.',
+      'NARROWING (already known, confirmed) — X2 sends only a destination hub, so a Park trade is a one-hub ' +
+        'journey: the parcel is logged in at the SOURCE hub and stays `AT_SOURCE_HUB` until it is released. ' +
+        '`PARCEL_WORDS` in `delivery/Pickup.tsx` has an `AT_DESTINATION_HUB` line — “At the collection hub, ' +
+        'ready for you” — that no app-driven trade can reach, and F-061’s destination-receipt leg is ' +
+        'unreachable from the app for the same reason. What the buyer actually reads is “In the hub’s ' +
+        'custody”, which is what these walks assert.',
+      'NOT A DEFECT, worth knowing — the ₦2,000,000 daily sell limit is per non-merchant seller and is shared ' +
+        'by every walk that sells. Two Park walks plus the trades earlier sessions left behind exhausted the ' +
+        'registry seller’s allowance (“you have ₦0 left today”), and `sellingTodayMinor` counts a seller’s ' +
+        'counters as well as accepted trades, and counts a Lagos day, so trades made after 23:00 UTC count ' +
+        'against the next day. Both Park walks therefore buy from `stagingcheckmerchant`, which holds ' +
+        'MERCHANT/ACTIVE and no cap — a real seller, not a way round the rule.',
+      'NOT PROVEN by this run: the 409 that locks a PIN after three failures. The cap counts the SUCCESSFUL ' +
+        'attempt too — after two wrong PINs and the right one this parcel’s `park_handover_pins` row reads ' +
+        '`attempts_count` 3 of 3 — so a third wrong PIN would have frozen the release permanently and no ' +
+        'parcel can show both the lock and the handover. The walk takes the handover, which is the half a ' +
+        'buyer depends on; the locked screen (`Locked`, “This PIN is locked”) is unproven here. Also not ' +
+        'proven: accepting the item and paying the seller, which the release deliberately stops short of.',
+    ],
+  };
+};
+
 /**
  * The local walks, given the staging table to derive from.
  *
@@ -647,6 +1471,10 @@ export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readon
     'F-031': inspectionExtensionLocally(stagingWalks),
 
     'F-060': parkHubApprovedLocally(),
+
+    'F-061': parkCustodyLocally(stagingWalks),
+
+    'F-062': parkHandoverLocally(stagingWalks),
 
     'F-084': {
       feature: 'F-084',

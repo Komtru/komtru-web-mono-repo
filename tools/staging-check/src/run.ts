@@ -183,6 +183,10 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
       actors,
       primary: cast[0]?.persona.id ?? 'anonymous',
       shoot,
+      // One slot table for the whole run, shared by every actor: the Park handover is one person
+      // reading a PIN off their screen and another typing it into theirs. Never written to the
+      // record — `describeStep` prints the slot's name and not what it holds.
+      captured: new Map<string, string>(),
     };
 
     const outcome = await runWalk(walk.steps, deps);
