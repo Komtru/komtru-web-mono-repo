@@ -132,6 +132,14 @@ describe('findForbiddenPaystackPrimitives', () => {
     const root = await sources({
       'node_modules/paystack/index.js': `exports.${SUB} = 1;\n`,
       'dist/bundle.js': `const ${SUB} = 1;\n`,
+      // Every build output Next writes, not only the one called `.next`. `pnpm visual-check` leaves
+      // `.next-visual-check/`, whose minified polyfill chunk carries the bare string `"${SPLIT}"` as a
+      // property name — which is exactly what the quoted-endpoint pattern looks for. So running a
+      // visual check and then this suite reported a forbidden primitive on line 1 of a generated
+      // file nobody wrote. It is gitignored, so CI never sees it and only a laptop goes red, which
+      // makes it read as a real finding rather than as the environment.
+      'apps/web-app-ui/.next-visual-check/static/chunks/polyfills-42372ed.js': `t("${SPLIT}")\n`,
+      'apps/web-app-ui/.next/static/chunks/main.js': `t("${SPLIT}")\n`,
     });
 
     await expect(findForbiddenPaystackPrimitives(root)).resolves.toEqual([]);

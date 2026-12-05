@@ -132,6 +132,21 @@ const SKIPPED_DIRECTORIES = new Set([
   '.vercel',
 ]);
 
+/**
+ * Next writes more than one build directory, and the name is the app's to choose.
+ *
+ * `pnpm visual-check` builds into `.next-visual-check/`, whose minified polyfill chunk carries the
+ * second forbidden primitive's bare name, quoted, as a property key — which is precisely what the
+ * quoted-endpoint pattern hunts for. (It is not spelled out here: this file is scanned too, and a
+ * comment that names it would make the guard a finding of itself.) The exact-name set above skipped
+ * `.next` and walked straight into the sibling directory, so anyone who
+ * ran a visual check and then this suite got a forbidden-primitive finding on line 1 of a file
+ * nobody wrote. Every such directory is gitignored, so CI never saw it: the failure only ever
+ * happened on a laptop, where it reads as a real finding rather than as leftover output.
+ */
+const isSkippedDirectory = (name: string): boolean =>
+  SKIPPED_DIRECTORIES.has(name) || name.startsWith('.next');
+
 async function* walkAll(dirs: readonly string[]): AsyncGenerator<string> {
   for (const dir of dirs) yield* walk(dir);
 }
@@ -141,7 +156,7 @@ async function* walk(dir: string): AsyncGenerator<string> {
   for (const entry of entries) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (!SKIPPED_DIRECTORIES.has(entry.name)) yield* walk(full);
+      if (!isSkippedDirectory(entry.name)) yield* walk(full);
     } else if (isScanned(entry.name)) {
       yield full;
     }
