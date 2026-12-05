@@ -446,7 +446,9 @@ function Verifying({
 }): React.JSX.Element {
   const attempt = payment.attempt;
   // DX-16: the wait on the left with the three steps of a bank confirmation, the trade's own facts beside it.
-  // A phone stacks them in the same order, so the instruction that matters — don't pay again — is still first.
+  // A phone stacks them in the same order, so the instruction that matters — don't pay again, the reference's
+  // own subtitle — is still the first thing read. One estimate, not two: the loader and the step it describes
+  // quote the same figure, because a reader 70px away from both cannot tell which of two answers is true.
   return (
     <Frame
       title="Fund & Protect"
@@ -471,7 +473,7 @@ function Verifying({
       <Panel title="Payment status">
         <NodeLoader
           title="Verifying your payment"
-          body="Do not close the flow. Komtru is waiting for payment confirmation. Checking with Paystack — usually under 30 seconds, occasionally up to 2 minutes on a busy network."
+          body="We are still confirming your payment. Please don’t pay again. Komtru is waiting for payment confirmation — checking with Paystack, usually under 30 seconds, occasionally up to 2 minutes on a busy network."
         />
         <VersionTimeline
           className="mt-[16px]"
@@ -486,7 +488,7 @@ function Verifying({
             {
               id: 'bank',
               title: 'Awaiting bank confirmation',
-              detail: 'Usually under 5 minutes',
+              detail: 'Usually under 30 seconds',
               state: 'active',
             },
             {
@@ -627,6 +629,14 @@ function Protected({
   const paid = amount === undefined ? 'Your payment' : nairaShort(amount);
   const awaitingDispatch = trade.status === 'FUNDED' || !funded;
   const inspection = trade.terms === null ? null : hoursLabel(trade.terms.inspectionWindowHours);
+  // Confirmed by the provider, but the trade has not been moved to FUNDED yet (the window TRADE_FOLLOW_MS
+  // polls through). The seller has not been told and cannot dispatch, so this step hedges exactly as the
+  // hero beside it does; only a funded trade says dispatch is allowed.
+  const dispatch = !funded
+    ? 'Allowed as soon as the trade updates'
+    : awaitingDispatch
+      ? 'Dispatch is now allowed'
+      : 'Already on its way';
   return (
     <Frame
       title="Fund & Protect"
@@ -651,7 +661,7 @@ function Protected({
                 {
                   id: 'prepare',
                   title: 'Seller prepares the order',
-                  detail: awaitingDispatch ? 'Dispatch is now allowed' : 'Already on its way',
+                  detail: dispatch,
                   state: awaitingDispatch ? 'active' : 'done',
                 },
                 {

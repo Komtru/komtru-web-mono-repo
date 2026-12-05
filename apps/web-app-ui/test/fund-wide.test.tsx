@@ -67,6 +67,23 @@ describe('DX-16: verifying payment, at width', () => {
     expect(steps[0]?.textContent).toContain(REFERENCE);
   });
 
+  it('states one waiting time, and the same one in both places', async () => {
+    show('VERIFYING');
+    const wait = panelOf(await screen.findByRole('heading', { name: 'Payment status' }));
+    // The loader and the step it describes sit 70px apart in the same panel. Two different answers to
+    // "how long?" is one of them being wrong, and the reader cannot tell which.
+    expect(wait.textContent).toContain('usually under 30 seconds');
+    expect(wait.textContent).not.toMatch(/under 5 minutes/);
+    const steps = within(screen.getByLabelText('What happens to this payment')).getAllByRole('listitem');
+    expect(steps[1]?.textContent).toContain('Usually under 30 seconds');
+  });
+
+  it('tells the buyer not to pay again, which is the instruction that matters here', async () => {
+    show('VERIFYING');
+    const wait = panelOf(await screen.findByRole('heading', { name: 'Payment status' }));
+    expect(within(wait).getByText(/please don’t pay again/i)).toBeTruthy();
+  });
+
   it('keeps "Check status" and the way back, and offers no second way to pay', async () => {
     show('VERIFYING');
     expect(await screen.findByRole('button', { name: 'Check status' })).toBeTruthy();
@@ -102,6 +119,24 @@ describe('DX-17: funds protected, at width', () => {
     show('CONFIRMED', 'FUNDED');
     const next = panelOf(await screen.findByRole('heading', { name: 'What happens next' }));
     expect(within(next).getByText(/48 hours to inspect after delivery/)).toBeTruthy();
+  });
+
+  it('does not say dispatch is allowed while the trade has not caught up with the provider', async () => {
+    // The provider has confirmed but the trade is still PENDING_PAYMENT — the window TRADE_FOLLOW_MS
+    // exists for. The seller has not been notified and cannot dispatch, so the panel may not say they can.
+    show('CONFIRMED');
+    const next = panelOf(await screen.findByRole('heading', { name: 'What happens next' }));
+    const prepare = within(next).getAllByRole('listitem')[1];
+    expect(prepare?.textContent).toContain('Seller prepares the order');
+    expect(prepare?.textContent).not.toContain('Dispatch is now allowed');
+    // The same hedge the hero two columns over already makes.
+    expect(prepare?.textContent).toContain('as soon as the trade updates');
+  });
+
+  it('says dispatch is allowed once the trade itself is funded', async () => {
+    show('CONFIRMED', 'FUNDED');
+    const next = panelOf(await screen.findByRole('heading', { name: 'What happens next' }));
+    expect(within(next).getAllByRole('listitem')[1]?.textContent).toContain('Dispatch is now allowed');
   });
 
   it('does not promise a dispatch on a trade whose money has already moved on', async () => {
