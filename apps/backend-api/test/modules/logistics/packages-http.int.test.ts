@@ -175,7 +175,7 @@ describe.runIf(infraEnabled)('the package routes (T-087)', () => {
 
   it('walks the pipeline over HTTP, and refuses the skip with a 409', async () => {
     const mine = await company('Swift Couriers');
-    const as = (path: string, body: unknown = {}) =>
+    const as = (path: string, body: object = {}) =>
       request(app)
         .post(`/v1/logistics/packages/${mine.packageId}/${path}`)
         .set(bearer(mine.token))

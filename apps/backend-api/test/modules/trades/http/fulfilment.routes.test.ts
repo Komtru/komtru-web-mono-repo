@@ -17,6 +17,9 @@ describe('fulfilment routes (T-064)', () => {
       'GET /trades/:id/ship-options',
       'POST /trades/:id/ship/self-arranged',
       'POST /trades/:id/ship/park',
+      // T-087 (F-066). This list is exact on purpose: a route added to the fulfilment surface
+      // without a line here is a route nobody declared, and this assertion is the declaration.
+      'POST /trades/:id/ship/company',
       'GET /trades/:id/park-handover',
       'POST /trades/:id/confirm-delivery',
       'POST /trades/:id/report-delivered',
