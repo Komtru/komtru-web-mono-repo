@@ -34,10 +34,25 @@ export const shipOptionSchema = z.discriminatedUnion('kind', [
 ]);
 export type ShipOption = z.infer<typeof shipOptionSchema>;
 
+/**
+ * The courier the seller already asked, or null.
+ *
+ * A requested package does not move the trade — it stays FUNDED until a courier really has the
+ * item — so the dispatch guard still lets the ship step load, and the options below are still
+ * computed. This field is the only thing telling a reloaded screen that the choice has been made.
+ */
+export const requestedPackageSchema = z.looseObject({
+  packageId: z.uuid(),
+  companyId: z.string(),
+  status: z.string(),
+});
+export type RequestedPackage = z.infer<typeof requestedPackageSchema>;
+
 export const shipOptionsSchema = z.looseObject({
   tradeId: z.uuid(),
   tradeCode: z.string(),
   options: z.array(shipOptionSchema),
+  requested: requestedPackageSchema.nullable().default(null),
 });
 export type ShipOptions = z.infer<typeof shipOptionsSchema>;
 

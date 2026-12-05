@@ -75,7 +75,8 @@ describe.each([['tablet'], ['desktop']] as [Width][])('The dispatch workspace at
   it('names the trade and says payment is protected, with the checklist, the order and the route beside the proof', async () => {
     serve(workspaceTrade('FUNDED', 'SELLER'));
     const { container } = renderWithApi(api.call, <ShipOrder id={id(1)} />);
-    expect(await screen.findByLabelText('Waybill number')).toBeTruthy();
+    await chooseOwn();
+    expect(screen.getByLabelText('Waybill number')).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: 'Dispatch KMT-9042800-NG' })).toBeTruthy();
     expect(screen.getByText('Payment is protected. Confirm the route and hand the item over.')).toBeTruthy();
 
@@ -97,7 +98,7 @@ describe.each([['tablet'], ['desktop']] as [Width][])('The dispatch workspace at
       'POST /trades/:id/ship/self-arranged': workspaceTrade('SHIPPED', 'SELLER'),
     });
     const { container } = renderWithApi(api.call, <ShipOrder id={id(1)} />);
-    await screen.findByLabelText('Waybill number');
+    await chooseOwn();
     for (const box of within(screen.getByRole('group', { name: 'Handover checklist' })).getAllByRole(
       'checkbox',
     )) {
@@ -134,6 +135,16 @@ describe.each([['tablet'], ['desktop']] as [Width][])('The dispatch workspace at
   });
 });
 
+/**
+ * The ship step opens on the chooser since F-066 — every way the platform listed, the refused ones
+ * drawn disabled — so reaching the waybill form means making the seller's own choice first. These
+ * tests are about the wide layout of that form, not about the choice, so they click through it.
+ */
+const chooseOwn = async (): Promise<void> => {
+  fireEvent.click(await screen.findByLabelText(/Arrange it myself/));
+  await screen.findByLabelText('Waybill number');
+};
+
 describe('The dispatch workspace, beyond the form', () => {
   beforeEach(() => setWidth('desktop'));
 
@@ -150,7 +161,7 @@ describe('The dispatch workspace, beyond the form', () => {
   it('offers the step-by-step handover from the workspace, and keeps the way back to the trade', async () => {
     serve(workspaceTrade('FUNDED', 'SELLER'));
     renderWithApi(api.call, <ShipOrder id={id(1)} />);
-    await screen.findByLabelText('Waybill number');
+    await chooseOwn();
     expect(screen.getByRole('link', { name: 'Hand over step by step' }).getAttribute('href')).toBe(
       `/trade/${id(1)}/dispatch/waybill`,
     );
@@ -163,7 +174,7 @@ describe('The dispatch workspace, beyond the form', () => {
     setWidth('tablet');
     serve(workspaceTrade('FUNDED', 'SELLER'));
     renderWithApi(api.call, <ShipOrder id={id(1)} />);
-    await screen.findByLabelText('Waybill number');
+    await chooseOwn();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Package sealed and labelled' }));
     fireEvent.change(screen.getByLabelText('Waybill number'), { target: { value: 'KT-883192' } });
 
@@ -184,7 +195,8 @@ describe('The dispatch workspace on a phone', () => {
     setWidth('phone');
     serve(workspaceTrade('FUNDED', 'SELLER'));
     renderWithApi(api.call, <ShipOrder id={id(1)} />);
-    expect(await screen.findByLabelText('Waybill number')).toBeTruthy();
+    await chooseOwn();
+    expect(screen.getByLabelText('Waybill number')).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: 'Ship KMT-9042800-NG' })).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Handover checklist' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Mark as shipped' })).toBeTruthy();
@@ -196,7 +208,8 @@ describe('The dispatch route', () => {
     setWidth('tablet');
     serve(workspaceTrade('FUNDED', 'SELLER'));
     renderWithApi(api.call, <DispatchRoute id={id(1)} />);
-    expect(await screen.findByLabelText('Waybill number')).toBeTruthy();
+    await chooseOwn();
+    expect(screen.getByLabelText('Waybill number')).toBeTruthy();
   });
 
   it('keeps the phone’s own dispatch step', async () => {

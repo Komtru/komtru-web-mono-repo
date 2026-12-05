@@ -36,6 +36,7 @@ import {
   reportDelivered,
   requestDeliveryExtension,
   shipSelfArranged,
+  shipViaCompany,
   shipViaPark,
 } from '../fulfilment.js';
 import { getFile } from '../files.js';
@@ -197,6 +198,27 @@ export function useShipViaPark() {
       client.call(shipViaPark, { params: { id }, body }),
     onSuccess: (_result, variables) => {
       void queryClient.invalidateQueries({ queryKey: tradeKeys.one(variables.id) });
+    },
+  });
+}
+
+/**
+ * Asks one of the listed logistics companies to come for the item (X3, T-087).
+ *
+ * The answer is the trade — **still FUNDED** — and the package the company now has to accept or
+ * refuse: asking is not shipping, and the trade only moves when a courier really has the item.
+ * Both the trade and the ship options are refetched, the options because they carry the request
+ * that has just come into being and a screen reloaded without it would offer the choice again.
+ */
+export function useShipViaCompany() {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, companyId }: { id: string; companyId: string }) =>
+      client.call(shipViaCompany, { params: { id }, body: { companyId } }),
+    onSuccess: (_result, variables) => {
+      void queryClient.invalidateQueries({ queryKey: tradeKeys.one(variables.id) });
+      void queryClient.invalidateQueries({ queryKey: tradeKeys.shipOptions(variables.id) });
     },
   });
 }

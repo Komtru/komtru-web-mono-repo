@@ -151,6 +151,17 @@ describe('the ship step endpoints (T-064)', () => {
     expect(shipOptionsSchema.parse(options).options[0]).toMatchObject({ available: false });
   });
 
+  // The field a reloaded ship step depends on. An older backend that does not send it at all must
+  // still parse — as "no courier asked" — rather than failing the whole read.
+  it('reads the courier already asked, and defaults to none when the field is absent', () => {
+    expect(shipOptionsSchema.parse(options).requested).toBeNull();
+    const asked = shipOptionsSchema.parse({
+      ...options,
+      requested: { packageId: id(7), companyId: id(8), status: 'REQUESTED' },
+    });
+    expect(asked.requested).toMatchObject({ packageId: id(7), status: 'REQUESTED' });
+  });
+
   it('ships with the four pieces of evidence and an idempotency key', async () => {
     const trade = {
       id: id(1),

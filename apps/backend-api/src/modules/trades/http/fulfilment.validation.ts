@@ -94,6 +94,13 @@ export const shipOptionsResponseSchema = z.looseObject({
   options: z.array(
     z.looseObject({ kind: z.enum(['PARK', 'COMPANY', 'SELF_ARRANGED']), available: z.boolean() }),
   ),
+  /**
+   * The courier already asked, or null — pinned, not left to the loose object, because a screen
+   * reloaded after the choice has no other way to tell. A requested package does not move the
+   * trade (it stays FUNDED until a courier really has the item), so the dispatch guard still lets
+   * this read through and the options above are still listed beside it.
+   */
+  requested: z.looseObject({ packageId: z.uuid(), companyId: z.uuid(), status: z.string() }).nullable(),
 });
 
 export const deliveryDeadlineResponseSchema = z.looseObject({

@@ -4,6 +4,7 @@ import {
   extensionBodySchema,
   parkShipmentBodySchema,
   selfArrangedBodySchema,
+  shipOptionsResponseSchema,
 } from '../../../../src/modules/trades/http/fulfilment.validation.js';
 import { routeLabel } from '../../../../src/platform/http/route.js';
 
@@ -35,6 +36,32 @@ describe('fulfilment routes (T-064)', () => {
     for (const route of routes.filter((r) => r.method === 'post')) {
       expect(route.retryable, routeLabel(route)).toBe(true);
     }
+  });
+});
+
+describe('the ship-options response contract', () => {
+  const body = {
+    tradeId: '0199a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a01',
+    tradeCode: 'KMT-9042800-NG',
+    options: [{ kind: 'PARK', available: false }],
+  };
+
+  // Pinned, not loose. The mount validates every response against this schema, so a handler that
+  // stopped reporting the live package would fail here rather than quietly leaving a reloaded ship
+  // step to offer the choice a second time.
+  it('requires the courier already asked, as a value or an explicit null', () => {
+    expect(shipOptionsResponseSchema.safeParse(body).success).toBe(false);
+    expect(shipOptionsResponseSchema.safeParse({ ...body, requested: null }).success).toBe(true);
+    expect(
+      shipOptionsResponseSchema.safeParse({
+        ...body,
+        requested: {
+          packageId: '0199a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a02',
+          companyId: '0199a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a03',
+          status: 'REQUESTED',
+        },
+      }).success,
+    ).toBe(true);
   });
 });
 
