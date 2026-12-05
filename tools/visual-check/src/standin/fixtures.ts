@@ -1570,6 +1570,10 @@ export function shipOptionsFor(
   return {
     tradeId,
     tradeCode: item.tradeCode,
+    // No courier has been asked, so the ship step draws the chooser rather than the wait. The
+    // field is required: a stand-in that omitted it would type-check as the real answer and then
+    // send a screen down a branch the platform never produces.
+    requested: null,
     options: [
       {
         kind: 'PARK',
