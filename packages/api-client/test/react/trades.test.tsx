@@ -35,6 +35,8 @@ const trade = (status: string) => ({
   proofMediaCount: 0,
   sentAt: null,
   acceptedAt: null,
+  // Null while the terms are unagreed: the window only opens at acceptance.
+  fundingDeadlineAt: null,
   createdAt: '2026-11-09T09:00:00.000Z',
 });
 const json = (body: unknown) =>

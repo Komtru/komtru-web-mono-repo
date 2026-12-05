@@ -181,6 +181,8 @@ describe('the ship step endpoints (T-064)', () => {
       proofMediaCount: 0,
       sentAt: null,
       acceptedAt: null,
+      // Null while the terms are unagreed: the window only opens at acceptance.
+      fundingDeadlineAt: null,
       createdAt: '2026-11-09T09:00:00.000Z',
     };
     const { calls, client } = recording(trade);
@@ -243,6 +245,8 @@ describe('the company branch (T-087)', () => {
       proofMediaCount: 0,
       sentAt: null,
       acceptedAt: null,
+      // Null while the terms are unagreed: the window only opens at acceptance.
+      fundingDeadlineAt: null,
       createdAt: '2026-11-09T09:00:00.000Z',
       package: { id: id(7), status: 'REQUESTED', companyId: id(3), companyName: 'Swift Couriers' },
     });

@@ -40,6 +40,8 @@ const trade = {
   proofMediaCount: 0,
   sentAt: '2026-11-09T10:00:00.000Z',
   acceptedAt: null,
+  // Null while the terms are unagreed: the window only opens at acceptance.
+  fundingDeadlineAt: null,
   createdAt: '2026-11-09T09:00:00.000Z',
   someFieldTheBackendAddsLater: true,
 };

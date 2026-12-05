@@ -456,6 +456,13 @@ interface TradeFacts {
   itemSpec: Record<string, string>;
   /** A trade that went through a counter-proposal: which version it points at, and who wrote it. */
   terms?: { versionNumber: number; proposedByRole: 'BUYER' | 'SELLER' };
+  /**
+   * When the funding window closes. Defaults to 24 hours after `acceptedAt`, which is what the
+   * platform does, so most fixtures say nothing. Set it only where the scenario needs the clock
+   * placed against the pinned now: a trade still PENDING_PAYMENT must have a deadline in the
+   * future, or the countdown the screen exists to show reads as already elapsed.
+   */
+  fundingDeadlineAt?: string;
 }
 
 const TRADE_FACTS: Readonly<Record<string, TradeFacts>> = {
@@ -473,6 +480,10 @@ const TRADE_FACTS: Readonly<Record<string, TradeFacts>> = {
     acceptedAt: '2026-11-17T16:40:00.000Z',
     proofMediaCount: 0,
     itemSpec: { model: 'Mesh office chair', colour: 'Graphite' },
+    // DX-14 is the screen the countdown is drawn on, and this trade is the one it is drawn for.
+    // 24 hours from its acceptance fell before the pinned now, which would draw an elapsed clock on
+    // a trade the same fixture says is still awaiting payment. The window was extended instead.
+    fundingDeadlineAt: '2026-11-19T21:00:00.000Z',
   },
   [TRADE_IDS.buyerCountered]: {
     acceptedAt: null,
@@ -609,8 +620,17 @@ function tradeViewOf(item: TradeListItem): TradeView {
     proofMediaCount: facts.proofMediaCount,
     sentAt: item.sentAt,
     acceptedAt: facts.acceptedAt,
+    // Null before the terms are agreed and kept afterwards, exactly as the platform holds it.
+    fundingDeadlineAt: fundingDeadlineOf(facts),
     createdAt: item.createdAt,
   };
+}
+
+/** The funding window's close: the fixture's own, or 24 hours after acceptance. */
+function fundingDeadlineOf(facts: TradeFacts): string | null {
+  if (facts.fundingDeadlineAt !== undefined) return facts.fundingDeadlineAt;
+  if (facts.acceptedAt === null) return null;
+  return new Date(Date.parse(facts.acceptedAt) + 24 * 3_600_000).toISOString();
 }
 
 /** `GET /trades/:id` for this persona in this scenario, or `null` when the trade is not theirs to see. */
