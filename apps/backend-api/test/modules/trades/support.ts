@@ -200,6 +200,9 @@ export const insertTermsVersion = async (
     ...overrides,
   });
 
+/** 24 hours out, as `trades.payment_deadline_hours` says; a fixture only needs it to be in future. */
+const fundingDeadline = (): Date => new Date(Date.now() + 24 * 3_600_000);
+
 /** One transition, as raw SQL: what a service does, with nothing of the service's help. */
 export const transition = async (
   pool: pg.Pool,
@@ -207,7 +210,13 @@ export const transition = async (
   step: Step & { actorType?: string; actorId?: string | null },
   extra: Record<string, unknown> = {},
 ): Promise<pg.QueryResult> => {
-  const columns = { ...(step.fees ? feeSnapshotColumnValues() : {}), ...extra };
+  const columns = {
+    ...(step.fees ? feeSnapshotColumnValues() : {}),
+    // A trade cannot sit at PENDING_PAYMENT without a funding deadline (migration 0063), so a
+    // fixture walking through it carries one unless the caller is testing that very rule.
+    ...(step.to === 'PENDING_PAYMENT' ? { funding_deadline_at: fundingDeadline() } : {}),
+    ...extra,
+  };
   const names = Object.keys(columns);
   const assignments = names.map((name, i) => `"${name}" = $${i + 5}`);
   return pool.query(

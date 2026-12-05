@@ -109,6 +109,12 @@ export const trades = trade.table(
     deliveryConfirmedAt: timestamp('delivery_confirmed_at', { withTimezone: true }),
     inspectionStartedAt: timestamp('inspection_started_at', { withTimezone: true }),
     inspectionDeadlineAt: timestamp('inspection_deadline_at', { withTimezone: true }),
+    /** The funding deadline (owner, 2026-12-05): 24 hours from acceptance, from
+     * `trades.payment_deadline_hours`. Written by the ACCEPT transition itself, in the same UPDATE
+     * that reaches PENDING_PAYMENT, so a trade is never pending payment without a clock; the
+     * `trades.funding-deadlines` sweep expires anything still unfunded past it. Kept after the
+     * trade moves on, because "what the buyer was given" is a fact about the trade. */
+    fundingDeadlineAt: timestamp('funding_deadline_at', { withTimezone: true }),
     completedAt: timestamp('completed_at', { withTimezone: true }),
     settledAt: timestamp('settled_at', { withTimezone: true }),
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
@@ -172,6 +178,12 @@ export const trades = trade.table(
       'trades_fees_before_payment',
       sql`${table.feeScheduleVersion} IS NOT NULL OR ${table.status} IN ${BEFORE_ACCEPTANCE}`,
     ),
+    // A buyer cannot be asked to pay "soon": the window they are held to is written in the same
+    // statement that starts it, so there is no instant in which the clock is running and unrecorded.
+    check(
+      'trades_funding_deadline_set',
+      sql`${table.fundingDeadlineAt} IS NOT NULL OR ${table.status} <> 'PENDING_PAYMENT'`,
+    ),
     // Fees frozen against no agreed price would be a total nobody signed: the pinned terms version
     // is the only record of what the two parties actually agreed to.
     check(
@@ -185,5 +197,9 @@ export const trades = trade.table(
     index('trades_inspection_deadline_idx')
       .on(table.inspectionDeadlineAt)
       .where(sql`${table.status} = 'INSPECTION'`),
+    // The funding sweep's only read: the unfunded trades whose window has closed.
+    index('trades_funding_deadline_idx')
+      .on(table.fundingDeadlineAt)
+      .where(sql`${table.status} = 'PENDING_PAYMENT'`),
   ],
 );

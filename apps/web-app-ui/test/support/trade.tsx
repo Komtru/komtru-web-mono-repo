@@ -192,6 +192,7 @@ export const tradeView = (over: Record<string, unknown> = {}): TradeView => ({
   proofMediaCount: 0,
   sentAt: '2026-11-09T09:05:00.000Z',
   acceptedAt: null,
+  fundingDeadlineAt: null,
   createdAt: '2026-11-09T09:00:00.000Z',
   ...over,
 });

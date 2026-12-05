@@ -1125,6 +1125,11 @@
     },
     {
       "table": "trade.trades",
+      "name": "trades_funding_deadline_set",
+      "definition": "CHECK (((funding_deadline_at IS NOT NULL) OR (status <> 'PENDING_PAYMENT'::trade.trade_status)))"
+    },
+    {
+      "table": "trade.trades",
       "name": "trades_initiator_side",
       "definition": "CHECK ((((initiator_role = 'BUYER'::trade.trade_initiator_role) AND (buyer_user_id = initiator_user_id)) OR ((initiator_role = 'SELLER'::trade.trade_initiator_role) AND (seller_user_id = initiator_user_id))))"
     },

@@ -269,7 +269,13 @@ describe.runIf(infraEnabled)('applyTransition', () => {
         action: 'ACCEPT',
         to: 'PENDING_PAYMENT',
         actor: { type: 'SELLER', id: seller },
-        set: { ...feeSnapshotColumns(snapshot), acceptedTermsVersionId: termsId },
+        // A trade cannot reach PENDING_PAYMENT without a funding deadline (migration 0063), and
+        // this is the transition that writes one.
+        set: {
+          ...feeSnapshotColumns(snapshot),
+          acceptedTermsVersionId: termsId,
+          fundingDeadlineAt: new Date(Date.now() + 24 * 3_600_000),
+        },
       }),
     );
 

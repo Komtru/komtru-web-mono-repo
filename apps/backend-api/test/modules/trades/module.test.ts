@@ -67,10 +67,12 @@ describe('the trades module', () => {
     expect(new Set(labels).size).toBe(labels.length);
   });
 
-  it('schedules the delivery, inspection and grace sweeps every five minutes, for the worker', () => {
+  it('schedules the deadline sweeps every five minutes, for the worker', () => {
     const jobs = (module().schedules ?? []).filter((job) => job.name !== 'trades.inspection-reminders');
     expect(jobs.map((job) => job.name).sort()).toEqual([
       'trades.delivery-deadlines',
+      // Owner, 2026-12-05: the funding window, swept on the same clock as the others.
+      'trades.funding-deadlines',
       'trades.grace-deadlines',
       'trades.inspection-deadlines',
     ]);

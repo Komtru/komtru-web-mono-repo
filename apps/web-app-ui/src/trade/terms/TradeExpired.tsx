@@ -13,12 +13,17 @@ import {
   VersionTimeline,
   WarnBanner,
 } from '@komtru/ui-kit';
+import { whenLabel } from '../format';
 import { BACK_TO_TRADES } from '../parts';
 import { fundHref } from '../workspace-state';
 
 /**
  * EX-01: an agreed trade that was not funded in time. Nothing is reactivated: a new trade needs a new agreement.
- * The platform sends no funding deadline, so the screen says the window closed and never how long it was.
+ *
+ * Reachable only since the funding deadline became real (owner, 2026-12-05, gap O1): before it, nothing swept
+ * PENDING_PAYMENT to EXPIRED, so every expired trade had come from an unclaimed invitation and `TradeScreen`
+ * always took the Closed branch instead. The moment the window closed is the platform's own, never one worked
+ * out here; a trade that carries none says only that it was not funded in time.
  */
 export function TradeExpired({ trade }: { trade: TradeView }): React.JSX.Element {
   // Only the buyer can read the payment. Money that arrived for a trade no longer waiting for it goes to the team
@@ -35,7 +40,15 @@ export function TradeExpired({ trade }: { trade: TradeView }): React.JSX.Element
         aria-label="What happened"
         steps={[
           { id: 'accepted', title: 'Agreement accepted', detail: 'Trade created', state: 'done' },
-          { id: 'closed', title: 'Funding window closed', detail: 'Not funded in time', state: 'pending' },
+          {
+            id: 'closed',
+            title: 'Funding window closed',
+            detail:
+              trade.fundingDeadlineAt === null
+                ? 'Not funded in time'
+                : `Not funded by ${whenLabel(trade.fundingDeadlineAt)}`,
+            state: 'pending',
+          },
         ]}
       />
       <SectionLabel>Status</SectionLabel>

@@ -89,6 +89,23 @@ describe('trade notification catalogue', () => {
     }
   });
 
+  // The catalogue's own rule for adding EMAIL is "money moved or a clock is about to". The funding
+  // deadline (owner, 2026-12-05) is a clock, and it running out ends the trade — a message both
+  // parties may need to find later, so it earns an email the way the overdue delivery does.
+  it('emails both parties when a trade expires, as a trade ending on a clock', () => {
+    expect(
+      templatesFor('trades.expired')
+        .map((t) => t.channel)
+        .sort(),
+    ).toEqual(['EMAIL', 'IN_APP', 'PUSH']);
+    const plan = TRADE_NOTIFICATION_PLANS.find((p) => p.templateKey === 'trades.expired')!;
+    expect(
+      audienceFor(plan, samplePayload(plan), parties)
+        .map((r) => r.userId)
+        .sort(),
+    ).toEqual([parties.buyerUserId, parties.sellerUserId].sort());
+  });
+
   it('uses the TRADE category, never as security-critical, so opt-outs apply', () => {
     for (const plan of TRADE_NOTIFICATION_PLANS) {
       for (const template of templatesFor(plan.templateKey)) {

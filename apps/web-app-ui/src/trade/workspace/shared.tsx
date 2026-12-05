@@ -3,7 +3,7 @@
 // What more than one state of the workspace draws: the way out of every overview, the money and fulfilment
 // rows, a deadline read from its own route, the fee list, and a banner from `workspace-copy`.
 import type { TradeView } from '@komtru/api-client';
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
 import {
   ActionStack,
   Button,
@@ -16,7 +16,7 @@ import {
   TermRow,
   WarnBanner,
 } from '@komtru/ui-kit';
-import { addressLine, hoursLabel, naira, nairaShort, whenLabel } from '../format';
+import { addressLine, fundingWindowLine, hoursLabel, naira, nairaShort, whenLabel } from '../format';
 import { BACK_TO_TRADES } from '../parts';
 import type { Banner } from '../workspace-copy';
 import { tabHref, type TradeRole } from '../workspace-state';
@@ -159,6 +159,37 @@ export function Deadline({
       {label} · {whenLabel(at)}
     </CountdownStrip>
   );
+}
+
+// The wall clock as an external store, which is what it is: `useSyncExternalStore` is how a
+// component subscribes to one without writing state from an effect, and its server snapshot is the
+// honest "there is no clock here".
+//
+// The reading is rounded down to the tick rather than taken raw, because React compares snapshots
+// by identity and a bare `Date.now()` would be a new value on every render — an endless re-render.
+// Rounding also means two countdowns on one screen always agree.
+const TICK_MS = 30_000;
+const readClock = (): number => Math.floor(Date.now() / TICK_MS) * TICK_MS;
+const noClock = (): null => null;
+const subscribeToClock = (onTick: () => void): (() => void) => {
+  const tick = setInterval(onTick, TICK_MS);
+  return () => clearInterval(tick);
+};
+
+/**
+ * DX-14's funding countdown (owner, 2026-12-05), drawn from the server's `fundingDeadlineAt` and
+ * nothing else. Null until the terms are agreed, and then until the trade is funded or expires.
+ *
+ * It ticks every half minute because the strip says minutes — thirty seconds, not one, because the
+ * sweep enforces the deadline every five minutes; this is a countdown, not a stopwatch. A server
+ * render has no clock worth printing (a count would be stale before it was painted), so there it
+ * names the closing moment instead and the browser replaces it with the time left.
+ */
+export function FundingCountdown({ at }: { at: string | null }): React.JSX.Element | null {
+  const now = useSyncExternalStore(subscribeToClock, readClock, noClock);
+  if (at === null) return null;
+  const line = fundingWindowLine(at, now);
+  return line === null ? null : <CountdownStrip>{line}</CountdownStrip>;
 }
 
 /** What the trade comes to for the reader: the buyer's total, or what the seller receives. */

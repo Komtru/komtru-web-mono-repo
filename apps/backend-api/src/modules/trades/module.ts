@@ -25,6 +25,7 @@ import { inspectionRoutes } from './http/inspection.routes.js';
 import { tradeRoutes } from './http/trade.routes.js';
 import { viewerRoutes } from './http/viewer.routes.js';
 import { deliveryDeadlineJob } from './jobs/deliveryDeadline.job.js';
+import { fundingDeadlineJob } from './jobs/fundingDeadline.job.js';
 import { graceDeadlineJob } from './jobs/graceDeadline.job.js';
 import { inspectionDeadlineJob } from './jobs/inspectionDeadline.job.js';
 import { inspectionReminderJob } from './jobs/inspectionReminder.job.js';
@@ -135,6 +136,8 @@ export function buildTradeDeps({
     snapshotFees,
     sellLimit: casualSellLimit,
     graceHours: () => accessor.getInteger('trades', 'unconfirmed_delivery_grace_hours'),
+    paymentDeadlineHours: () => accessor.getInteger('trades', 'payment_deadline_hours'),
+    now: () => new Date(),
     displays: postgresCounterpartyDisplays(avatarUrls ?? (() => Promise.resolve(new Map()))),
     ...(isBlockedBy ? { isBlockedBy } : {}),
     ...(isTradeRestricted ? { isTradeRestricted } : {}),
@@ -208,6 +211,7 @@ export function createTradesModule(options: TradesModuleOptions): KomtruModule {
     ],
     schedules: [
       deliveryDeadlineJob(() => fulfilment),
+      fundingDeadlineJob(() => deps),
       inspectionDeadlineJob(() => inspection),
       graceDeadlineJob(() => inspection),
       inspectionReminderJob(() => inspection),

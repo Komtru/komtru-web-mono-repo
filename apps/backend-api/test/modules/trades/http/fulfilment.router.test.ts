@@ -23,6 +23,8 @@ const shipped = {
   categoryName: 'Phones',
   standardVersion: 3,
   standardVersionId: '0190b0a0-0000-7000-8000-0000000000bb',
+  // Kept on the trade after it is funded: the window it was agreed under is a fact about it.
+  fundingDeadlineAt: '2026-12-06T09:00:00.000Z',
   shipment: { method: 'SELF_ARRANGED', waybillNumber: 'WB-123456', vehiclePlate: 'ABC-123 DE' },
 };
 

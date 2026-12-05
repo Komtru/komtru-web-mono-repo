@@ -19,7 +19,7 @@ import { hoursLabel, naira } from '../format';
 import { BACK_TO_TRADES, ItemSummary, versionSteps } from '../parts';
 import { stateCopy } from '../workspace-copy';
 import { fundHref, tabHref, type TradeRole } from '../workspace-state';
-import { BannerView, FeeList, RailShowsNextStep } from '../workspace/shared';
+import { BannerView, FeeList, FundingCountdown, RailShowsNextStep } from '../workspace/shared';
 import { deliveryWords } from './AgreementScreen';
 import { policiesHref } from './routes';
 
@@ -42,6 +42,11 @@ export function AwaitingFundingBody({
         </StatusHero>
       )}
       {copy.banner && <BannerView banner={copy.banner} />}
+      {/* The reference's countdown, drawn from the platform's own funding deadline (owner,
+          2026-12-05). Both parties see it: the seller is waiting on the same clock. On a desktop
+          the reference puts it in the rail's funding panel, beside the button it belongs to, so it
+          is drawn here only where there is no rail — once, either way. */}
+      {!inRail && <FundingCountdown at={trade.fundingDeadlineAt} />}
       <WarnBanner title="Do not dispatch until payment is confirmed">
         Funding or expiry status is confirmed by Komtru&apos;s trade service.
       </WarnBanner>

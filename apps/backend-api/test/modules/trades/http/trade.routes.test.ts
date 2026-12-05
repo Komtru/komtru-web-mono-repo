@@ -32,6 +32,32 @@ describe('trade routes (T-061)', () => {
     ]);
   });
 
+  // Owner, 2026-12-05: the countdown on DX-14 is drawn from the platform's own deadline. Pinning it
+  // in the response contract is what stops a client computing one from `acceptedAt` plus a window
+  // of its own, which would tick to zero at a moment the sweep does not act on.
+  it('pins the funding deadline in the trade response, so no client works one out', () => {
+    const get = routes.find((r) => routeLabel(r) === 'GET /trades/:id')!;
+    const response = get.schema.response;
+    const view = {
+      id: '0199a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a01',
+      tradeCode: 'KMT-7398512-NG',
+      status: 'PENDING_PAYMENT',
+      statusRevision: 3,
+      yourRole: 'BUYER',
+      categoryCode: 'phones',
+      categoryName: 'Phones',
+      standardVersion: 3,
+      standardVersionId: '0199a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a02',
+      fundingDeadlineAt: '2026-12-06T09:00:00.000Z',
+    };
+    expect(response.safeParse(view).success).toBe(true);
+    expect(response.safeParse({ ...view, fundingDeadlineAt: null }).success).toBe(true);
+    const { fundingDeadlineAt: _missing, ...without } = view;
+    void _missing;
+    expect(response.safeParse(without).success).toBe(false);
+    expect(response.safeParse({ ...view, fundingDeadlineAt: 17 }).success).toBe(false);
+  });
+
   it('paginates the list by cursor and rate limits it', () => {
     const list = routes.find((r) => routeLabel(r) === 'GET /trades')!;
     expect(list.paginated).toBe('cursor');

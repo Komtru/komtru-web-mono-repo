@@ -48,6 +48,21 @@ describe('EX-01 trade expired', () => {
     expect(screen.getByText(/expired terms are not silently reactivated/)).toBeTruthy();
   });
 
+  // EX-01 was unreachable until the platform had a funding deadline (gap O1, owner 2026-12-05):
+  // every EXPIRED trade had `acceptedAt === null`, so this screen was never drawn. Now that a trade
+  // expires from PENDING_PAYMENT, it carries the moment its window actually closed, and says it.
+  it('names the moment the window closed, in Lagos time', async () => {
+    show('BUYER');
+    const steps = await screen.findByRole('list', { name: 'What happened' });
+    expect(within(steps).getByText('Not funded by 1 Oct · 09:41')).toBeTruthy();
+  });
+
+  it('says only that it was not funded in time when the platform gives no deadline', async () => {
+    show('BUYER', { fundingDeadlineAt: null });
+    const steps = await screen.findByRole('list', { name: 'What happened' });
+    expect(within(steps).getByText('Not funded in time')).toBeTruthy();
+  });
+
   it('lets the buyer start a new trade and check the payment', async () => {
     show('BUYER');
     expect((await screen.findByRole('link', { name: 'Start a new trade' })).getAttribute('href')).toBe(

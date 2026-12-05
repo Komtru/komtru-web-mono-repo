@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addressLine,
   describeTrade,
+  fundingWindowLine,
   hoursLabel,
   initialsOf,
   itemSub,
@@ -161,5 +162,39 @@ describe('proofNeeds', () => {
   it('asks for no photo at all when a video stands in for them, and for both when both are set', () => {
     expect(proofNeeds({ minPhotos: 0, requireVideo: true })).toEqual({ photos: 0, video: true });
     expect(proofNeeds({ minPhotos: 4, requireVideo: true })).toEqual({ photos: 4, video: true });
+  });
+});
+
+describe('fundingWindowLine', () => {
+  const at = '2026-12-06T09:00:00.000Z';
+  const minus = (ms: number) => new Date(at).getTime() - ms;
+
+  // Before the clock has been read in the browser there is nothing to count down from, and a count
+  // rendered on the server would be wrong by the time it arrived. The moment itself always is not.
+  it('names the closing moment in Lagos time when there is no clock yet', () => {
+    expect(fundingWindowLine(at, null)).toBe('Funding window · closes 6 Dec · 10:00');
+  });
+
+  it('counts the time left in hours and minutes, as the reference does', () => {
+    expect(fundingWindowLine(at, minus(5 * 3_600_000 + 58 * 60_000))).toBe(
+      'Funding window · 5h 58m remaining',
+    );
+    expect(fundingWindowLine(at, minus(23 * 3_600_000))).toBe('Funding window · 23h 0m remaining');
+  });
+
+  it('drops the hours once there are none, and never says "0m"', () => {
+    expect(fundingWindowLine(at, minus(12 * 60_000))).toBe('Funding window · 12m remaining');
+    expect(fundingWindowLine(at, minus(30_000))).toBe('Funding window · less than a minute remaining');
+  });
+
+  // The sweep runs every five minutes, so there is a window in which the clock has run out and the
+  // trade has not been expired yet. It says the window is closed, never a negative count.
+  it('says the window is closed once it has passed, however long ago', () => {
+    expect(fundingWindowLine(at, new Date(at).getTime())).toBe('Funding window closed');
+    expect(fundingWindowLine(at, minus(-9 * 3_600_000))).toBe('Funding window closed');
+  });
+
+  it('says nothing at all about a date it cannot read', () => {
+    expect(fundingWindowLine('not a date', Date.now())).toBeNull();
   });
 });

@@ -19,8 +19,12 @@ const api = vi.hoisted(() => ({ call: vi.fn<CallFn>() }));
 beforeEach(() => {
   api.call.mockReset();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
+/** The countdown is read from the clock, so a suite that asserts on it pins the clock first. */
 const show = (role: 'BUYER' | 'SELLER') => {
   answerWith(api.call, {
     'GET /trades/:id': workspaceTrade('PENDING_PAYMENT', role),
@@ -40,11 +44,34 @@ describe('TW-01 awaiting funding', () => {
     expect(within(terms).getByText('Not yet confirmed')).toBeTruthy();
   });
 
-  it('does not claim a funding deadline the platform has not given', async () => {
+  // Owner, 2026-12-05 (gap O1): the reference's countdown, drawn now that the platform has a
+  // funding deadline to draw it from. The window in the fixture closes a day after acceptance.
+  it("counts down the platform's own funding window", async () => {
+    vi.setSystemTime(new Date('2026-10-01T03:00:00.000Z'));
     show('BUYER');
+    expect(await screen.findByText('Funding window · 5h 41m remaining')).toBeTruthy();
+  });
+
+  it('says the window is closed once it has passed, rather than counting backwards', async () => {
+    vi.setSystemTime(new Date('2026-10-01T09:30:00.000Z'));
+    show('BUYER');
+    expect(await screen.findByText('Funding window closed')).toBeTruthy();
+  });
+
+  it('claims no deadline the platform has not given', async () => {
+    answerWith(api.call, {
+      'GET /trades/:id': workspaceTrade('PENDING_PAYMENT', 'BUYER', { fundingDeadlineAt: null }),
+      'GET /trades/:id/activity': page([activityRow(1)]),
+    });
+    renderWithApi(api.call, <TradeScreen id={id(1)} />);
     await screen.findByText('Do not dispatch until payment is confirmed');
-    expect(screen.queryByText(/remaining/)).toBeNull();
-    expect(screen.queryByText(/six hours/i)).toBeNull();
+    expect(screen.queryByText(/Funding window/)).toBeNull();
+  });
+
+  it('shows the seller the same clock, so neither side is working one out', async () => {
+    vi.setSystemTime(new Date('2026-10-01T03:00:00.000Z'));
+    show('SELLER');
+    expect(await screen.findByText('Funding window · 5h 41m remaining')).toBeTruthy();
   });
 
   it('leads the buyer to funding, withdrawing and the policies', async () => {

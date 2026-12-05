@@ -126,6 +126,50 @@ describe.runIf(infraEnabled)('trade.trades', () => {
     expect(rows[0]?.status).toBe('PENDING_PAYMENT');
   });
 
+  // Owner, 2026-12-05: a trade agreed but unfunded has 24 hours. The clock is written in the same
+  // statement that starts it, so there is no instant in which the buyer is being waited on and the
+  // deadline they are held to exists nowhere.
+  it('refuses to reach PENDING_PAYMENT without a funding deadline', async () => {
+    const { buyer, seller } = await parties();
+    const id = await insertTrade(t.app(), { buyer, seller });
+    await driveTo(t.app(), id, 'AWAITING_ACCEPTANCE');
+    const terms = await insertRow(t.app(), 'trade.trade_terms_versions', {
+      trade_id: id,
+      version_number: 1,
+      proposed_by_user_id: buyer,
+      proposed_by_role: 'BUYER',
+      item_amount_minor: '45000000',
+      item_spec: JSON.stringify({ brand: 'Apple', model: 'iPhone 15' }),
+      inspection_window_hours: 72,
+      delivery_grace_hours: 48,
+      delivery_address: JSON.stringify(ADDRESS),
+      ships_from_address: JSON.stringify(ADDRESS),
+    });
+    expect(
+      await constraintName(
+        transition(
+          t.app(),
+          id,
+          { action: 'ACCEPT', to: 'PENDING_PAYMENT', fees: true },
+          { accepted_terms_version_id: terms, funding_deadline_at: null },
+        ),
+      ),
+    ).toBe('trades_funding_deadline_set');
+  });
+
+  it('keeps the funding deadline on the trade once it is funded', async () => {
+    const { buyer, seller } = await parties();
+    const id = await insertTrade(t.app(), { buyer, seller });
+    await driveTo(t.app(), id, 'FUNDED');
+    const { rows } = await t
+      .app()
+      .query<{ funding_deadline_at: Date | null }>(
+        'SELECT funding_deadline_at FROM trade.trades WHERE id = $1',
+        [id],
+      );
+    expect(rows[0]?.funding_deadline_at).toBeInstanceOf(Date);
+  });
+
   it('refuses to leave PENDING_COUNTERPARTY until the counterparty is a real user', async () => {
     const seller = await insertUser(t.app());
     const id = await insertTrade(

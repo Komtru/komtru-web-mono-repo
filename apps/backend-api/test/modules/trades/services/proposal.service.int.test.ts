@@ -92,6 +92,8 @@ describe.runIf(infraEnabled)('proposal flow (T-061)', () => {
     // Out of the way by default: most of this file sells at ₦450,000. The limit has its own tests.
     sellLimit: () => ({ perTradeMinor: 10n ** 15n, perDayMinor: 10n ** 15n }),
     graceHours: () => Promise.resolve(48),
+    paymentDeadlineHours: () => Promise.resolve(24),
+    now: () => new Date(),
     displays: () => Promise.resolve(new Map()),
     ...overrides,
   });
@@ -299,6 +301,74 @@ describe.runIf(infraEnabled)('proposal flow (T-061)', () => {
         addressId: await address(buyer.id),
       });
       expect(again.statusRevision).toBe(accepted.statusRevision);
+    });
+
+    // Owner, 2026-12-05 (gap O1): agreeing the terms starts a 24-hour funding clock. It is written
+    // by the acceptance itself, so there is no window in which the buyer is being waited on and the
+    // deadline exists nowhere, and it is read back off the trade so no client invents one.
+    it('starts the funding clock when the terms are agreed, and shows it on the trade', async () => {
+      const agreedAt = new Date('2026-12-05T09:00:00.000Z');
+      const seller = await person('seller');
+      const buyer = await person('buyer');
+      const draft = await sellerDraft(seller);
+      await sendProposal(deps(), {
+        userId: seller.id,
+        tradeId: draft.id,
+        counterparty: { channel: 'USERNAME', value: 'buyer' },
+      });
+      const view = await getTrade(deps(), { userId: buyer.id, tradeId: draft.id });
+      const accepted = await acceptProposal(deps({ now: () => agreedAt }), {
+        userId: buyer.id,
+        tradeId: draft.id,
+        termsVersionId: view.terms!.versionId,
+        addressId: await address(buyer.id),
+      });
+      expect(accepted.status).toBe('PENDING_PAYMENT');
+      expect(accepted.fundingDeadlineAt).toBe('2026-12-06T09:00:00.000Z');
+      const { rows } = await t
+        .owner()
+        .query<{ at: Date }>('SELECT funding_deadline_at AS at FROM trade.trades WHERE id = $1', [draft.id]);
+      expect(rows[0]?.at.toISOString()).toBe('2026-12-06T09:00:00.000Z');
+
+      // The buyer and the seller are shown the same deadline: neither side works one out.
+      const sellerView = await getTrade(deps(), { userId: seller.id, tradeId: draft.id });
+      expect(sellerView.fundingDeadlineAt).toBe('2026-12-06T09:00:00.000Z');
+    });
+
+    it('takes the window from trades.payment_deadline_hours, not a hard-coded 24', async () => {
+      const agreedAt = new Date('2026-12-05T09:00:00.000Z');
+      const seller = await person('seller');
+      const buyer = await person('buyer');
+      const draft = await sellerDraft(seller);
+      await sendProposal(deps(), {
+        userId: seller.id,
+        tradeId: draft.id,
+        counterparty: { channel: 'USERNAME', value: 'buyer' },
+      });
+      const view = await getTrade(deps(), { userId: buyer.id, tradeId: draft.id });
+      const accepted = await acceptProposal(
+        deps({ now: () => agreedAt, paymentDeadlineHours: () => Promise.resolve(6) }),
+        {
+          userId: buyer.id,
+          tradeId: draft.id,
+          termsVersionId: view.terms!.versionId,
+          addressId: await address(buyer.id),
+        },
+      );
+      expect(accepted.fundingDeadlineAt).toBe('2026-12-05T15:00:00.000Z');
+    });
+
+    it('shows no funding deadline before the terms are agreed', async () => {
+      const seller = await person('seller');
+      const buyer = await person('buyer');
+      const draft = await sellerDraft(seller);
+      expect(draft.fundingDeadlineAt).toBeNull();
+      await sendProposal(deps(), {
+        userId: seller.id,
+        tradeId: draft.id,
+        counterparty: { channel: 'USERNAME', value: 'buyer' },
+      });
+      expect((await getTrade(deps(), { userId: buyer.id, tradeId: draft.id })).fundingDeadlineAt).toBeNull();
     });
 
     it('prices a certified merchant seller at the merchant schedule', async () => {

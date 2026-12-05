@@ -220,6 +220,13 @@ export type TradeView = {
   proofMediaCount: number;
   sentAt: string | null;
   acceptedAt: string | null;
+  /**
+   * When the buyer's funding window closes (owner, 2026-12-05). Set at acceptance and kept
+   * afterwards, so it is non-null from PENDING_PAYMENT onwards and null before. The client draws
+   * the countdown from this; it never works a deadline out from `acceptedAt` and a window of its
+   * own, because the platform's clock is the only one the sweep acts on.
+   */
+  fundingDeadlineAt: string | null;
   createdAt: string;
 };
 
@@ -295,6 +302,7 @@ export async function buildView(
     proofMediaCount: proof.length,
     sentAt: trade.sentAt?.toISOString() ?? null,
     acceptedAt: trade.acceptedAt?.toISOString() ?? null,
+    fundingDeadlineAt: trade.fundingDeadlineAt?.toISOString() ?? null,
     createdAt: trade.createdAt.toISOString(),
   };
 }

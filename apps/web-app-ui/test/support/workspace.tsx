@@ -32,6 +32,8 @@ export const workspaceTrade = (
     statusRevision: 9,
     fees: FEES,
     acceptedAt: '2026-09-30T08:41:00.000Z',
+    // Set by the platform at acceptance (owner, 2026-12-05): 24 hours after the terms were agreed.
+    fundingDeadlineAt: '2026-10-01T08:41:00.000Z',
     terms: {
       ...tradeView().terms,
       versionNumber: 2,

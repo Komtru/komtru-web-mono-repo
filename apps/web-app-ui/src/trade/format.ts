@@ -223,6 +223,30 @@ export function proofNeeds(proofMedia: { minPhotos: number; requireVideo: boolea
 }
 
 /**
+ * DX-14's funding countdown (owner, 2026-12-05), from the platform's own `fundingDeadlineAt` and
+ * never from `acceptedAt` plus a window of this screen's own: the clock the buyer is shown has to
+ * be the clock the sweep acts on.
+ *
+ * `now` is null where there is no clock worth reading — a server render, whose count would already
+ * be wrong when it arrived — and there it names the closing moment instead.
+ * Once the moment has passed it says the window is closed rather than counting backwards: the sweep
+ * runs every five minutes, so there is always a short while in which the clock has run out and the
+ * trade has not caught up yet.
+ */
+export function fundingWindowLine(at: string, now: number | null): string | null {
+  const closesAt = new Date(at).getTime();
+  if (Number.isNaN(closesAt)) return null;
+  if (now === null) return `Funding window · closes ${whenLabel(at)}`;
+  const left = closesAt - now;
+  if (left <= 0) return 'Funding window closed';
+  const minutes = Math.floor(left / 60_000);
+  if (minutes === 0) return 'Funding window · less than a minute remaining';
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return `Funding window · ${hours > 0 ? `${String(hours)}h ${String(rest)}m` : `${String(rest)}m`} remaining`;
+}
+
+/**
  * A moment as the reference writes it ("30 Sep · 13:24"), in Lagos time: every trade here is Nigerian and a
  * deadline that reads differently on two phones is a dispute waiting to happen. A value that is not a date
  * is shown as nothing rather than "Invalid Date".
