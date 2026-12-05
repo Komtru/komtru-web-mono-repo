@@ -116,21 +116,36 @@ const adminContext = (): {
   };
 };
 
-/** 422 when a route that must be justified was called with no justification. */
+/**
+ * M1 §10.6: "A missing reason is a 400." Whitespace is missing.
+ *
+ * Deliberately the SAME answer `requireReason` in identity's admin controller already gives, down
+ * to the code and the field error — the admin surface has answered 400 for a missing reason since
+ * T-037, and a second spelling of the same refusal from the platform would mean a console had to
+ * branch on two shapes to render one message.
+ */
 const reasonMissing = (): ApiError =>
-  new ApiError(
-    422,
-    'REASON_REQUIRED',
-    'This action needs a reason',
-    'Every administrative change is recorded with the reason it was made. Say why, and try again.',
-  );
+  new ApiError(400, 'VALIDATION_FAILED', 'A reason is required', 'Say why you are doing this', [
+    { path: 'reason', message: 'Required' },
+  ]);
 
-const reasonFrom = (body: unknown): string | null => {
-  if (typeof body !== 'object' || body === null) return null;
-  const value = (body as { reason?: unknown }).reason;
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  return trimmed.length === 0 ? null : trimmed;
+const member = (source: unknown): string | undefined => {
+  if (typeof source !== 'object' || source === null) return undefined;
+  const value = (source as { reason?: unknown }).reason;
+  return typeof value === 'string' ? value : undefined;
+};
+
+/**
+ * The reason, from wherever the admin surface already accepts one.
+ *
+ * The body or the query member wins over `X-Admin-Reason`, which exists for a client that would
+ * rather not put prose in a URL. Matching all three sources matters: the routes this check now
+ * covers were written against that rule, and reading only the body would refuse a request the
+ * handler behind it would have accepted.
+ */
+const reasonFrom = (parsed: ParsedRequest, req: Request): string | null => {
+  const found = (member(parsed.body) ?? member(parsed.query) ?? req.get('x-admin-reason') ?? '').trim();
+  return found.length === 0 ? null : found;
 };
 
 export { ANONYMOUS_ACTOR } from './principal.js';
@@ -307,7 +322,10 @@ export function mountRoutes(routes: RouteDefinition[], deps: MountDeps): (router
 
         // T-103. The reason is read once, here, from the parsed body — so a route cannot be
         // justified by a query string or a header, and the 422 arrives before anything happens.
-        const reason = route.adminAction?.reason === 'REQUIRED' ? reasonFrom(parsed.body) : null;
+        // 'NONE' does not read one at all; 'OPTIONAL' records what it is given; 'REQUIRED' also
+        // refuses without it. Only the last of the three can fail the request.
+        const collects = route.adminAction && route.adminAction.reason !== 'NONE';
+        const reason = collects ? reasonFrom(parsed, req) : null;
         if (route.adminAction?.reason === 'REQUIRED' && reason === null) throw reasonMissing();
 
         // Decoded here rather than in each handler: a tampered cursor is then a 422 by construction.

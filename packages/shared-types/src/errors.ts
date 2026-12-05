@@ -136,15 +136,6 @@ export const PROBLEM_CODES = [
   'CONTACT_TAKEN',
   'CONTACT_REQUIRED',
   /**
-   * T-103 (M14): a mutating admin route was called with no reason.
-   *
-   * A 422 rather than a `VALIDATION_FAILED`, and its own code rather than a field error, because
-   * it is not the route's own schema that refused — the platform did, for every admin route at
-   * once. A console can then draw the one thing that fixes it (ask for the reason) without
-   * reading which field was missing.
-   */
-  'REASON_REQUIRED',
-  /**
    * T-103: a mutating route was called while impersonating.
    *
    * Its own code rather than a bare `FORBIDDEN` because the fix is unlike every other 403's: the

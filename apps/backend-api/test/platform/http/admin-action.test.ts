@@ -78,9 +78,25 @@ describe('every admin route declares what it writes to the action log', () => {
     expect(staffRead().adminAction).toEqual({ name: 'ADMIN_USER_SEARCH', reason: 'NONE' });
   });
 
-  it('refuses a read that demands a reason it has no body to carry one in', () => {
+  it('refuses a read that collects a reason it has no body to carry one in', () => {
     const odd = staffRead({ adminAction: { name: 'ADMIN_USER_SEARCH', reason: 'REQUIRED' } });
-    expect(problems([odd])).toMatch(/cannot require a reason/);
+    expect(problems([odd])).toMatch(/cannot collect a reason/);
+    // 'OPTIONAL' is refused on a read for the same reason: there is still no body to read from.
+    const alsoOdd = staffRead({ adminAction: { name: 'ADMIN_USER_SEARCH', reason: 'OPTIONAL' } });
+    expect(problems([alsoOdd])).toMatch(/cannot collect a reason/);
+  });
+
+  // 'OPTIONAL' records a reason the caller gives without refusing one who gives none. It exists
+  // for a route whose handler has always taken the reason optionally, so it is as much an opt-out
+  // from the M14 default as 'NONE' is, and the registry asks for the same written justification.
+  it('treats a mutating OPTIONAL route as an opt-out that has to justify itself', () => {
+    const bare = staffWrite({ adminAction: { name: 'ADMIN_GEO_ADD', reason: 'OPTIONAL' } });
+    expect(problems([bare])).toMatch(/says in "because" why it does not/);
+
+    const justified = staffWrite({
+      adminAction: { name: 'ADMIN_GEO_ADD', reason: 'OPTIONAL', because: 'T-046 took it optionally.' },
+    });
+    expect(problems([justified])).toBe('');
   });
 
   // The declaration is meaningless anywhere else: nothing outside a STAFF route writes this log,

@@ -115,18 +115,73 @@ describe('the admin action log, through the mount', () => {
     expect(record.metadata).toEqual({ previousStatus: 'ACTIVE' });
   });
 
+  // 400, not a new code: M1 §10.6 has said "a missing reason is a 400" since T-037, and the admin
+  // routes were written against it. A second spelling would make a console branch twice.
   it('refuses a mutating admin route that was given no reason, before anything happens', async () => {
     const handler = vi.fn(() => Promise.resolve({ ok: true }));
     const { app, onAdminAction } = appWith([suspend({ handler })], staff());
     const response = await request(app)
       .post(`/v1/admin/users/${SUBJECT_ID}/suspend`)
       .send({ reason: '   ' })
-      .expect(422);
+      .expect(400);
 
-    expect((response.body as { code?: string }).code).toBe('REASON_REQUIRED');
+    expect((response.body as { code?: string }).code).toBe('VALIDATION_FAILED');
     expect(handler).not.toHaveBeenCalled();
     // Nothing happened, so there is nothing to record: the row would say an action took place.
     expect(onAdminAction).not.toHaveBeenCalled();
+  });
+
+  // The routes this check covers already accepted the header, and a platform rule that only read
+  // the body would refuse requests the handler behind it has always accepted.
+  it('takes the reason from X-Admin-Reason when the body has none', async () => {
+    const headerOnly = suspend({
+      schema: {
+        params: z.object({ id: z.uuid() }),
+        body: z.object({ reason: z.string().optional() }),
+        response: z.object({ ok: z.boolean() }),
+      },
+    });
+    const { app, onAdminAction } = appWith([headerOnly], staff());
+    await request(app)
+      .post(`/v1/admin/users/${SUBJECT_ID}/suspend`)
+      .set('X-Admin-Reason', 'documents do not match the record')
+      .send({})
+      .expect(200);
+    expect(recordOf(onAdminAction).reason).toBe('documents do not match the record');
+  });
+
+  // 'OPTIONAL' is the third rule, for a handler that has always taken the reason optionally
+  // (two T-046 geo routes). It must not refuse a caller who gives none — that would reject work
+  // that used to succeed — and must still record one who does, or declaring it would be 'NONE'.
+  describe('a route that collects a reason without demanding one', () => {
+    const optional = () =>
+      suspend({
+        adminAction: {
+          name: 'ADMIN_CITY_REQUEST_ADDED',
+          reason: 'OPTIONAL',
+          because: 'the handler has taken it optionally since T-046',
+        },
+        schema: {
+          params: z.object({ id: z.uuid() }),
+          body: z.object({ reason: z.string().optional() }),
+          response: z.object({ ok: z.boolean() }),
+        },
+      });
+
+    it('lets the request through with no reason, and logs a null one', async () => {
+      const { app, onAdminAction } = appWith([optional()], staff());
+      await request(app).post(`/v1/admin/users/${SUBJECT_ID}/suspend`).send({}).expect(200);
+      expect(recordOf(onAdminAction)).toMatchObject({ outcome: 'SUCCESS', reason: null });
+    });
+
+    it('records the reason when the caller does give one', async () => {
+      const { app, onAdminAction } = appWith([optional()], staff());
+      await request(app)
+        .post(`/v1/admin/users/${SUBJECT_ID}/suspend`)
+        .send({ reason: '  a duplicate of Jos  ' })
+        .expect(200);
+      expect(recordOf(onAdminAction).reason).toBe('a duplicate of Jos');
+    });
   });
 
   // A log of writes cannot answer "who looked at this person's record", which is the question the

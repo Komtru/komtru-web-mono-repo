@@ -187,7 +187,12 @@ export function geoAdminRoutes(deps: GeoHttpDeps): RouteDefinition[] {
       method: 'post',
       path: '/admin/geo/city-requests/:id/add',
       scope: 'STAFF',
-      adminAction: { name: 'ADMIN_GEO_CITY_REQUESTS_ADD_SET', reason: 'REQUIRED' },
+      adminAction: {
+        name: 'ADMIN_GEO_CITY_REQUESTS_ADD_SET',
+        reason: 'OPTIONAL',
+        because:
+          'The handler has taken an optional reason since T-046 and the catalogue console does not collect one here; the decision itself is already recorded in geo.city_requests.',
+      },
       permission: PERMISSION,
       summary: 'Add the requested city to the catalog and tell everyone who asked for it',
       retryable: false,
@@ -211,7 +216,12 @@ export function geoAdminRoutes(deps: GeoHttpDeps): RouteDefinition[] {
       method: 'post',
       path: '/admin/geo/city-requests/:id/merge',
       scope: 'STAFF',
-      adminAction: { name: 'ADMIN_GEO_CITY_REQUESTS_MERGE_SET', reason: 'REQUIRED' },
+      adminAction: {
+        name: 'ADMIN_GEO_CITY_REQUESTS_MERGE_SET',
+        reason: 'OPTIONAL',
+        because:
+          'The handler has taken an optional reason since T-046 and the catalogue console does not collect one here; the decision itself is already recorded in geo.city_requests.',
+      },
       permission: PERMISSION,
       summary: 'Fold the request into an existing city and tell everyone who asked for it',
       retryable: false,
