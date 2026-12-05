@@ -12,6 +12,7 @@ import {
   tradeByCodeResponseSchema,
   tradeListResponseSchema,
   tradeListStateSchema,
+  tradeTermsVersionsResponseSchema,
 } from '@komtru/shared-types';
 import { z } from 'zod';
 import { defineEndpoint } from './contracts.js';
@@ -295,6 +296,24 @@ export const listTradeActivity = defineEndpoint({
   scope: 'CONSUMER',
   paginated: 'cursor',
   schema: { params: tradeParams, query: cursorPageRequestSchema, response: tradeActivityResponseSchema },
+});
+
+/**
+ * O2: every version of a trade's terms, newest first, the superseded ones included. The trade's own `terms`
+ * is only the version it points at, so this is the only read that says what an earlier proposal offered —
+ * DX-13's "Your proposal" column and CWT-S02's amounts. Cursor-paginated; the first page holds the current
+ * version and the one it answered, which is what a comparison needs.
+ */
+export const listTradeTermsVersions = defineEndpoint({
+  method: 'get',
+  path: '/trades/:id/terms/versions',
+  scope: 'CONSUMER',
+  paginated: 'cursor',
+  schema: {
+    params: tradeParams,
+    query: cursorPageRequestSchema,
+    response: tradeTermsVersionsResponseSchema,
+  },
 });
 
 /** The delivery deadline and any request for more time on it, for either party (DE1 to DE3). */

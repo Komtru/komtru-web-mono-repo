@@ -21,6 +21,7 @@ import {
   listPayouts,
   listTradeRefunds,
   listTradeActivity,
+  listTradeTermsVersions,
   merchantApplicationSchema,
   meSchema,
   paymentStatusSchema,
@@ -62,6 +63,7 @@ import {
   payoutsFor,
   shipOptionsFor,
   tradeActivityFor,
+  termsVersionsFor,
   STANDARD_VERSION_IDS_LIST,
   tradeEvidenceFor,
   tradeFor,
@@ -198,6 +200,13 @@ function checkConsumerReads(
       `rating offer for ${trade.tradeCode} in ${where}`,
       getTradeRating.schema.response,
       tradeRatingFor(persona, scenario, trade.id),
+    );
+    // O2 (F-068): the versions DX-13 compares.
+    check(
+      failures,
+      `terms versions for ${trade.tradeCode} in ${where}`,
+      listTradeTermsVersions.schema.response,
+      { items: termsVersionsFor(persona, scenario, trade.id) ?? [], nextCursor: null },
     );
     // F-069/F-073 deliver & inspect
     check(

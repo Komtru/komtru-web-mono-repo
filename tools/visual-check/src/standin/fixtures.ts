@@ -26,7 +26,13 @@ import type {
   TradeView,
   VerificationStatus,
 } from '@komtru/api-client';
-import type { Address, TradeActivityResponse, TradeListItem, ViewerFacts } from '@komtru/shared-types';
+import type {
+  Address,
+  TradeActivityResponse,
+  TradeListItem,
+  TradeTermsVersion,
+  ViewerFacts,
+} from '@komtru/shared-types';
 import type { FeedItem } from '@komtru/api-client';
 import { FUNDED_TRADE_STATUSES } from '@komtru/shared-types';
 
@@ -56,6 +62,9 @@ export const TRADE_IDS = {
   sellerSettled: '0190b0a0-0000-7000-8000-000000000516',
   // F-031 lifecycle exceptions
   buyerWithdrawn: '0190b0a0-0000-7000-8000-000000000507',
+  // F-068 propose & fund: a counter waiting on the buyer (DX-13), and a payment being verified (DX-16)
+  buyerCountered: '0190b0a0-0000-7000-8000-000000000508',
+  buyerVerifying: '0190b0a0-0000-7000-8000-000000000509',
 } as const;
 
 /** The one dispute in the fixtures: the buyer's, on `buyerDisputed`. */
@@ -68,6 +77,8 @@ const STANDARD_VERSION_IDS: Readonly<Record<string, string>> = {
   ELECTRONICS: '0190b0a0-0000-7000-8000-000000000904',
 };
 const TERMS_VERSION_ID = '0190b0a0-0000-7000-8000-000000000909';
+/** The version a counter-proposal superseded (O2, DX-13). Only the countered fixtures have one. */
+const SUPERSEDED_TERMS_VERSION_ID = '0190b0a0-0000-7000-8000-000000000908';
 const APPLICATION_ID = '0190b0a0-0000-7000-8000-000000000701';
 const STATE_ID = '0190b0a0-0000-7000-8000-000000000721';
 const CITY_IDS = {
@@ -93,6 +104,8 @@ const PAYMENT_ATTEMPT_IDS: Readonly<Record<string, string>> = {
   [TRADE_IDS.sellerFundedTwo]: '0190b0a0-0000-7000-8000-000000000814',
   [TRADE_IDS.sellerInspection]: '0190b0a0-0000-7000-8000-000000000815',
   [TRADE_IDS.sellerSettled]: '0190b0a0-0000-7000-8000-000000000816',
+  // F-068: the attempt DX-16 is waiting on. Its trade is still PENDING_PAYMENT, which is the whole point.
+  [TRADE_IDS.buyerVerifying]: '0190b0a0-0000-7000-8000-000000000807',
 };
 
 const SELLER_CARD = {
@@ -122,7 +135,7 @@ const BUYER_TRADES: TradeListItem[] = [
     item: { title: 'Samsung Galaxy A34 128GB', categoryCode: 'PHONES', categoryName: 'Phones' },
     currency: 'NGN',
     itemAmountMinor: '18500000',
-    buyerTotalMinor: '19250000',
+    buyerTotalMinor: '18777500',
     sentAt: '2026-11-14T09:12:00.000Z',
     createdAt: '2026-11-14T08:50:00.000Z',
     updatedAt: '2026-11-15T10:04:00.000Z',
@@ -140,10 +153,48 @@ const BUYER_TRADES: TradeListItem[] = [
     item: { title: 'Mesh office chair', categoryCode: 'FURNITURE', categoryName: 'Furniture' },
     currency: 'NGN',
     itemAmountMinor: '4500000',
-    buyerTotalMinor: '4680000',
+    buyerTotalMinor: '4567500',
     sentAt: '2026-11-17T16:30:00.000Z',
     createdAt: '2026-11-17T16:20:00.000Z',
     updatedAt: '2026-11-17T16:30:00.000Z',
+  },
+  // F-068 DX-13: the seller countered the buyer's own proposal, so it is version 2 and the buyer must answer.
+  {
+    id: TRADE_IDS.buyerCountered,
+    tradeCode: 'KMT-88271-NG',
+    status: 'AWAITING_ACCEPTANCE',
+    statusRevision: 3,
+    yourRole: 'BUYER',
+    initiatorRole: 'BUYER',
+    awaiting: 'YOU',
+    attention: 'RESPOND_TO_PROPOSAL',
+    counterparty: SELLER_CARD,
+    item: { title: 'Apple iPhone 13 Pro 256GB', categoryCode: 'PHONES', categoryName: 'Phones' },
+    currency: 'NGN',
+    itemAmountMinor: '46000000',
+    buyerTotalMinor: null,
+    sentAt: '2026-11-18T10:05:00.000Z',
+    createdAt: '2026-11-18T09:40:00.000Z',
+    updatedAt: '2026-11-18T11:20:00.000Z',
+  },
+  // F-068 DX-16: agreed, paid for, and the provider has not confirmed it yet.
+  {
+    id: TRADE_IDS.buyerVerifying,
+    tradeCode: 'KMT-88288-NG',
+    status: 'PENDING_PAYMENT',
+    statusRevision: 2,
+    yourRole: 'BUYER',
+    initiatorRole: 'BUYER',
+    awaiting: 'YOU',
+    attention: 'PAY',
+    counterparty: SELLER_CARD,
+    item: { title: 'Apple iPhone 13 Pro 256GB', categoryCode: 'PHONES', categoryName: 'Phones' },
+    currency: 'NGN',
+    itemAmountMinor: '46000000',
+    buyerTotalMinor: '46690000',
+    sentAt: '2026-11-18T12:00:00.000Z',
+    createdAt: '2026-11-18T11:50:00.000Z',
+    updatedAt: '2026-11-18T12:30:00.000Z',
   },
   {
     id: TRADE_IDS.buyerInspection,
@@ -403,6 +454,8 @@ interface TradeFacts {
   acceptedAt: string | null;
   proofMediaCount: number;
   itemSpec: Record<string, string>;
+  /** A trade that went through a counter-proposal: which version it points at, and who wrote it. */
+  terms?: { versionNumber: number; proposedByRole: 'BUYER' | 'SELLER' };
 }
 
 const TRADE_FACTS: Readonly<Record<string, TradeFacts>> = {
@@ -420,6 +473,19 @@ const TRADE_FACTS: Readonly<Record<string, TradeFacts>> = {
     acceptedAt: '2026-11-17T16:40:00.000Z',
     proofMediaCount: 0,
     itemSpec: { model: 'Mesh office chair', colour: 'Graphite' },
+  },
+  [TRADE_IDS.buyerCountered]: {
+    acceptedAt: null,
+    proofMediaCount: 2,
+    itemSpec: { brand: 'Apple', model: 'iPhone 13 Pro', storage: '256GB', colour: 'Sierra Blue' },
+    // DX-13: the version on screen is the seller's counter, not the buyer's opening proposal.
+    terms: { versionNumber: 2, proposedByRole: 'SELLER' },
+  },
+  [TRADE_IDS.buyerVerifying]: {
+    acceptedAt: '2026-11-18T12:20:00.000Z',
+    proofMediaCount: 2,
+    itemSpec: { brand: 'Apple', model: 'iPhone 13 Pro', storage: '256GB', colour: 'Sierra Blue' },
+    terms: { versionNumber: 2, proposedByRole: 'SELLER' },
   },
   [TRADE_IDS.buyerInspection]: {
     acceptedAt: '2026-11-13T09:10:00.000Z',
@@ -478,7 +544,15 @@ const TRADE_FACTS: Readonly<Record<string, TradeFacts>> = {
 const BUYER_ADDRESS = { street: '12 Admiralty Way, Lekki Phase 1', landmark: 'Opposite the filling station' };
 const SELLER_ADDRESS = { street: '4 Allen Avenue, Ikeja', landmark: 'Next to the pharmacy' };
 
-/** The buyer total less the item price is the buyer's protection fee; commission is five per cent of the item. */
+/**
+ * The buyer total less the item price is the buyer's protection fee; commission is five per cent of the item.
+ *
+ * The total is set per fixture, so it is the fixture's job to be a total the platform could actually produce.
+ * The three the funding screens are checked against (`buyerPending`, `buyerVerifying`, `buyerFunded`) carry
+ * `config/fees.yaml`'s 150 bps exactly, and `test/standin.test.ts` reads the rate out of that file and pins
+ * them to it. The rest still carry older round numbers, and this commission is still a flat 5% where the file
+ * says 0 bps — both predate the check and neither is read by a scored screen.
+ */
 function feesFor(itemAmountMinor: string, buyerTotalMinor: string): NonNullable<TradeView['fees']> {
   const item = BigInt(itemAmountMinor);
   const total = BigInt(buyerTotalMinor);
@@ -519,8 +593,8 @@ function tradeViewOf(item: TradeListItem): TradeView {
         ? null
         : {
             versionId: TERMS_VERSION_ID,
-            versionNumber: 1,
-            proposedByRole: item.initiatorRole,
+            versionNumber: facts.terms?.versionNumber ?? 1,
+            proposedByRole: facts.terms?.proposedByRole ?? item.initiatorRole,
             itemAmountMinor: amount,
             currency: item.currency,
             itemSpec: facts.itemSpec,
@@ -1097,6 +1171,30 @@ export function paymentStatusFor(
 ): PaymentStatus | null {
   const item = tradesFor(persona, scenario).find((candidate) => candidate.id === tradeId);
   if (item === undefined) return null;
+  // DX-16: one trade is deliberately paid for and not yet confirmed. The trade is still PENDING_PAYMENT —
+  // that is exactly the state the screen exists to explain, and the only way to draw it from a read.
+  if (tradeId === TRADE_IDS.buyerVerifying) {
+    const verifyingId = PAYMENT_ATTEMPT_IDS[tradeId] ?? '';
+    return {
+      tradeId,
+      tradeCode: item.tradeCode,
+      displayState: 'VERIFYING',
+      attempt: {
+        id: verifyingId,
+        reference: `fund-${verifyingId}`,
+        status: 'PENDING',
+        displayState: 'VERIFYING',
+        currency: item.currency,
+        amountMinor: item.buyerTotalMinor ?? '0',
+        itemAmountMinor: item.itemAmountMinor ?? '0',
+        buyerProtectionFeeMinor: (
+          BigInt(item.buyerTotalMinor ?? '0') - BigInt(item.itemAmountMinor ?? '0')
+        ).toString(),
+        initiatedAt: '2026-11-18T12:25:00.000Z',
+        confirmedAt: null,
+      },
+    };
+  }
   if (!(FUNDED_TRADE_STATUSES as readonly string[]).includes(item.status)) {
     return { tradeId, tradeCode: item.tradeCode, displayState: 'NONE', attempt: null };
   }
@@ -1127,6 +1225,53 @@ export function paymentStatusFor(
       confirmedAt: facts.acceptedAt ?? item.createdAt,
     },
   };
+}
+
+/**
+ * `GET /trades/:id/terms/versions` (O2): every version of a trade's terms, newest first. Most fixtures went
+ * through no counter-proposal, so they have exactly one. `buyerCountered` and `buyerVerifying` have two —
+ * the buyer's opening proposal and the seller's counter — which is what DX-13's three columns are drawn from.
+ */
+export function termsVersionsFor(
+  persona: PersonaId,
+  scenario: ScenarioId,
+  tradeId: string,
+): TradeTermsVersion[] | null {
+  const item = tradesFor(persona, scenario).find((candidate) => candidate.id === tradeId);
+  if (item === undefined) return null;
+  const view = tradeViewOf(item);
+  const terms = view.terms;
+  if (terms === null) return [];
+  const current: TradeTermsVersion = {
+    versionId: terms.versionId,
+    versionNumber: terms.versionNumber,
+    proposedByRole: terms.proposedByRole,
+    proposedByYou: terms.proposedByRole === item.yourRole,
+    currency: 'NGN',
+    itemAmountMinor: terms.itemAmountMinor,
+    itemSpec: terms.itemSpec as Record<string, unknown>,
+    inspectionWindowHours: terms.inspectionWindowHours,
+    deliveryGraceHours: terms.deliveryGraceHours,
+    deliveryAddress: terms.deliveryAddress,
+    shipsFromAddress: terms.shipsFromAddress,
+    current: true,
+    supersededAt: null,
+    createdAt: terms.createdAt,
+  };
+  if (terms.versionNumber < 2) return [current];
+  const opening: TradeTermsVersion = {
+    ...current,
+    versionId: SUPERSEDED_TERMS_VERSION_ID,
+    versionNumber: 1,
+    proposedByRole: item.initiatorRole,
+    proposedByYou: item.initiatorRole === item.yourRole,
+    // The counter raised the price by ₦8,000 and left the rest alone, as the reference draws it.
+    itemAmountMinor: (BigInt(terms.itemAmountMinor) - 800_000n).toString(),
+    current: false,
+    supersededAt: item.updatedAt,
+    createdAt: item.createdAt,
+  };
+  return [current, opening];
 }
 
 /** `GET /trades/:id/inspection`. The window runs only while the trade is in inspection; otherwise it is closed. */

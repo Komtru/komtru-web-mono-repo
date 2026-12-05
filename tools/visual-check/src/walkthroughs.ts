@@ -107,6 +107,51 @@ export const WALKTHROUGHS: Readonly<Record<string, Walkthrough>> = {
     scenario: 'dispute-decided',
     path: `/trade/${TRADE_IDS.buyerDisputed}/appeal`,
   },
+  // F-068 (T-208), the desktop propose-and-fund screens. The create flow (DX-10, DX-10B, DX-11) is not here:
+  // `POST /trades/preview` and `POST /trades` are writes the stand-in does not serve, so the wizard cannot be
+  // driven past its first step. The five below are each a route of their own.
+  'DX-12': {
+    screen: 'DX-12',
+    persona: 'seller',
+    scenario: 'with-trades',
+    path: `/trade/${TRADE_IDS.sellerProposal}`,
+    content: 'main',
+  },
+  'DX-13': {
+    screen: 'DX-13',
+    persona: 'buyer',
+    scenario: 'with-trades',
+    path: `/trade/${TRADE_IDS.buyerCountered}`,
+    content: 'main',
+  },
+  'DX-14': {
+    screen: 'DX-14',
+    persona: 'buyer',
+    scenario: 'with-trades',
+    path: `/trade/${TRADE_IDS.buyerPending}`,
+    content: 'main',
+  },
+  'DX-15': {
+    screen: 'DX-15',
+    persona: 'buyer',
+    scenario: 'with-trades',
+    path: `/trade/${TRADE_IDS.buyerPending}/fund`,
+    content: 'main',
+  },
+  'DX-16': {
+    screen: 'DX-16',
+    persona: 'buyer',
+    scenario: 'with-trades',
+    path: `/trade/${TRADE_IDS.buyerVerifying}/fund`,
+    content: 'main',
+  },
+  'DX-17': {
+    screen: 'DX-17',
+    persona: 'buyer',
+    scenario: 'with-trades',
+    path: `/trade/${TRADE_IDS.buyerFunded}/fund`,
+    content: 'main',
+  },
   // F-031 lifecycle exceptions (T-198): a withdrawn proposal, the seller's decision on a request for more inspection
   // time, history, scan, the delivery address stop and the notification list.
   'WD-01': {

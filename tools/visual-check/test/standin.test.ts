@@ -6,12 +6,14 @@ import { RISK_CASE_IDS } from '../src/standin/riskOps.ts';
 import { createSessionSealer, subjectDigest } from '@komtru/app-kit';
 import { tradeListResponseSchema, viewerFactsSchema } from '@komtru/shared-types';
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 
 import { checkFixtures } from '../src/standin/contracts.ts';
 import {
   comparisonSchema,
   disputeDetailSchema,
   listTradeRefunds,
+  listTradeTermsVersions,
   disputeSchema,
   merchantApplicationSchema,
   meSchema,
@@ -25,6 +27,8 @@ import {
   inspectionFor,
   merchantApplicationFor,
   paymentStatusFor,
+  TRADE_IDS,
+  tradeFor,
   tradesFor,
 } from '../src/standin/fixtures.ts';
 import {
@@ -44,6 +48,21 @@ import { sessionCookiesFor, STANDIN_NOW_MS, STANDIN_SESSION_SECRET } from '../sr
 describe('the fixtures', () => {
   it('match the shared contracts the apps parse against', () => {
     expect(() => checkFixtures()).not.toThrow();
+  });
+
+  it('charge the buyer protection fee config/fees.yaml sets, on the trades the funding screens draw', () => {
+    // A screen is only checked against the reference honestly if the money on it is money the platform
+    // could produce. These three are DX-15, DX-16 and DX-17; their totals are read straight off the
+    // documented rate, never invented, and never borrowed from the reference's delivery line.
+    const yaml = readFileSync(new URL('../../../config/fees.yaml', import.meta.url), 'utf8');
+    const bps = BigInt(/buyer_protection_fee:[\s\S]*?rate_bps:\s*(\d+)/.exec(yaml)?.[1] ?? '-1');
+    expect(bps).toBeGreaterThan(0n);
+    for (const id of [TRADE_IDS.buyerPending, TRADE_IDS.buyerVerifying, TRADE_IDS.buyerFunded]) {
+      const fees = tradeFor('buyer', 'with-trades', id)?.fees;
+      const item = BigInt(fees?.itemAmountMinor ?? '0');
+      expect(fees?.buyerProtectionFeeMinor).toBe(((item * bps) / 10_000n).toString());
+      expect(fees?.buyerTotalMinor).toBe((item + (item * bps) / 10_000n).toString());
+    }
   });
 });
 
@@ -371,6 +390,45 @@ describe('the trade, account and dispute routes over HTTP', () => {
     expect(buyerStatuses).toContain('FUNDED');
     expect(buyerStatuses).toContain('INSPECTION');
     expect(buyerStatuses).toContain('DISPUTED');
+  });
+
+  it('serves the superseded terms versions DX-13 compares, newest first, and 404s a trade not yours', async () => {
+    const standin = await startStandin({ port: 0, log: () => undefined });
+    try {
+      const auth = await signedIn(standin.apiUrl, 'buyer', 'with-trades');
+      const url = `${standin.apiUrl}/trades/${TRADE_IDS.buyerCountered}/terms/versions`;
+      const response = await fetch(url, { headers: auth });
+      expect(response.status).toBe(200);
+      const body = listTradeTermsVersions.schema.response.parse(await response.json());
+      expect(body.items.map((v) => v.versionNumber)).toEqual([2, 1]);
+      // The seller countered the buyer's own proposal, so only version 1 is the reader's own.
+      expect(body.items.map((v) => v.proposedByYou)).toEqual([false, true]);
+      expect(body.items.map((v) => v.current)).toEqual([true, false]);
+      expect(BigInt(body.items[1]?.itemAmountMinor ?? '0')).toBeLessThan(
+        BigInt(body.items[0]?.itemAmountMinor ?? '0'),
+      );
+
+      const stranger = await signedIn(standin.apiUrl, 'seller', 'with-trades');
+      const notTheirs = await fetch(url, { headers: stranger });
+      expect(notTheirs.status).toBe(404);
+    } finally {
+      await standin.close();
+    }
+  });
+
+  it('holds one payment at VERIFYING, on a trade that is still awaiting payment (DX-16)', async () => {
+    const standin = await startStandin({ port: 0, log: () => undefined });
+    try {
+      const auth = await signedIn(standin.apiUrl, 'buyer', 'with-trades');
+      const url = `${standin.apiUrl}/trades/${TRADE_IDS.buyerVerifying}/payment/status`;
+      const status = paymentStatusSchema.parse(await (await fetch(url, { headers: auth })).json());
+      expect(status.displayState).toBe('VERIFYING');
+      expect(status.attempt?.confirmedAt).toBeNull();
+      const trade = tradesFor('buyer', 'with-trades').find((t) => t.id === TRADE_IDS.buyerVerifying);
+      expect(trade?.status).toBe('PENDING_PAYMENT');
+    } finally {
+      await standin.close();
+    }
   });
 
   it('answers a trade the person cannot see as not found, and an empty account with no trades', async () => {

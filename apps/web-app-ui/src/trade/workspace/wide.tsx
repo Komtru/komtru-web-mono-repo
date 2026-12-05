@@ -5,11 +5,20 @@
 // never leaves the screen, and a context rail of the money and the evidence (F-069, F-073).
 import type { TradeView } from '@komtru/api-client';
 import { useInspection, useTradeList } from '@komtru/api-client/react';
-import { Button, Skeleton, TradeRow, VersionTimeline, type VersionStep } from '@komtru/ui-kit';
+import { ActionStack, Button, Skeleton, TradeRow, VersionTimeline, type VersionStep } from '@komtru/ui-kit';
 import { useEffect, useId, useState } from 'react';
 import { describeTrade, initialsOf, nairaShort, partyName, whenLabel } from '../format';
 import { MediaGrid, type GridItem } from '../proof/MediaGrid';
-import { EVIDENCE_STATUSES, evidenceHref, workspaceStanding, type WorkspaceStatus } from '../workspace-state';
+import { stateCopy } from '../workspace-copy';
+import {
+  EVIDENCE_STATUSES,
+  evidenceHref,
+  fundHref,
+  tabHref,
+  workspaceStanding,
+  type TradeRole as WorkspaceRole,
+  type WorkspaceStatus,
+} from '../workspace-state';
 import { Panel } from './layout';
 import { MoneyTerms } from './shared';
 
@@ -244,6 +253,47 @@ export function EvidencePanel({
   );
 }
 
+/**
+ * DX-14's right column: the one thing to do next, and the code to share. Drawn only while the trade is agreed
+ * and unfunded, which is the one stage with no money held and no evidence to show — the rail's usual pair say
+ * nothing there, and the reference puts these two panels in their place.
+ *
+ * There is no funding countdown. The reference draws "Fund within 6 hours", but the platform has no funding
+ * deadline on a trade and nothing sweeps an unfunded one (logged as O1), so the clock is not invented here.
+ */
+export function NextStepPanel({ trade, role }: { trade: TradeView; role: WorkspaceRole }): React.JSX.Element {
+  const copy = stateCopy('PENDING_PAYMENT', role, { version: trade.terms?.versionNumber });
+  return (
+    <Panel title="Your next step">
+      <p className="m-0 text-[12px] leading-[1.6] text-slate">{copy.nextStep}</p>
+      <ActionStack>
+        {role === 'BUYER' && (
+          <Button asChild>
+            <a href={fundHref(trade.id)}>Fund this trade</a>
+          </Button>
+        )}
+        <Button asChild variant="secondary">
+          <a href={tabHref(trade.id, 'actions')}>Withdraw from trade</a>
+        </Button>
+      </ActionStack>
+    </Panel>
+  );
+}
+
+/** The code the other side searches for inside Komtru. Never a payment link: that is the whole point of it. */
+export function TradeCodePanel({ trade }: { trade: TradeView }): React.JSX.Element {
+  return (
+    <Panel title="Trade Code">
+      <p className="m-0 text-center font-mono text-[22px] font-semibold tracking-[.06em] text-midnight-text">
+        {trade.tradeCode}
+      </p>
+      <p className="mt-[10px] text-[11.5px] leading-[1.6] text-trust-gray">
+        Share the code, never a payment link. The other side searches it inside Komtru.
+      </p>
+    </Panel>
+  );
+}
+
 /** The desktop's rail beside a trade. */
 export function ContextRail({
   trade,
@@ -252,6 +302,14 @@ export function ContextRail({
   trade: TradeView;
   status: WorkspaceStatus;
 }): React.JSX.Element {
+  if (status === 'PENDING_PAYMENT') {
+    return (
+      <div className="flex min-w-0 flex-col gap-[16px]">
+        <NextStepPanel trade={trade} role={trade.yourRole} />
+        <TradeCodePanel trade={trade} />
+      </div>
+    );
+  }
   return (
     <div className="flex min-w-0 flex-col gap-[16px]">
       <MoneyPanel trade={trade} status={status} />

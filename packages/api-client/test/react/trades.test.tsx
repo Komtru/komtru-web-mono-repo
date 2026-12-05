@@ -12,6 +12,7 @@ import {
   useTrade,
   useTradeActivity,
   useTradeList,
+  useTradeTermsVersions,
   useTradeStandards,
 } from '../../src/react/trades.js';
 
@@ -277,8 +278,69 @@ describe("a trade's own reads", () => {
     await screen.findByText('refused');
   });
 
+  const version = (n: number, mine: boolean) => ({
+    versionId: `0190b0a0-0000-7000-8000-00000000000${String(n)}`,
+    versionNumber: n,
+    proposedByRole: mine ? 'BUYER' : 'SELLER',
+    proposedByYou: mine,
+    currency: 'NGN',
+    itemAmountMinor: `4${String(n)}000000`,
+    itemSpec: { brand: 'Apple' },
+    inspectionWindowHours: 72,
+    deliveryGraceHours: 48,
+    deliveryAddress: null,
+    shipsFromAddress: null,
+    current: n === 2,
+    supersededAt: n === 2 ? null : '2026-11-09T09:30:00.000Z',
+    createdAt: '2026-11-09T09:00:00.000Z',
+  });
+
+  it('reads the terms versions newest first, and pages with the cursor exactly as it came', async () => {
+    const urls: string[] = [];
+    const { wrapper: Wrapper } = setup((url) => {
+      urls.push(url.replace('https://api.test/v1', ''));
+      return url.includes('cursor=')
+        ? { items: [version(1, false)], nextCursor: null }
+        : { items: [version(2, true)], nextCursor: 'v2' };
+    });
+    function Probe() {
+      const versions = useTradeTermsVersions(ID);
+      const items = versions.data?.pages.flatMap((page) => page.items) ?? [];
+      return (
+        <>
+          <p>{items.map((v) => `${String(v.versionNumber)}${v.proposedByYou ? 'me' : 'them'}`).join(',')}</p>
+          <button type="button" onClick={() => void versions.fetchNextPage()}>
+            more
+          </button>
+        </>
+      );
+    }
+    render(<Probe />, { wrapper: Wrapper });
+    await screen.findByText('2me');
+    screen.getByRole('button', { name: 'more' }).click();
+    await screen.findByText('2me,1them');
+    expect(urls[0]).toBe(`/trades/${ID}/terms/versions?limit=20`);
+    expect(urls[1]).toBe(`/trades/${ID}/terms/versions?limit=20&cursor=v2`);
+  });
+
+  it('does not read the versions of a trade that has none', async () => {
+    const { wrapper: Wrapper, requests } = setup(() => ({ items: [], nextCursor: null }));
+    function Probe() {
+      useTradeTermsVersions(ID, false);
+      return <p>idle</p>;
+    }
+    render(<Probe />, { wrapper: Wrapper });
+    await screen.findByText('idle');
+    expect(requests).toEqual([]);
+  });
+
   it('keeps every read of one trade under one key, so one invalidation refetches all of it', () => {
-    for (const key of [tradeKeys.activity(ID), tradeKeys.deliveryDeadline(ID), tradeKeys.inspection(ID)]) {
+    for (const key of [
+      tradeKeys.activity(ID),
+      tradeKeys.termsVersions(ID),
+      tradeKeys.deliveryDeadline(ID),
+      tradeKeys.inspection(ID),
+    ]) {
       expect(key.slice(0, 2)).toEqual(tradeKeys.one(ID));
     }
   });

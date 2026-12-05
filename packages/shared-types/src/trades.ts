@@ -320,3 +320,43 @@ export type TradeActivityItem = z.infer<typeof tradeActivityItemSchema>;
 
 export const tradeActivityResponseSchema = paginatedSchema(tradeActivityItemSchema);
 export type TradeActivityResponse = z.infer<typeof tradeActivityResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// The terms versions of a trade (O2): what each side offered, including the superseded versions
+// ---------------------------------------------------------------------------
+
+/**
+ * One immutable terms version. `trade_terms_versions` has always held every counter-proposal, but until this
+ * contract existed every read was single-row by `currentTermsVersionId`, so no screen could show what the
+ * previous version said (DX-13's "Your proposal" column, CWT-S02's amounts). Nothing new is stored: these are
+ * the same rows the trade's own `terms` object is built from, listed.
+ *
+ * Only a party to the trade may read them, so the address snapshots are the ones that party already reads on
+ * the current version; a superseded version is older data about the same two people, never a third party's.
+ */
+export const tradeTermsVersionSchema = z.strictObject({
+  versionId: z.uuid(),
+  /** 1 for the opening proposal, then one per counter-proposal. Unique within the trade. */
+  versionNumber: z.number().int().positive(),
+  proposedByRole: tradeRoleSchema,
+  /** Whether the READER wrote this version. The proposer's user id is never sent; the side and this are. */
+  proposedByYou: z.boolean(),
+  currency: z.literal('NGN'),
+  /** Kobo, as a digit string, before any fee. */
+  itemAmountMinor: z.string(),
+  itemSpec: z.record(z.string(), z.unknown()),
+  inspectionWindowHours: z.number().int(),
+  deliveryGraceHours: z.number().int(),
+  /** Snapshots, as the version stored them; `null` where that side had not chosen an address yet. */
+  deliveryAddress: z.unknown().nullable(),
+  shipsFromAddress: z.unknown().nullable(),
+  /** The version the trade points at now: the one on offer, or the one that was agreed. */
+  current: z.boolean(),
+  supersededAt: z.iso.datetime().nullable(),
+  createdAt: z.iso.datetime(),
+});
+export type TradeTermsVersion = z.infer<typeof tradeTermsVersionSchema>;
+
+/** Newest version first, like the activity feed, so the first page always holds the two a comparison needs. */
+export const tradeTermsVersionsResponseSchema = paginatedSchema(tradeTermsVersionSchema);
+export type TradeTermsVersionsResponse = z.infer<typeof tradeTermsVersionsResponseSchema>;

@@ -6,6 +6,7 @@
 //   GET  /trades/by-code/:code  resolve a trade code for a party or the named invitee, else 404
 //   GET  /trades/:id            the trade as the caller sees it
 //   GET  /trades/:id/activity   the trade's history as a party may read it (cursor-paginated)
+//   GET  /trades/:id/terms/versions  every terms version, newest first, superseded ones included (O2)
 //   POST /trades/:id/send       name the counterparty (username, email or phone) and send
 //   POST /trades/:id/counter    W2/BR1: a counter-proposal, a new terms version and the turn flips
 //   POST /trades/:id/accept     W1/W3: accept the version on screen; moves to PENDING_PAYMENT
@@ -21,6 +22,7 @@ import {
   tradeByCodeResponseSchema,
   tradeListResponseSchema,
   tradeListStateSchema,
+  tradeTermsVersionsResponseSchema,
 } from '@komtru/shared-types';
 import { isIP } from 'node:net';
 import { z } from 'zod';
@@ -38,6 +40,7 @@ import {
 import { cancelTrade, declineTrade, getTrade } from '../services/trade.service.js';
 import type { TradeDeps } from '../services/ports.js';
 import { listTradeActivity } from '../services/tradeActivity.service.js';
+import { listTermsVersions } from '../services/termsVersions.service.js';
 import { listTrades, resolveTradeByCode, withCounterparty } from '../services/tradeList.service.js';
 import {
   acceptBodySchema,
@@ -146,6 +149,27 @@ export function tradeRoutes(deps: Deps): RouteDefinition[] {
       schema: { params: tradeIdParamSchema, response: tradeActivityResponseSchema },
       handler: (ctx) =>
         listTradeActivity(deps(), {
+          userId: me(ctx.actor),
+          tradeId: ctx.params.id,
+          limit: ctx.query.limit ?? 20,
+          cursor: ctx.cursor,
+        }),
+    }),
+
+    /**
+     * O2. CONSUMER, and the service puts the caller through the same `requireParty` door every other read on a
+     * trade goes through: a superseded amount is the two parties' business and nobody else's.
+     */
+    defineRoute({
+      method: 'get',
+      path: '/trades/:id/terms/versions',
+      scope: 'CONSUMER',
+      summary: 'Every version of this trade’s terms, newest first, including the superseded ones',
+      paginated: 'cursor',
+      rateLimit: { ...LIST_BUDGET },
+      schema: { params: tradeIdParamSchema, response: tradeTermsVersionsResponseSchema },
+      handler: (ctx) =>
+        listTermsVersions(deps(), {
           userId: me(ctx.actor),
           tradeId: ctx.params.id,
           limit: ctx.query.limit ?? 20,

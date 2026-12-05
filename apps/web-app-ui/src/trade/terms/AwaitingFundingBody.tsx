@@ -14,11 +14,12 @@ import {
   VersionTimeline,
   WarnBanner,
 } from '@komtru/ui-kit';
+import { useContext } from 'react';
 import { hoursLabel, naira } from '../format';
 import { BACK_TO_TRADES, ItemSummary, versionSteps } from '../parts';
 import { stateCopy } from '../workspace-copy';
 import { fundHref, tabHref, type TradeRole } from '../workspace-state';
-import { BannerView, FeeList } from '../workspace/shared';
+import { BannerView, FeeList, RailShowsNextStep } from '../workspace/shared';
 import { deliveryWords } from './AgreementScreen';
 import { policiesHref } from './routes';
 
@@ -29,6 +30,7 @@ export function AwaitingFundingBody({
   trade: TradeView;
   role: TradeRole;
 }): React.JSX.Element {
+  const inRail = useContext(RailShowsNextStep);
   const copy = stateCopy('PENDING_PAYMENT', role, { version: trade.terms?.versionNumber });
   const { terms } = trade;
   const category = trade.categoryName;
@@ -62,22 +64,30 @@ export function AwaitingFundingBody({
       <FeeList trade={trade} role={role} />
       <SectionLabel>Agreement history</SectionLabel>
       <VersionTimeline aria-label="Versions of this agreement" steps={versionSteps(trade)} />
-      <SectionLabel>Your next step</SectionLabel>
-      <p className="mb-[14px] text-[12.5px] leading-[1.6] text-slate">{copy.nextStep}</p>
+      {/* DX-14 on a desktop puts the next step and the code in the rail beside this; a phone and a tablet
+          have no rail, so they keep them here. Either way they are drawn once. */}
+      {!inRail && (
+        <>
+          <SectionLabel>Your next step</SectionLabel>
+          <p className="mb-[14px] text-[12.5px] leading-[1.6] text-slate">{copy.nextStep}</p>
+        </>
+      )}
       <ActionStack>
-        {role === 'BUYER' && (
+        {!inRail && role === 'BUYER' && (
           <Button asChild>
             <a href={fundHref(trade.id)}>Continue to funding</a>
           </Button>
         )}
-        <Button asChild variant="secondary">
-          <a href={tabHref(trade.id, 'actions')}>Withdraw from trade</a>
-        </Button>
+        {!inRail && (
+          <Button asChild variant="secondary">
+            <a href={tabHref(trade.id, 'actions')}>Withdraw from trade</a>
+          </Button>
+        )}
         <Button asChild variant="ghost">
           <a href={policiesHref(trade.id)}>Trade policies</a>
         </Button>
       </ActionStack>
-      <CodeCard label="Trade Code" code={trade.tradeCode} className="mt-[16px]" />
+      {!inRail && <CodeCard label="Trade Code" code={trade.tradeCode} className="mt-[16px]" />}
       <ActionStack>{BACK_TO_TRADES}</ActionStack>
     </>
   );
