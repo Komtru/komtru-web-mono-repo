@@ -21,6 +21,7 @@ import {
   getTrade,
   requestInspectionExtension,
   listTradeActivity,
+  listTradeTermsVersions,
   listTrades,
   previewTrade,
   sendTrade,
@@ -51,6 +52,7 @@ export const tradeKeys = {
   list: (state: TradeListState) => ['trades', 'list', state] as const,
   /** Everything read about one trade sits under `one(id)`, so one invalidation refetches all of it. */
   activity: (id: string) => ['trades', id, 'activity'] as const,
+  termsVersions: (id: string) => ['trades', id, 'terms-versions'] as const,
   deliveryDeadline: (id: string) => ['trades', id, 'delivery-deadline'] as const,
   inspection: (id: string) => ['trades', id, 'inspection'] as const,
   shipOptions: (id: string) => ['trades', id, 'ship-options'] as const,
@@ -104,6 +106,9 @@ function useTradeMutation<TVariables>(
     mutationFn: (variables: TVariables) => call(client, variables),
     onSuccess: (trade) => {
       queryClient.setQueryData(tradeKeys.one(trade.id), trade);
+      // A counter adds a version and an acceptance fixes which one is current, so the set of versions a
+      // comparison is drawn from is out of date after any of these.
+      void queryClient.invalidateQueries({ queryKey: tradeKeys.termsVersions(trade.id) });
       // The trade moved, so every cached list of trades is out of date.
       void queryClient.invalidateQueries({ queryKey: ['trades', 'list'] });
     },
@@ -369,6 +374,42 @@ export function useTradeActivity(id: string) {
       } catch (error) {
         if (pageParam !== undefined && error instanceof ProblemError && error.status === 422) {
           void queryClient.resetQueries({ queryKey: tradeKeys.activity(id) });
+        }
+        throw error;
+      }
+    },
+  });
+}
+
+const VERSIONS_PAGE = 20;
+
+/**
+ * O2: every version of this trade's terms, newest first. A trade with no terms yet (a draft that has not been
+ * written) asks for nothing. The versions of a trade are immutable, but the SET of them grows with each
+ * counter-proposal, so this is invalidated with the trade rather than cached for good.
+ */
+export function useTradeTermsVersions(id: string, enabled = true) {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+  return useInfiniteQuery({
+    queryKey: tradeKeys.termsVersions(id),
+    enabled,
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: nextPageParam,
+    queryFn: async ({ pageParam, signal }) => {
+      try {
+        return await client.call(
+          listTradeTermsVersions,
+          {
+            params: { id },
+            query: { limit: VERSIONS_PAGE, ...(pageParam === undefined ? {} : { cursor: pageParam }) },
+          },
+          { signal },
+        );
+      } catch (error) {
+        // A cursor minted for another trade, or mangled: start again from the newest version once.
+        if (pageParam !== undefined && error instanceof ProblemError && error.status === 422) {
+          void queryClient.resetQueries({ queryKey: tradeKeys.termsVersions(id) });
         }
         throw error;
       }

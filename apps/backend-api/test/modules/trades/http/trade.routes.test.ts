@@ -22,6 +22,7 @@ describe('trade routes (T-061)', () => {
       'GET /trades/by-code/:code',
       'GET /trades/:id',
       'GET /trades/:id/activity',
+      'GET /trades/:id/terms/versions',
       'POST /trades/:id/send',
       'POST /trades/:id/counter',
       'POST /trades/:id/accept',
@@ -58,6 +59,20 @@ describe('trade routes (T-061)', () => {
     ]) {
       expect(params.safeParse({ code }).success, code).toBe(false);
     }
+  });
+
+  /**
+   * O2's route. The scope is asserted by name rather than only through the set below: `mount.ts` compares
+   * `principal.scope` to `route.scope` with strict equality, so a scope edited to `STAFF` would hand one party's
+   * superseded amounts to any staff session holding a trade uuid, and the set assertion alone would still pass
+   * because it only says "all the same". This spells out which.
+   */
+  it('lists the terms versions to a consumer session only, a page at a time', () => {
+    const versions = routes.find((r) => routeLabel(r) === 'GET /trades/:id/terms/versions')!;
+    expect(versions.scope).toBe('CONSUMER');
+    expect(versions.paginated).toBe('cursor');
+    expect(versions.rateLimit).toMatchObject({ points: 120, durationSeconds: 60 });
+    expect(versions.permission).toBeUndefined();
   });
 
   it('serves consumers only, and every action takes an idempotency key', () => {
