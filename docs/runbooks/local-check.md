@@ -50,6 +50,30 @@ and `targets.test.ts` holds the line.
 The local stack must include **the worker as well as the API** (`src/worker-process.ts`): several flows depend
 on BullMQ jobs and published events, and a walk against the API alone will quietly prove less than it looks.
 
+### Two frontends at a time, and raise the file-descriptor limit
+
+This machine runs **at most two Next dev servers at once**. `kern.maxfiles` is 184320, and a third
+exhausts it. The failure is silent and reads as a product bug rather than an environment one:
+Watchpack logs `EMFILE: too many open files`, Next then discovers **zero routes**, and every path —
+including `/` — answers **404** while the server cheerfully prints "Ready in 2.1s".
+
+The fingerprint is `apps/<app>/.next/server/app-paths-manifest.json` holding only `_not-found`. If a
+whole app 404s, look there before looking at the app.
+
+Start each one with the limit raised, and check it afterwards:
+
+```bash
+cd apps/web-app-ui && (ulimit -n 65536; nohup pnpm dev > /tmp/app.log 2>&1 &)
+grep -c EMFILE /tmp/app.log                                    # must be 0
+curl -s -o /dev/null -w '%{http_code}\n' http://localhost:3001/   # must not be 404
+```
+
+A server already poisoned by `EMFILE` does not recover: kill it, `rm -rf .next`, and start it again
+with one fewer server running.
+
+No walk needs all three frontends. F-060 wants the consumer app and the TrustOps console; F-061 and
+F-062 want the consumer app and the Park agent app. Stop the one you are not using.
+
 ## The rule a record must keep
 
 A record states the commit it ran at, that it ran locally, and — the part that matters — **what it does not
