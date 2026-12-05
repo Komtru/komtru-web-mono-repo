@@ -89,6 +89,8 @@ describe.runIf(infraEnabled)('terms versions (O2)', () => {
     snapshotFees,
     sellLimit: () => ({ perTradeMinor: 10n ** 15n, perDayMinor: 10n ** 15n }),
     graceHours: () => Promise.resolve(48),
+    paymentDeadlineHours: () => Promise.resolve(24),
+    now: () => new Date(),
     displays: () => Promise.resolve(new Map()),
   });
 

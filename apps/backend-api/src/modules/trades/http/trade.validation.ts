@@ -79,6 +79,12 @@ export const tradeViewSchema = z.looseObject({
   yourRole: roleSchema,
   ...tradeCategoryFieldsSchema.shape,
   /**
+   * When the buyer's funding window closes (owner, 2026-12-05); null before the terms are agreed.
+   * Pinned here because the countdown on DX-14 is drawn from it: a client that worked a deadline
+   * out from `acceptedAt` and a window of its own would tick to zero at a moment nothing acts on.
+   */
+  fundingDeadlineAt: z.string().nullable(),
+  /**
    * The other party, as the list shows them; null until bound and for an erased or closed account. Present on
    * the proposal routes (`GET /trades/:id` and the actions on a proposal); the fulfilment and inspection
    * actions return the view without it.

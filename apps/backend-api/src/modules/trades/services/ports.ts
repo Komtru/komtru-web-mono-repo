@@ -59,6 +59,14 @@ export interface TradeDeps {
   /** M7 D4: hours a buyer has to confirm delivery, snapshotted onto the trade. */
   graceHours(): Promise<number>;
   /**
+   * The funding window (owner, 2026-12-05): `trades.payment_deadline_hours`, seeded at 24. Read at
+   * acceptance and turned into the trade's own `fundingDeadlineAt`, so a trade keeps the window it
+   * was agreed under however the setting moves afterwards.
+   */
+  paymentDeadlineHours(): Promise<number>;
+  /** The clock the funding deadline is measured from. Injected so a test can pin the moment. */
+  now(): Date;
+  /**
    * How other parties are shown in a trades list or header (T-068 follow-up): handle, display name and
    * an avatar URL, and only for users that still exist. See `postgresCounterpartyDisplays`.
    */

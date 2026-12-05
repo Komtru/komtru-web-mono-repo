@@ -122,8 +122,16 @@ export const TRADE_COPY: Record<string, TradeCopy> = {
     short: 'Trade {{tradeCode}} was cancelled before payment. {{link}}',
     variables: BASE,
   },
+  // Owner, 2026-12-05: a trade's funding window is 24 hours, and a trade that runs out of it ends.
+  // A clock running out is this file's own reason for adding EMAIL, and this is the message a
+  // person goes looking for afterwards — "what happened to that trade" — so it carries one. No
+  // amount and no reason: the trade code and the link, as every message here.
   'trades.expired': {
     short: 'Trade {{tradeCode}} expired. {{link}}',
+    email: {
+      subject: 'Trade {{tradeCode}} expired',
+      body: 'Trade {{tradeCode}} expired before it was funded, so it is closed.\n\nOpen the trade: {{link}}',
+    },
     variables: BASE,
   },
   'trades.refund.requested': {

@@ -39,6 +39,7 @@ import {
   tradeNotFoundError,
 } from '../domain/errors.js';
 import { feeSnapshotColumns } from '../domain/feeSnapshot.js';
+import { fundingDeadlineFor } from '../domain/funding.js';
 import { checkProofMedia, otherRole, type ProofRequirement } from '../domain/proposal.js';
 import type { BuyerPath } from '../domain/eligibility.js';
 import { tradeEvidenceMedia, tradeProofMedia } from '../infrastructure/postgres/schema/proof.js';
@@ -894,6 +895,9 @@ export async function acceptProposal(deps: TradeDeps, input: AcceptInput): Promi
   }
   const standard = await deps.standards.pinned(requireCategory(before), requireVersion(before));
 
+  // Read before the transaction opens, as the standard is: the settings accessor goes to Redis.
+  const paymentWindowHours = await deps.paymentDeadlineHours();
+
   const result = await deps.db.transaction(async (tx) => {
     const trade = await loadTrade(tx, input.tradeId, true);
     // Re-decided under the lock: a concurrent accept or counter may have moved the trade since.
@@ -942,6 +946,10 @@ export async function acceptProposal(deps: TradeDeps, input: AcceptInput): Promi
       sellerKindOf(seller.merchantCapabilityStatus),
     );
 
+    // Owner, 2026-12-05 (gap O1): agreeing the terms starts the funding clock. It is set in the
+    // same UPDATE that reaches PENDING_PAYMENT — not after the commit, not by a job — so a trade is
+    // never pending payment without the deadline it is held to. The database says so too
+    // (`trades_funding_deadline_set`, migration 0063).
     await applyTransition(tx, {
       tradeId: trade.id,
       action: 'ACCEPT',
@@ -951,6 +959,7 @@ export async function acceptProposal(deps: TradeDeps, input: AcceptInput): Promi
         ...feeSnapshotColumns(snapshot),
         acceptedTermsVersionId: accepted.id,
         currentTermsVersionId: accepted.id,
+        fundingDeadlineAt: fundingDeadlineFor(deps.now(), paymentWindowHours),
       },
     });
     await recordActivity(tx, {
