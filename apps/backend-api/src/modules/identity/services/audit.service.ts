@@ -89,6 +89,13 @@ export const AUDIT_ACTIONS = {
   ADMIN_LINKED_ACCOUNTS_VIEWED: 'ADMIN_LINKED_ACCOUNTS_VIEWED',
   ADMIN_APPROVALS_LISTED: 'ADMIN_APPROVALS_LISTED',
   ADMIN_ACTION_DENIED: 'ADMIN_ACTION_DENIED',
+  /**
+   * T-103. Written with `subjectUserId` set to the person being viewed, so it appears in THEIR
+   * activity: M14 asks that impersonation be visible to the person it happened to, and the one
+   * place a person's own history lives is this log.
+   */
+  IMPERSONATION_STARTED: 'IMPERSONATION_STARTED',
+  IMPERSONATION_ENDED: 'IMPERSONATION_ENDED',
   ROLE_GRANTED: 'ROLE_GRANTED',
   SUPER_ADMIN_BOOTSTRAPPED: 'SUPER_ADMIN_BOOTSTRAPPED',
   ROLE_REVOKED: 'ROLE_REVOKED',

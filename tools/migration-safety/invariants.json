@@ -299,6 +299,21 @@
   ],
   "checkConstraints": [
     {
+      "table": "admin.impersonation_sessions",
+      "name": "impersonation_not_self",
+      "definition": "CHECK ((staff_user_id <> subject_user_id))"
+    },
+    {
+      "table": "admin.impersonation_sessions",
+      "name": "impersonation_reason_present",
+      "definition": "CHECK ((length(btrim(reason)) > 0))"
+    },
+    {
+      "table": "admin.impersonation_sessions",
+      "name": "impersonation_window_forward",
+      "definition": "CHECK ((expires_at > started_at))"
+    },
+    {
       "table": "cases.case_decisions",
       "name": "case_decisions_citation_not_blank",
       "definition": "CHECK ((length(btrim(policy_citation)) > 0))"
@@ -1180,6 +1195,11 @@
     }
   ],
   "triggers": [
+    {
+      "table": "admin.admin_action_log",
+      "name": "komtru_append_only",
+      "definition": "[O] CREATE TRIGGER komtru_append_only BEFORE DELETE OR UPDATE ON admin.admin_action_log FOR EACH ROW EXECUTE FUNCTION platform.reject_mutation()"
+    },
     {
       "table": "cases.case_decisions",
       "name": "komtru_append_only",

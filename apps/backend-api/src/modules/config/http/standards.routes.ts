@@ -123,6 +123,7 @@ export function standardsAdminRoutes(deps: ConfigHttpDeps): RouteDefinition[] {
       method: 'get',
       path: '/admin/config/trade-standards',
       scope: 'STAFF',
+      adminAction: { name: 'ADMIN_CONFIG_TRADE_STANDARDS_READ', reason: 'NONE' },
       permission: 'config.view',
       summary: 'Every category with its current standard, including who set it and why',
       paginated: 'page',
@@ -143,6 +144,11 @@ export function standardsAdminRoutes(deps: ConfigHttpDeps): RouteDefinition[] {
       method: 'put',
       path: '/admin/config/trade-standards/:categoryCode',
       scope: 'STAFF',
+      adminAction: {
+        name: 'ADMIN_CONFIG_TRADE_STANDARDS_SET',
+        reason: 'NONE',
+        because: 'predates T-103; the console does not collect one on this route yet',
+      },
       permission: 'config.manage',
       summary: 'Publish a new standard version for a category; a reason is required',
       // An identical standard writes nothing, so a repeat is safe without an idempotency key.

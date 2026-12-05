@@ -45,6 +45,17 @@ export interface Principal {
   roles: readonly string[];
   permissions: ReadonlySet<string>;
   companyMembership: CompanyMembership | null;
+  /**
+   * Set while a staff member is impersonating (T-103). The principal stays the STAFF one — the
+   * session, the roles and the permissions are all still theirs — and this names the person they
+   * are looking at the product as.
+   *
+   * Deliberately NOT "become the subject". A principal swapped for the subject's would make every
+   * check downstream read as the subject, and then a read-only guarantee would rest on each
+   * handler remembering. Keeping the staff principal means the mount can refuse the mutation and
+   * the log can name both people in one row.
+   */
+  impersonatedUserId?: string | null;
 }
 
 export interface Actor {

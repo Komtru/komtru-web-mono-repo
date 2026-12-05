@@ -135,6 +135,24 @@ export const PROBLEM_CODES = [
   'ALREADY_VERIFIED',
   'CONTACT_TAKEN',
   'CONTACT_REQUIRED',
+  /**
+   * T-103 (M14): a mutating admin route was called with no reason.
+   *
+   * A 422 rather than a `VALIDATION_FAILED`, and its own code rather than a field error, because
+   * it is not the route's own schema that refused — the platform did, for every admin route at
+   * once. A console can then draw the one thing that fixes it (ask for the reason) without
+   * reading which field was missing.
+   */
+  'REASON_REQUIRED',
+  /**
+   * T-103: a mutating route was called while impersonating.
+   *
+   * Its own code rather than a bare `FORBIDDEN` because the fix is unlike every other 403's: the
+   * staff member has the permission and the session for this, and the only thing in the way is
+   * the mode they are in. A console can draw "stop impersonating" from this; it cannot from
+   * `FORBIDDEN`.
+   */
+  'IMPERSONATION_READ_ONLY',
   // Deliberately NOT added: `TOO_MANY_REQUESTS`. `RATE_LIMITED` above is already this platform's
   // 429, used by the route limiter, by identity's party-lookup budget and by the OTP resend
   // throttle, and it already carries `retryAfter` as an extension member. The social-proof

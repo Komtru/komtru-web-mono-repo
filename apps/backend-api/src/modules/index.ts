@@ -10,9 +10,10 @@ import type { AppConfig } from '../config/env.js';
 import type { Db } from '../db/index.js';
 import type { Logger } from '../platform/logger.js';
 import type { KomtruModule, SeedableModule } from '../platform/module.js';
+import { createAdminModule, createImpersonationPort } from './admin/index.js';
 import { casesModule } from './cases/index.js';
 import { createDisputesModule, hasOpenDispute } from './disputes/index.js';
-import { configModule } from './config/index.js';
+import { configModule, createConfigAccessor } from './config/index.js';
 import {
   filesModule,
   filesSeed,
@@ -25,6 +26,8 @@ import { geoModule, getCitiesByIds } from './geo/index.js';
 import {
   createIdentityAuth,
   identityModule,
+  impersonationSubject,
+  recordImpersonationForSubject,
   identitySeed,
   resolveAvatarUrls,
   resolvePrincipal,
@@ -108,11 +111,19 @@ export const createModules: ModuleBuilder = (deps) => {
       await requestTombstone(deps.db, { fileId, reason });
     },
   };
+  // T-103's window lives in the settings catalogue, so the admin module reads it the way every
+  // other module does rather than holding a constant.
+  const adminSettings = createConfigAccessor(deps.db, deps.redis, deps.logger);
+
   const auth = createIdentityAuth({
     ...deps,
     // T-086 (m2 §2): a LOGISTICS principal's company, re-resolved every request, and the logistics
     // sign-in's eligibility and login-is-acceptance. Wired here because logistics imports identity.
     companyMembership: activeMembership,
+    // T-103: a STAFF principal carries who it is viewing the product as, so the mount can refuse
+    // a mutation and the admin log can name both people. A port, because identity must not know
+    // the admin module exists — it is the admin module that imports identity.
+    impersonating: createImpersonationPort(),
     logisticsAccess: { eligible: hasLogisticsAccess, accept: acceptOnLogin },
     cities: getCitiesByIds,
     avatar: avatarPorts,
@@ -236,6 +247,14 @@ export const createModules: ModuleBuilder = (deps) => {
     }),
     // After identity, whose audit log and role grants every staff change to a case reads and writes.
     casesModule,
+    // T-103. After identity, whose roster it reads and whose audit log tells the SUBJECT they were
+    // viewed, and after config, which holds the window. It is the one module allowed to answer
+    // `recordAdminAction`, so there is one account of staff activity rather than several.
+    createAdminModule({
+      windowMinutes: () => adminSettings.getInteger('administration', 'impersonation_timeout_minutes'),
+      subjectFacts: impersonationSubject,
+      tellTheSubject: recordImpersonationForSubject,
+    }),
     // After trades (it asks M7 to move the trade), ledger (whose split executes its decisions),
     // files (the evidence grants) and cases (where it registers itself as staff work). Before
     // notify, which subscribes to the events it publishes.

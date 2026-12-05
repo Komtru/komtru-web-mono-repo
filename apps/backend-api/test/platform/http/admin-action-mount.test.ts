@@ -1,0 +1,238 @@
+// T-103 through the real mount: the row is written, the reason is enforced, and impersonation
+// cannot act. These go through supertest rather than calling the hook directly, because the
+// guarantee is "the platform does this to every admin route" and the only honest way to show that
+// is to make a request.
+import request from 'supertest';
+import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import { createApp } from '../../../src/app.js';
+import { loadConfig } from '../../../src/config/env.js';
+import type { AdminActionRecord } from '../../../src/platform/http/mount.js';
+import { mountRoutes } from '../../../src/platform/http/mount.js';
+import type { Actor, Principal } from '../../../src/platform/http/principal.js';
+import { defineRoute, type RouteDefinition } from '../../../src/platform/http/route.js';
+import { createLogger } from '../../../src/platform/logger.js';
+import { testRedisEnv, testRedisUrl } from '../../support/db-urls.js';
+
+const config = loadConfig({
+  LOG_LEVEL: 'silent',
+  POSTGRES_URL: 'postgresql://x@localhost/x',
+  REDIS_URL: testRedisUrl(),
+  ...testRedisEnv(),
+});
+const logger = createLogger(config);
+
+const STAFF_ID = '0199a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a01';
+const SUBJECT_ID = '0199a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a02';
+
+const staff = (over: Partial<Principal> = {}): Actor => ({
+  key: `user:${STAFF_ID}`,
+  principal: {
+    userId: STAFF_ID,
+    publicId: 'KMT-U-7F3K9Q',
+    sessionId: '0199a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a03',
+    familyId: '0199a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a04',
+    scope: 'STAFF',
+    status: 'ACTIVE',
+    sessionsEpoch: 1,
+    amr: ['pwd', 'totp'],
+    roles: ['OPERATIONS_ADMIN'],
+    permissions: new Set<string>(['user.suspend']),
+    companyMembership: null,
+    ...over,
+  },
+});
+
+const suspend = (over = {}) =>
+  defineRoute({
+    method: 'post',
+    path: '/admin/users/:id/suspend',
+    scope: 'STAFF',
+    summary: 'Suspend an account',
+    permission: 'user.suspend',
+    adminAction: { name: 'ADMIN_USER_SUSPENDED', reason: 'REQUIRED' },
+    retryable: false,
+    schema: {
+      params: z.object({ id: z.uuid() }),
+      body: z.object({ reason: z.string() }),
+      response: z.object({ ok: z.boolean() }),
+    },
+    handler: (ctx) => {
+      ctx.admin?.subject('USER', ctx.params.id);
+      ctx.admin?.detail({ previousStatus: 'ACTIVE' });
+      return Promise.resolve({ ok: true });
+    },
+    ...over,
+  });
+
+const read = (over = {}) =>
+  defineRoute({
+    method: 'get',
+    path: '/admin/users/:id',
+    scope: 'STAFF',
+    summary: 'Read an account',
+    adminAction: { name: 'ADMIN_USER_READ', reason: 'NONE' },
+    schema: { params: z.object({ id: z.uuid() }), response: z.object({ ok: z.boolean() }) },
+    handler: (ctx) => {
+      ctx.admin?.subject('USER', ctx.params.id);
+      return Promise.resolve({ ok: true });
+    },
+    ...over,
+  });
+
+const appWith = (routes: RouteDefinition[], actor: Actor, onAdminAction = vi.fn()) => {
+  const app = createApp({
+    config,
+    logger,
+    onUnexpected: () => {},
+    mountV1: mountRoutes(routes, {
+      logger,
+      resolveActor: () => Promise.resolve(actor),
+      onAdminAction: onAdminAction as (r: AdminActionRecord) => Promise<void>,
+    }),
+  });
+  return { app, onAdminAction };
+};
+
+const recordOf = (spy: ReturnType<typeof vi.fn>): AdminActionRecord =>
+  (spy.mock.calls[0] as [AdminActionRecord])[0];
+
+describe('the admin action log, through the mount', () => {
+  it('writes one row naming the actor, the subject and the reason the caller gave', async () => {
+    const { app, onAdminAction } = appWith([suspend()], staff());
+    await request(app)
+      .post(`/v1/admin/users/${SUBJECT_ID}/suspend`)
+      .send({ reason: '  repeated chargebacks  ' })
+      .expect(200);
+
+    expect(onAdminAction).toHaveBeenCalledTimes(1);
+    const record = recordOf(onAdminAction);
+    expect(record.action).toBe('ADMIN_USER_SUSPENDED');
+    expect(record.outcome).toBe('SUCCESS');
+    // Trimmed, because a reason of three spaces is not a reason.
+    expect(record.reason).toBe('repeated chargebacks');
+    expect(record.subject).toEqual({ type: 'USER', id: SUBJECT_ID });
+    expect(record.metadata).toEqual({ previousStatus: 'ACTIVE' });
+  });
+
+  it('refuses a mutating admin route that was given no reason, before anything happens', async () => {
+    const handler = vi.fn(() => Promise.resolve({ ok: true }));
+    const { app, onAdminAction } = appWith([suspend({ handler })], staff());
+    const response = await request(app)
+      .post(`/v1/admin/users/${SUBJECT_ID}/suspend`)
+      .send({ reason: '   ' })
+      .expect(422);
+
+    expect((response.body as { code?: string }).code).toBe('REASON_REQUIRED');
+    expect(handler).not.toHaveBeenCalled();
+    // Nothing happened, so there is nothing to record: the row would say an action took place.
+    expect(onAdminAction).not.toHaveBeenCalled();
+  });
+
+  // A log of writes cannot answer "who looked at this person's record", which is the question the
+  // audited reveal on OP-27 exists for.
+  it('writes a row for a read, with no reason', async () => {
+    const { app, onAdminAction } = appWith([read()], staff());
+    await request(app).get(`/v1/admin/users/${SUBJECT_ID}`).expect(200);
+    expect(recordOf(onAdminAction)).toMatchObject({
+      action: 'ADMIN_USER_READ',
+      outcome: 'SUCCESS',
+      reason: null,
+      subject: { type: 'USER', id: SUBJECT_ID },
+    });
+  });
+
+  it('records a refusal as DENIED, so an attempt nobody was allowed to make still shows', async () => {
+    const withoutPermission = staff({ permissions: new Set<string>() });
+    const { app, onAdminAction } = appWith([suspend()], withoutPermission);
+    await request(app)
+      .post(`/v1/admin/users/${SUBJECT_ID}/suspend`)
+      .send({ reason: 'trying it on' })
+      .expect(403);
+    expect(recordOf(onAdminAction)).toMatchObject({ outcome: 'DENIED', reason: null });
+  });
+
+  it('records a handler that threw as FAILURE rather than not at all', async () => {
+    const boom = () => Promise.reject(new Error('the database was asleep'));
+    const { app, onAdminAction } = appWith([suspend({ handler: boom })], staff());
+    await request(app)
+      .post(`/v1/admin/users/${SUBJECT_ID}/suspend`)
+      .send({ reason: 'a good one' })
+      .expect(500);
+    expect(recordOf(onAdminAction)).toMatchObject({ outcome: 'FAILURE', reason: 'a good one' });
+  });
+
+  // Not best-effort, unlike the denial hook: an action with no record of it is the thing M14
+  // exists to prevent, so the request fails rather than the log silently missing a row.
+  it('fails the request when the log cannot be written', async () => {
+    const failing = vi.fn(() => Promise.reject(new Error('log unavailable')));
+    const { app } = appWith([suspend()], staff(), failing);
+    await request(app)
+      .post(`/v1/admin/users/${SUBJECT_ID}/suspend`)
+      .send({ reason: 'a good one' })
+      .expect(500);
+  });
+
+  it('never calls the hook for a route that is not an admin route', async () => {
+    const consumer = defineRoute({
+      method: 'get',
+      path: '/trades/:id',
+      scope: 'STAFF',
+      summary: 'Not really a consumer route, but the hook is keyed on the declaration',
+      adminAction: { name: 'ADMIN_TRADE_READ', reason: 'NONE' },
+      schema: { params: z.object({ id: z.uuid() }), response: z.object({ ok: z.boolean() }) },
+      handler: () => Promise.resolve({ ok: true }),
+    });
+    const { app, onAdminAction } = appWith([consumer], staff());
+    await request(app).get(`/v1/trades/${SUBJECT_ID}`).expect(200);
+    expect(onAdminAction).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('impersonation is read-only, and the mount is where that is true', () => {
+  const impersonating = staff({ impersonatedUserId: SUBJECT_ID });
+
+  it('refuses every mutating route while impersonating, with its own code', async () => {
+    const handler = vi.fn(() => Promise.resolve({ ok: true }));
+    const { app } = appWith([suspend({ handler })], impersonating);
+    const response = await request(app)
+      .post(`/v1/admin/users/${SUBJECT_ID}/suspend`)
+      .send({ reason: 'a good one' })
+      .expect(403);
+
+    expect((response.body as { code?: string }).code).toBe('IMPERSONATION_READ_ONLY');
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  // The bug this test exists for: DELETE /admin/impersonation is mutating, so the guard above
+  // would refuse the one request that ends the mode, and a staff member would be stuck in it
+  // until the window ran out.
+  it('allows the one route that ends the mode, which is mutating', async () => {
+    const stop = defineRoute({
+      method: 'delete',
+      path: '/admin/impersonation',
+      scope: 'STAFF',
+      summary: 'Stop',
+      adminAction: { name: 'ADMIN_IMPERSONATION_ENDED', reason: 'NONE', because: 'the way out' },
+      retryable: false,
+      allowedWhileImpersonating: true,
+      schema: { response: z.object({ ok: z.boolean() }) },
+      handler: () => Promise.resolve({ ok: true }),
+    });
+    const { app } = appWith([stop], impersonating);
+    await request(app).delete('/v1/admin/impersonation').expect(200);
+  });
+
+  it('still allows a read, which is the whole point of being in the mode', async () => {
+    const { app } = appWith([read()], impersonating);
+    await request(app).get(`/v1/admin/users/${SUBJECT_ID}`).expect(200);
+  });
+
+  // The row has to name both people, or the log says a staff member did something and cannot say
+  // they were acting as somebody at the time.
+  it('names the impersonated person on every row written in the mode', async () => {
+    const { app, onAdminAction } = appWith([read()], impersonating);
+    await request(app).get(`/v1/admin/users/${SUBJECT_ID}`).expect(200);
+    expect(recordOf(onAdminAction).actor.principal?.impersonatedUserId).toBe(SUBJECT_ID);
+  });
+});

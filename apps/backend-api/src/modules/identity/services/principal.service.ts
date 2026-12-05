@@ -30,6 +30,14 @@ export interface PrincipalDeps {
    * for everything that does not require one.
    */
   companyMembership?: (db: Db, userId: string) => Promise<CompanyMembership | null>;
+  /**
+   * The person this STAFF session is currently viewing the product as, or null (T-103).
+   *
+   * A port rather than a query here, for the same reason `companyMembership` is one: the roster is
+   * identity's and the impersonation session is the admin module's, and neither imports the other.
+   * A registry with no admin module leaves every session un-impersonated, which is correct.
+   */
+  impersonating?: (db: Db, staffUserId: string) => Promise<string | null>;
 }
 
 interface SessionRow extends Record<string, unknown> {
@@ -133,5 +141,9 @@ export async function resolvePrincipal(deps: PrincipalDeps, token: string): Prom
     // not a company member, and asking for its membership would be a query per request for nothing.
     companyMembership:
       claims.scp === 'LOGISTICS' ? ((await deps.companyMembership?.(deps.db, row.user_id)) ?? null) : null,
+    // Only a STAFF session can be impersonating: the mode belongs to the staff member, not to the
+    // account being looked at, and the subject's own sessions are untouched by any of this.
+    impersonatedUserId:
+      claims.scp === 'STAFF' ? ((await deps.impersonating?.(deps.db, row.user_id)) ?? null) : null,
   });
 }
