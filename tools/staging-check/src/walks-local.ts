@@ -1063,11 +1063,14 @@ const parkCustodyLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk 
       'Komtru looks into it. Every one of those states is the server’s: the app counts nothing and decides ' +
       'nothing.',
     sideEffects: parkSideEffects(fund, [
-      'Writes: a custody photo on the parcel, uploaded to local storage through the park evidence route.',
+      'Writes: a custody photo on the parcel, through the real park evidence route — and the file itself ' +
+        'leaves this laptop: media goes to a live Cloudinary trade-asset account, not to local disk (see ' +
+        'the findings).',
       'Leaves the parcel FROZEN (EXCEPTION) and the trade on a PARK_EXCEPTION hold, with a custody case open ' +
         'for TrustOps. That is the state this walk exists to prove and it is deliberate; the trade cannot be ' +
         'released, cancelled or completed afterwards from any consumer screen.',
-      'Local only: every row is in this laptop’s Postgres and every email is in Mailpit.',
+      'Local only — with one exception: every row is in this laptop’s Postgres and every email is in ' +
+        'Mailpit, but every uploaded photo is in a real Cloudinary account.',
     ]),
     status: 'implemented',
     steps: [
@@ -1189,6 +1192,14 @@ const parkCustodyLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk 
         'ready for you” — that no app-driven trade can reach, and F-061’s destination-receipt leg is ' +
         'unreachable from the app for the same reason. What the buyer actually reads is “In the hub’s ' +
         'custody”, which is what these walks assert.',
+      'A local check is not as local as the phrase suggests: FILE UPLOADS leave the machine. ' +
+        '`files.storage_accounts` holds five live Cloudinary accounts and development uses them, so every ' +
+        'proof photo and every custody photo in these walks is in a real Cloudinary trade-asset pool, signed ' +
+        'with the credentials in `apps/backend-api/.env`. It is also the one dependency in these walks that ' +
+        'is not on this laptop, and it duly failed twice on 2026-12-05: three `upload-url` tickets came back ' +
+        '201, the PUTs to Cloudinary never completed, the rows stayed `upload_state = PENDING`, and the walk ' +
+        'reported the symptom the screen showed — the photo count never reaching “3 of 3”. A re-run passed ' +
+        'with nothing changed. Worth knowing before a local-check failure is read as a defect.',
       'NOT A DEFECT, worth knowing — the ₦2,000,000 daily sell limit is per non-merchant seller and is shared ' +
         'by every walk that sells. Two Park walks plus the trades earlier sessions left behind exhausted the ' +
         'registry seller’s allowance (“you have ₦0 left today”), and `sellingTodayMinor` counts a seller’s ' +
@@ -1233,11 +1244,13 @@ const parkHandoverLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk
       '"Handed over", the cash handling fee named as cash and recorded nowhere (C23), the parcel in the ' +
       'handover log, and the trade moved on to the buyer’s inspection window by the release alone.',
     sideEffects: parkSideEffects(fund, [
-      'Writes: a custody photo, two failed PIN attempts and a release on the parcel. The failed attempts are ' +
-        'permanent on its timeline, which is the point of them.',
+      'Writes: a custody photo — to a live Cloudinary account, not to this laptop (see the findings) — and ' +
+        'two failed PIN attempts and a release on the parcel. The failed attempts are permanent on its ' +
+        'timeline, which is the point of them.',
       'Leaves the trade in INSPECTION with the money still held: the release is a delivery signal, and ' +
         'accepting the item would pay the seller, which this walk is not about.',
-      'Local only: every row is in this laptop’s Postgres and every email is in Mailpit.',
+      'Local only — with one exception: every row is in this laptop’s Postgres and every email is in ' +
+        'Mailpit, but every uploaded photo is in a real Cloudinary account.',
     ]),
     status: 'implemented',
     steps: [
@@ -1441,6 +1454,14 @@ const parkHandoverLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk
         'ready for you” — that no app-driven trade can reach, and F-061’s destination-receipt leg is ' +
         'unreachable from the app for the same reason. What the buyer actually reads is “In the hub’s ' +
         'custody”, which is what these walks assert.',
+      'A local check is not as local as the phrase suggests: FILE UPLOADS leave the machine. ' +
+        '`files.storage_accounts` holds five live Cloudinary accounts and development uses them, so every ' +
+        'proof photo and every custody photo in these walks is in a real Cloudinary trade-asset pool, signed ' +
+        'with the credentials in `apps/backend-api/.env`. It is also the one dependency in these walks that ' +
+        'is not on this laptop, and it duly failed twice on 2026-12-05: three `upload-url` tickets came back ' +
+        '201, the PUTs to Cloudinary never completed, the rows stayed `upload_state = PENDING`, and the walk ' +
+        'reported the symptom the screen showed — the photo count never reaching “3 of 3”. A re-run passed ' +
+        'with nothing changed. Worth knowing before a local-check failure is read as a defect.',
       'NOT A DEFECT, worth knowing — the ₦2,000,000 daily sell limit is per non-merchant seller and is shared ' +
         'by every walk that sells. Two Park walks plus the trades earlier sessions left behind exhausted the ' +
         'registry seller’s allowance (“you have ₦0 left today”), and `sellingTodayMinor` counts a seller’s ' +
