@@ -2,6 +2,7 @@
 //
 //   GET  /trades/:id/ship-options                              X2: what the seller may choose, computed here
 //   POST /trades/:id/ship/park                                 X2: Park Hub Transit, with the hubs
+//   POST /trades/:id/ship/company                              X2: hand it to a logistics company
 //   GET  /trades/:id/park-handover                             AB1/AB2: your own leg of a Park handover
 //   POST /trades/:id/ship/self-arranged                        X2: waybill, receipt photo, driver phone and plate
 //   POST /trades/:id/confirm-delivery                          the buyer has it (INSPECTION)
@@ -11,9 +12,13 @@
 //   POST /trades/:id/delivery-extension/:requestId/accept      DE2: the buyer agrees to the new date
 //   POST /trades/:id/delivery-extension/:requestId/decline     DE2: the buyer declines
 //
-// SEAM(T-087): `POST /trades/:code/ship/company` is added by that ticket. Like the two branches
-// below it starts with `assertDispatchOpen` from the fulfilment service, so the X1 guard is the same
-// on every shipping endpoint.
+// T-087 added `POST /trades/:id/ship/company`, listed above. Like every other branch it starts with
+// `assertDispatchOpen` from the fulfilment service, so the X1 guard is the same on all four.
+//
+// DEVIATION: m2 §5c and T-087 both write the path as `/trades/:tradeCode/ship/company`. Every ship
+// route built since (`/ship/park`, `/ship/self-arranged`, `/confirm-delivery`, …) takes the trade's
+// uuid as `:id`, and the clients hold that id; a single sibling keyed by code would be a wart and a
+// second lookup path into the same table. Built as `:id`.
 import { defineRoute, type RouteDefinition } from '../../../platform/http/route.js';
 import { requireUserId, type Actor } from '../../../platform/http/principal.js';
 import { confirmDelivery, reportDelivered } from '../services/deliverySignal.service.js';
@@ -23,9 +28,12 @@ import {
   getParkHandover,
   getShipOptions,
   shipSelfArranged,
+  shipViaCompany,
   shipViaPark,
 } from '../services/fulfilment.service.js';
 import {
+  companyShipmentBodySchema,
+  companyShipmentResponseSchema,
   deliveryDeadlineResponseSchema,
   extensionBodySchema,
   extensionParamSchema,
@@ -81,6 +89,28 @@ export function fulfilmentRoutes(deps: () => FulfilmentDeps): RouteDefinition[] 
       },
       handler: (ctx) =>
         shipViaPark(deps(), { userId: me(ctx.actor), tradeId: ctx.params.id, shipment: ctx.body }),
+    }),
+
+    // The company branch (T-087). Retryable, and genuinely replay-safe: at most one non-REJECTED
+    // package exists per trade, so a repeat returns the same request rather than a second one.
+    defineRoute({
+      method: 'post',
+      path: '/trades/:id/ship/company',
+      scope: 'CONSUMER',
+      summary: 'Hand a trade to a logistics company; they accept it and come for the item',
+      retryable: true,
+      rateLimit: { ...ACTION_BUDGET },
+      schema: {
+        params: tradeIdParamSchema,
+        body: companyShipmentBodySchema,
+        response: companyShipmentResponseSchema,
+      },
+      handler: (ctx) =>
+        shipViaCompany(deps(), {
+          userId: me(ctx.actor),
+          tradeId: ctx.params.id,
+          companyId: ctx.body.companyId,
+        }),
     }),
 
     // AB1 and AB2. The leg is the caller's role's; the request cannot name one.

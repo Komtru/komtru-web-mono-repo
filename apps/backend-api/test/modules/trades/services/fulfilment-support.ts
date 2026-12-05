@@ -81,7 +81,14 @@ export const fulfilmentDeps = (t: TestDatabase, world: FakeWorld): FulfilmentDep
       }),
     ),
   standards: { current: () => Promise.resolve(standard), pinned: () => Promise.resolve(standard) },
-  logistics: { enabledCompanies: () => Promise.resolve(world.companies) },
+  // T-087's port. These suites only ask which companies to offer; the company write path is
+  // proved against the real logistics module in test/modules/logistics, because a stub of it
+  // would agree with itself.
+  logistics: {
+    enabledCompanies: () => Promise.resolve(world.companies),
+    requestPackage: () => Promise.reject(new Error('fulfilment-support: no logistics company in this world')),
+    livePackageForTrade: () => Promise.resolve(undefined),
+  },
   // T-093's port. These suites only ever ask the coverage question; the two write paths are proved
   // against the real park module in test/modules/park, because a stub of them would agree with itself.
   park: {

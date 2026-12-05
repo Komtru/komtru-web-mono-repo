@@ -252,6 +252,69 @@ export async function shipViaPark(
   });
 }
 
+// ---------------------------------------------------------------------------
+// X2: ship through a logistics company (T-087)
+// ---------------------------------------------------------------------------
+
+/**
+ * X2's company branch: the seller hands the trade to a courier, and a `REQUESTED` package appears.
+ *
+ * **The trade does not become SHIPPED here**, for the same reason the Park branch does not: nothing
+ * has moved. The seller still has the item and a company has only been asked to come for it. The
+ * trade stays FUNDED with `fulfilment_substate = 'AWAITING_SHIPMENT'` (m2 §7a's dormant value, set
+ * by the logistics module inside the same transaction) until that company reaches `SHIPPED` in its
+ * own pipeline, which is what begins custody.
+ *
+ * Everything about the company is re-checked by the port with no cache — it exists, it is enabled,
+ * and it is not Park, which has hubs and PINs a package row knows nothing about. The screen's own
+ * `ship-options` answer is advisory and may be minutes old.
+ */
+export async function shipViaCompany(
+  deps: Pick<FulfilmentDeps, 'db' | 'logistics' | 'park'>,
+  input: { userId: string; tradeId: string; companyId: string },
+) {
+  return deps.db.transaction(async (tx) => {
+    const trade = await loadTrade(tx, input.tradeId, true);
+    requireSeller(trade, input.userId);
+
+    // X1 before the company is asked anything, except on a retry — the trade already has its
+    // package and the port answers with that one, the same shape as the Park branch's replay.
+    const already = await deps.logistics.livePackageForTrade(tx, trade.id);
+    if (!already) await assertDispatchOpen(tx, trade);
+
+    // One item, one shipment. A seller who chose Park and then hands the same item to a courier
+    // would leave a parcel in custody with a PIN the buyer is still being shown; the Park parcel
+    // has to be dealt with first, exactly as the self-arranged branch requires.
+    const parked = await deps.park.parcelForTrade(tx, trade.id);
+    if (parked?.live) {
+      throw new ApiError(
+        409,
+        'CONFLICT',
+        'This trade is already shipping through Park',
+        'A Park parcel is already in custody for this trade. Finish that handover instead of arranging another shipment.',
+        undefined,
+        { reason: 'PARK_PARCEL_IN_FLIGHT', status: parked.status },
+      );
+    }
+
+    const created = await deps.logistics.requestPackage(tx, {
+      tradeId: trade.id,
+      companyId: input.companyId,
+      requestedByUserId: input.userId,
+    });
+
+    return {
+      ...(await viewTrade(tx, await loadTrade(tx, trade.id), input.userId)),
+      package: {
+        id: created.packageId,
+        status: created.status,
+        companyId: created.companyId,
+        companyName: created.companyName,
+      },
+    };
+  });
+}
+
 /**
  * AB1 and AB2: the caller's own side of a Park handover.
  *

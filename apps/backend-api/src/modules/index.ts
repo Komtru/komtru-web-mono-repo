@@ -31,7 +31,13 @@ import {
   type AvatarPorts,
 } from './identity/index.js';
 import { ledgerModule, placePayoutHold, releasePayoutHold } from './ledger/index.js';
-import { acceptOnLogin, activeMembership, hasLogisticsAccess, logisticsModule } from './logistics/index.js';
+import {
+  acceptOnLogin,
+  activeMembership,
+  createLogisticsFulfilmentPort,
+  createLogisticsModule,
+  hasLogisticsAccess,
+} from './logistics/index.js';
 import { merchantModule } from './merchant/index.js';
 import { notifyModule } from './notify/index.js';
 import { createCoverageCache, createParkFulfilmentPort, parkModule } from './park/index.js';
@@ -222,6 +228,11 @@ export const createModules: ModuleBuilder = (deps) => {
         config: deps.config,
         cache: createCoverageCache({ redis: deps.redis, logger: deps.logger }),
       }),
+      // T-087 closing the `noLogisticsCompanies` seam: the ship step can list the courier
+      // companies and hand one a trade. Passed as a port rather than the module, because logistics
+      // imports the trades barrel (it moves the trade when a package ships) and the arrow cannot
+      // point both ways.
+      logistics: createLogisticsFulfilmentPort(),
     }),
     // After identity, whose audit log and role grants every staff change to a case reads and writes.
     casesModule,
@@ -235,9 +246,11 @@ export const createModules: ModuleBuilder = (deps) => {
     // After trades, disputes, identity, trust and ledger, whose events it turns into signals, and cases, where it
     // registers each review. Before notify. The ledger's own payout hold is how a payout restriction is enforced.
     riskModule,
-    // T-085/T-086: after identity, whose verified contacts and contact events it reads through the
-    // barrel. Before notify, which tells an invitee they were added.
-    logisticsModule,
+    // T-085/T-086/T-087: after identity, whose verified contacts and contact events it reads
+    // through the barrel, and after trades, whose state machine a shipped package drives. Before
+    // notify, which tells an invitee they were added and a seller their request was declined. The
+    // gateway is for the courier portal's package room (T-162).
+    createLogisticsModule({ gateway: socket.gateway }),
     // After identity (capability, audit), files (KYC documents), geo, config (categories), ledger (the payout
     // account), trust (the CAC lookup) and cases (the review case), all read through their barrels. Before
     // notify, which subscribes to the decisions it publishes.

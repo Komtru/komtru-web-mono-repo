@@ -7,6 +7,8 @@
 import { defineRoute, type RouteDefinition } from '../../../platform/http/route.js';
 import * as http from './controllers.js';
 import {
+  adminPackagesQuery,
+  advancePackageBody,
   companiesQuery,
   companiesResponse,
   companySchema,
@@ -21,7 +23,11 @@ import {
   membersResponse,
   onboardBody,
   onboardResponse,
+  packageDetailSchema,
+  packagesResponse,
   portalMeResponse,
+  portalPackagesQuery,
+  rejectPackageBody,
   updateCompanyBody,
   updateMemberBody,
 } from './validations.js';
@@ -152,6 +158,102 @@ export function logisticsRoutes(deps: http.LogisticsHttpDeps): RouteDefinition[]
       rateLimit: WRITE_BUDGET,
       schema: { params: idParams, response: invitationSchema },
       handler: (ctx) => http.portalCancelInvitationHandler(deps, ctx.actor, ctx.req, ctx.params.id),
+    }),
+
+    // ── Packages, staff side (T-087, m2 §5a): read-only, across every company ───────────────────
+    defineRoute({
+      method: 'get',
+      path: '/admin/logistics/packages',
+      scope: 'STAFF',
+      permission: LOGISTICS_MANAGE,
+      summary: 'Every in-flight package, by status, company and request date',
+      paginated: 'page',
+      rateLimit: READ_BUDGET,
+      schema: { query: adminPackagesQuery, response: packagesResponse },
+      handler: (ctx) => http.adminPackagesHandler(deps, ctx.query),
+    }),
+
+    defineRoute({
+      method: 'get',
+      path: '/admin/logistics/packages/:id',
+      scope: 'STAFF',
+      permission: LOGISTICS_MANAGE,
+      summary: 'One package and its whole status history',
+      rateLimit: READ_BUDGET,
+      schema: { params: idParams, response: packageDetailSchema },
+      handler: (ctx) => http.adminPackageHandler(deps, ctx.params.id),
+    }),
+
+    // ── Packages, portal side (T-087, m2 §5b): the caller's own company, always ──────────────────
+    //
+    // Every one of the four writes is `retryable: true`. Two different things make them safe to
+    // repeat and both are wanted: the idempotency gate replays an answer for the same key, and the
+    // service itself returns the package untouched when it is already where the call asks for — so
+    // a double tap on a flaky connection neither double-writes nor shows the person a 409 they
+    // cannot act on.
+    defineRoute({
+      method: 'get',
+      path: '/logistics/packages',
+      scope: 'LOGISTICS',
+      summary: "Your company's packages, by status, the waiting ones first",
+      paginated: 'page',
+      rateLimit: READ_BUDGET,
+      schema: { query: portalPackagesQuery, response: packagesResponse },
+      handler: (ctx) => http.portalPackagesHandler(deps, ctx.actor, ctx.query),
+    }),
+
+    defineRoute({
+      method: 'get',
+      path: '/logistics/packages/:id',
+      scope: 'LOGISTICS',
+      summary: 'One of your packages, with its pipeline so far',
+      rateLimit: READ_BUDGET,
+      schema: { params: idParams, response: packageDetailSchema },
+      handler: (ctx) => http.portalPackageHandler(deps, ctx.actor, ctx.params.id),
+    }),
+
+    defineRoute({
+      method: 'post',
+      path: '/logistics/packages/:id/accept',
+      scope: 'LOGISTICS',
+      summary: 'Take on a requested package; it becomes yours to move',
+      retryable: true,
+      rateLimit: WRITE_BUDGET,
+      schema: { params: idParams, response: packageDetailSchema },
+      handler: (ctx) => http.portalAcceptPackageHandler(deps, ctx.actor, ctx.params.id),
+    }),
+
+    defineRoute({
+      method: 'post',
+      path: '/logistics/packages/:id/reject',
+      scope: 'LOGISTICS',
+      summary: 'Decline a requested package, with the reason the seller will read',
+      retryable: true,
+      rateLimit: WRITE_BUDGET,
+      schema: { params: idParams, body: rejectPackageBody, response: packageDetailSchema },
+      handler: (ctx) => http.portalRejectPackageHandler(deps, ctx.actor, ctx.params.id, ctx.body),
+    }),
+
+    defineRoute({
+      method: 'post',
+      path: '/logistics/packages/:id/advance',
+      scope: 'LOGISTICS',
+      summary: 'Move a package to the next stage; a tracking number is required at SHIPPED',
+      retryable: true,
+      rateLimit: WRITE_BUDGET,
+      schema: { params: idParams, body: advancePackageBody, response: packageDetailSchema },
+      handler: (ctx) => http.portalAdvancePackageHandler(deps, ctx.actor, ctx.params.id, ctx.body),
+    }),
+
+    defineRoute({
+      method: 'post',
+      path: '/logistics/packages/:id/deliver',
+      scope: 'LOGISTICS',
+      summary: 'The buyer has it: a delivery signal the trade weighs for itself',
+      retryable: true,
+      rateLimit: WRITE_BUDGET,
+      schema: { params: idParams, response: packageDetailSchema },
+      handler: (ctx) => http.portalDeliverPackageHandler(deps, ctx.actor, ctx.params.id),
     }),
   ];
 }

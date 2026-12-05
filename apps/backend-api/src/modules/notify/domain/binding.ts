@@ -20,10 +20,14 @@ import {
   otpPurposeLabel,
 } from '../../identity/index.js';
 import { identitySessionReuseDetectedEvent } from '@komtru/shared-types';
-import { logisticsInvitationCreated, logisticsMemberInvited } from '../../logistics/index.js';
+import {
+  logisticsInvitationCreated,
+  logisticsMemberInvited,
+  logisticsPackageRejected,
+} from '../../logistics/index.js';
 import { decisionLine, merchantApplicationDecided } from '../../merchant/index.js';
 import { decisionLine as parkDecisionLine, parkApplicationDecided } from '../../park/index.js';
-import { TRADE_NOTIFICATION_PLANS, resolveTradeAudience } from '../../trades/index.js';
+import { TRADE_NOTIFICATION_PLANS, resolveTradeAudience, tradeDeepLink } from '../../trades/index.js';
 import type { Tx } from '../../../platform/events/publish.js';
 import { addressRef } from './address.js';
 
@@ -345,6 +349,27 @@ export const BINDINGS: NotificationBinding[] = [
           roleLabel: payload.role === 'ADMIN' ? 'an admin' : 'an operator',
           contactLabel: payload.channel === 'EMAIL' ? 'this email address' : 'this phone number',
           link: signUpLink(links),
+        },
+      },
+    ],
+  }),
+
+  // T-087 (m2 §6, owner): a company declined, so the seller is told — with the reason, because a
+  // seller choosing again needs to know whether to try another company or fix the parcel. Only the
+  // seller: the buyer's trade has not changed, it is still FUNDED and their money is still
+  // protected, and telling them a courier said no would read as a problem where there is none.
+  defineBinding({
+    subscriber: 'notify.on-logistics-package-rejected',
+    event: logisticsPackageRejected,
+    templateKey: 'logistics.package.rejected',
+    recipients: (payload, links) => [
+      {
+        userId: payload.sellerUserId,
+        variables: {
+          companyName: payload.companyName,
+          tradeCode: payload.tradeCode,
+          reason: payload.reason,
+          link: tradeDeepLink(payload.tradeCode, links.appUrl),
         },
       },
     ],

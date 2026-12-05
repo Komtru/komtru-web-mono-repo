@@ -12,8 +12,8 @@ export interface FulfilmentDeps {
   cities: TradeDeps['cities'];
   proofFiles: TradeDeps['proofFiles'];
   standards: TradeDeps['standards'];
-  /** Every `ENABLED` logistics company, Park's default row included (the builder pins and splits it). */
-  logistics: { enabledCompanies: (tx: Tx) => Promise<EnabledCompany[]> };
+  /** Design §7.1 and m2 §5c/§6: everything the ship step needs from the logistics module. */
+  logistics: LogisticsPort;
   /** Design §7.8 and §7.4.2: everything the ship step and the two parties need from Park. */
   park: ParkPort;
   now: () => Date;
@@ -100,13 +100,68 @@ export interface ParkPort {
   ) => Promise<{ parcelId: string; status: string; live: boolean } | undefined>;
 }
 
+/** What the seller's choice of a courier company produces, as the ship step receives it back. */
+export interface CompanyPackageCreated {
+  packageId: string;
+  status: string;
+  companyId: string;
+  companyName: string;
+  /** True when the trade already had this company's request: the retry returns it untouched. */
+  replayed: boolean;
+}
+
 /**
- * SEAM(T-085, T-087). The logistics schema does not exist, so there are no companies to offer. T-087
- * replaces this with a read of `logistics_companies WHERE status = 'ENABLED'` through its barrel; the
- * ship step then lists them with no further change here.
+ * The logistics module, as the trades module is allowed to know it.
+ *
+ * Two questions and no imports: `trades` cannot import `logistics` (logistics imports the trades
+ * barrel to move the trade when a package ships), so the logistics module supplies these through
+ * `createModules`, exactly as park supplies `ParkPort`.
+ */
+export interface LogisticsPort {
+  /** Every `ENABLED` company, Park's default row included (the builder pins and splits it). */
+  enabledCompanies: (tx: Tx) => Promise<EnabledCompany[]>;
+  /**
+   * Creates the `REQUESTED` package in the caller's transaction, re-checking the company with no
+   * cache: it exists, it is enabled, and it is not Park (which has its own branch). Refuses with a
+   * 409 when the trade already has a live request with someone else.
+   */
+  requestPackage: (
+    tx: Tx,
+    input: { tradeId: string; companyId: string; requestedByUserId: string },
+  ) => Promise<CompanyPackageCreated>;
+  /**
+   * Whether this trade already has a package that is not `REJECTED` — the same question
+   * `parcelForTrade` answers for Park, and for the same two callers: the ship step, which must
+   * apply X1 before it creates anything but still answer a retry; and the other two branches,
+   * which refuse to arrange a second shipment of an item a courier already has.
+   */
+  livePackageForTrade: (
+    tx: Tx,
+    tradeId: string,
+  ) => Promise<{ packageId: string; companyId: string; status: string } | undefined>;
+}
+
+/**
+ * A process wired without the logistics module: there are no companies to offer, so the ship step
+ * shows Park and self-arranged only, and the company branch refuses rather than pretending.
+ *
+ * T-087 closed this seam — `createModules` passes the logistics module's own port — but the
+ * fallback stays, because `buildFulfilmentDeps` is used by fixtures and by any process built
+ * without logistics, and "no companies" is the truthful answer there rather than a crash.
  */
 export const noLogisticsCompanies: FulfilmentDeps['logistics'] = {
   enabledCompanies: () => Promise.resolve([]),
+  requestPackage: () => {
+    throw new ApiError(
+      409,
+      'CONFLICT',
+      'Shipping through a company is not available',
+      'No logistics company is switched on here. Ship another way.',
+      undefined,
+      { reason: 'NO_LOGISTICS_COMPANIES' },
+    );
+  },
+  livePackageForTrade: () => Promise.resolve(undefined),
 };
 
 /**

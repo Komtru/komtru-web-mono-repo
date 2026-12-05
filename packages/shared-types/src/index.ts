@@ -9,6 +9,7 @@ export * from './fees/calculator.js';
 export * from './fees/schema.js';
 export * from './geo.js';
 export * from './ids.js';
+export * from './logistics.js';
 export * from './money.js';
 export * from './pagination.js';
 export * from './payouts.js';

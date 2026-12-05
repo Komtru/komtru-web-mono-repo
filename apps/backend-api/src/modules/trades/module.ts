@@ -97,6 +97,13 @@ export interface TradesModuleOptions {
    * process built without park, where `noParkCoverage` truthfully reports no coverage.
    */
   park?: FulfilmentDeps['park'];
+  /**
+   * T-087: the courier companies the ship step may offer, and the package a seller's choice
+   * creates. Wired by `createModules` from the logistics module's barrel, because trades cannot
+   * import logistics (logistics imports trades). Absent in a process built without logistics,
+   * where `noLogisticsCompanies` truthfully reports none.
+   */
+  logistics?: FulfilmentDeps['logistics'];
 }
 
 export function buildTradeDeps({
@@ -135,18 +142,22 @@ export function buildTradeDeps({
 }
 
 /**
- * Fulfilment's ports. The logistics seam (T-085, T-087) is still open, so there are no companies to
- * offer; the Park seam was closed by T-093 and `createModules` passes the real port. A process built
- * without park keeps `noParkCoverage`, which reports no serviceable city — the truthful answer
- * there, not a placeholder.
+ * Fulfilment's ports. Both seams are closed — T-093 for park, T-087 for logistics — and
+ * `createModules` passes the real port for each. A process built without one keeps its fallback
+ * (`noParkCoverage`, `noLogisticsCompanies`), which reports no coverage and no companies: the
+ * truthful answer there, not a placeholder.
  */
-export function buildFulfilmentDeps(deps: TradeDeps, park?: FulfilmentDeps['park']): FulfilmentDeps {
+export function buildFulfilmentDeps(
+  deps: TradeDeps,
+  park?: FulfilmentDeps['park'],
+  logistics?: FulfilmentDeps['logistics'],
+): FulfilmentDeps {
   return {
     db: deps.db,
     cities: deps.cities,
     proofFiles: (tx, ids) => deps.proofFiles(tx, ids),
     standards: deps.standards,
-    logistics: noLogisticsCompanies,
+    logistics: logistics ?? noLogisticsCompanies,
     park: park ?? noParkCoverage,
     now: () => new Date(),
   };
@@ -181,7 +192,7 @@ export function createTradesModule(options: TradesModuleOptions): KomtruModule {
   // A trade's share link opens on this backend's app: staging.komtru.com on staging, not production.
   configureTradeAppOrigin(options.config.notify.appUrl);
   const deps = buildTradeDeps(options);
-  const fulfilment = buildFulfilmentDeps(deps, options.park);
+  const fulfilment = buildFulfilmentDeps(deps, options.park, options.logistics);
   const inspection = buildInspectionDeps(deps, options.hasOpenDispute);
   const evidence = buildEvidenceDeps(deps);
 
