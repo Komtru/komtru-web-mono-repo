@@ -159,6 +159,116 @@ describe('the logistics portal (F-065)', () => {
       await standin.close();
     }
   });
+
+  it('serves the pipeline at every stage, and only the caller’s own company’s (T-162)', async () => {
+    const standin = await startStandin({ port: 0, log: () => undefined });
+    try {
+      const auth = { authorization: `Bearer ${await tokenFor(standin.apiUrl, 'courier-operator')}` };
+      const list = (await (
+        await fetch(`${standin.apiUrl}/logistics/packages`, { headers: auth })
+      ).json()) as { items: { id: string; status: string; companyName: string }[] };
+      // Every stage the portal draws a chip for, and nobody else's company.
+      expect(new Set(list.items.map((item) => item.status))).toEqual(
+        new Set(['REQUESTED', 'ACCEPTED', 'PICKED_UP', 'PACKAGED', 'SHIPPED', 'DELIVERED', 'REJECTED']),
+      );
+      expect(new Set(list.items.map((item) => item.companyName))).toEqual(new Set(['Swift Couriers']));
+
+      const requested = (await (
+        await fetch(`${standin.apiUrl}/logistics/packages?status=REQUESTED`, { headers: auth })
+      ).json()) as { items: unknown[] };
+      expect(requested.items).toHaveLength(2);
+
+      const shipped = list.items.find((item) => item.status === 'SHIPPED')!;
+      const detail = (await (
+        await fetch(`${standin.apiUrl}/logistics/packages/${shipped.id}`, { headers: auth })
+      ).json()) as { history: { toStatus: string }[] };
+      expect(detail.history.map((event) => event.toStatus)).toEqual([
+        'REQUESTED',
+        'ACCEPTED',
+        'PICKED_UP',
+        'PACKAGED',
+        'SHIPPED',
+      ]);
+
+      // Another company's package reads as missing, exactly as the real route answers it.
+      const theirs = '0190b0a0-0000-7000-8000-0000000' + (0xb00 + 9).toString(16).padStart(5, '0');
+      expect((await fetch(`${standin.apiUrl}/logistics/packages/${theirs}`, { headers: auth })).status).toBe(
+        404,
+      );
+    } finally {
+      await standin.close();
+    }
+  });
+});
+
+describe('the console’s Logistics tab (T-149)', () => {
+  const staffAuth = async (apiUrl: string) => {
+    const refresh = await fetch(`${apiUrl}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refreshToken: 'vc.staff.with-trades' }),
+    });
+    const token = ((await refresh.json()) as { accessToken: string }).accessToken;
+    return { authorization: `Bearer ${token}` };
+  };
+
+  it('serves the partners, a roster and every company’s packages, narrowable to one', async () => {
+    const standin = await startStandin({ port: 0, log: () => undefined });
+    try {
+      const headers = await staffAuth(standin.apiUrl);
+      const companies = (await (
+        await fetch(`${standin.apiUrl}/admin/logistics/companies`, { headers })
+      ).json()) as { items: { id: string; name: string; status: string; isDefault: boolean }[] };
+      expect(companies.items.map((item) => item.name)).toEqual([
+        'Swift Couriers',
+        'Kwik Delivery NG',
+        'Park',
+      ]);
+      // A disabled partner and the one default company: the two states the console draws apart.
+      expect(companies.items.filter((item) => item.status === 'DISABLED')).toHaveLength(1);
+      expect(companies.items.filter((item) => item.isDefault)).toHaveLength(1);
+
+      const swift = companies.items[0]!;
+      const roster = (await (
+        await fetch(`${standin.apiUrl}/admin/logistics/companies/${swift.id}/members`, { headers })
+      ).json()) as { items: unknown[] };
+      expect(roster.items.length).toBeGreaterThan(0);
+
+      const all = (await (await fetch(`${standin.apiUrl}/admin/logistics/packages`, { headers })).json()) as {
+        items: { companyName: string }[];
+      };
+      expect(new Set(all.items.map((item) => item.companyName)).size).toBe(3);
+
+      const mine = (await (
+        await fetch(`${standin.apiUrl}/admin/logistics/packages?companyId=${swift.id}`, { headers })
+      ).json()) as { items: { companyName: string }[] };
+      expect(new Set(mine.items.map((item) => item.companyName))).toEqual(new Set(['Swift Couriers']));
+
+      // The staff read reaches a package no courier of Swift Couriers may see.
+      const theirs = all.items.length;
+      expect(theirs).toBeGreaterThan(mine.items.length);
+    } finally {
+      await standin.close();
+    }
+  });
+
+  it('refuses a courier the staff reads', async () => {
+    const standin = await startStandin({ port: 0, log: () => undefined });
+    try {
+      const refresh = await fetch(`${standin.apiUrl}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ refreshToken: 'vc.courier-admin.with-trades' }),
+      });
+      const token = ((await refresh.json()) as { accessToken: string }).accessToken;
+      const response = await fetch(`${standin.apiUrl}/admin/logistics/packages`, {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(response.status).toBe(403);
+    } finally {
+      await standin.close();
+    }
+  });
 });
 
 describe('the Park Agent app (F-061)', () => {
