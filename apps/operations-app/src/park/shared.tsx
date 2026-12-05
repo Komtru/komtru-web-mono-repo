@@ -5,14 +5,18 @@
 import Link from 'next/link';
 import type { SectionId } from '../shell/nav';
 import { ConsoleFrame } from '../shell/ConsoleFrame';
+import { useStaffViewer } from '../shell/viewer';
 
 export const PARK_APPLICATIONS_HREF = '/custody/applications';
 export const parkApplicationHref = (id: string): string => `${PARK_APPLICATIONS_HREF}/${id}`;
+export const REGISTER_HUB_HREF = '/custody/applications/new';
 export const PARK_HUBS_HREF = '/hubs';
 export const parkHubHref = (id: string): string => `${PARK_HUBS_HREF}/${id}`;
 
 const LINK =
   'inline-block rounded-md border-[1.5px] border-solid border-border-hairline bg-surface-elevated px-[16px] py-[8px] text-[13px] font-semibold text-midnight-text';
+const PRIMARY_LINK =
+  'inline-block rounded-md border-[1.5px] border-solid border-trust-indigo bg-trust-indigo px-[16px] py-[8px] text-[13px] font-semibold text-pure-white';
 
 export function ParkFrame({
   current,
@@ -25,6 +29,9 @@ export function ParkFrame({
   description?: string;
   children: React.ReactNode;
 }) {
+  // Registering is a write, so the way in is drawn only for a role that holds the write. A control
+  // that exists only to come back with a 403 is worse than no control.
+  const canRegister = useStaffViewer().permissions.has('park.manage');
   return (
     <ConsoleFrame
       current={current}
@@ -38,6 +45,11 @@ export function ParkFrame({
           <Link href={PARK_HUBS_HREF} className={LINK}>
             All hubs
           </Link>
+          {canRegister && (
+            <Link href={REGISTER_HUB_HREF} className={PRIMARY_LINK}>
+              Register a hub
+            </Link>
+          )}
         </nav>
       }
     >
