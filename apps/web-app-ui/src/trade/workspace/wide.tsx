@@ -20,7 +20,7 @@ import {
   type WorkspaceStatus,
 } from '../workspace-state';
 import { Panel } from './layout';
-import { MoneyTerms } from './shared';
+import { FundingCountdown, MoneyTerms } from './shared';
 
 type Filter = 'active' | 'action' | 'done';
 
@@ -258,13 +258,16 @@ export function EvidencePanel({
  * and unfunded, which is the one stage with no money held and no evidence to show — the rail's usual pair say
  * nothing there, and the reference puts these two panels in their place.
  *
- * There is no funding countdown. The reference draws "Fund within 6 hours", but the platform has no funding
- * deadline on a trade and nothing sweeps an unfunded one (logged as O1), so the clock is not invented here.
+ * The countdown is the reference's own, above the funding button, now that a trade carries a funding deadline
+ * (owner, 2026-12-05, closing gap O1). The panel keeps the title "Your next step" rather than the reference's
+ * "Fund within 6 hours": the window is the platform's setting, not a number to hard-code into a heading, and
+ * the seller reads this panel too — they are waiting on the clock, not being asked to pay.
  */
 export function NextStepPanel({ trade, role }: { trade: TradeView; role: WorkspaceRole }): React.JSX.Element {
   const copy = stateCopy('PENDING_PAYMENT', role, { version: trade.terms?.versionNumber });
   return (
     <Panel title="Your next step">
+      <FundingCountdown at={trade.fundingDeadlineAt} />
       <p className="m-0 text-[12px] leading-[1.6] text-slate">{copy.nextStep}</p>
       <ActionStack>
         {role === 'BUYER' && (

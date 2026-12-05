@@ -87,6 +87,12 @@ export const tradeViewSchema = z.looseObject({
   proofMediaCount: z.number(),
   sentAt: z.string().nullable(),
   acceptedAt: z.string().nullable(),
+  /**
+   * When the buyer's funding window closes (owner, 2026-12-05); null until the terms are agreed. The
+   * countdown on DX-14 is drawn from this and nothing else: a deadline worked out from `acceptedAt`
+   * and a window the client holds would tick to zero at a moment the platform does not act on.
+   */
+  fundingDeadlineAt: z.string().nullable(),
   createdAt: z.string(),
 });
 export type TradeView = z.infer<typeof tradeViewSchema>;

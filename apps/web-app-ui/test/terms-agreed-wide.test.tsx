@@ -31,6 +31,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   unwidth();
+  vi.useRealTimers();
 });
 
 /** Everywhere the trade code is drawn except the screen's own title, which is always the code. */
@@ -58,6 +59,16 @@ describe('DX-14: terms agreed, on a desktop', () => {
     );
     const code = panelOf(screen.getByRole('heading', { name: 'Trade Code' }));
     expect(within(code).getByText('KMT-9042800-NG')).toBeTruthy();
+  });
+
+  // The reference puts the countdown in this very panel, above the funding button (owner,
+  // 2026-12-05 gave it a deadline to count). It belongs in one place, not in the rail and the body.
+  it('counts the funding window down in the rail, and only there', async () => {
+    vi.setSystemTime(new Date('2026-10-01T03:00:00.000Z'));
+    show('desktop');
+    const next = panelOf(await screen.findByRole('heading', { name: 'Your next step' }));
+    expect(within(next).getByText('Funding window · 5h 41m remaining')).toBeTruthy();
+    expect(screen.getAllByText(/Funding window/)).toHaveLength(1);
   });
 
   it('draws the Trade Code and the funding action once, not once in the rail and once below it', async () => {
@@ -91,9 +102,11 @@ describe('DX-14: terms agreed, on a desktop', () => {
 });
 
 describe('TX-09: terms agreed, on a tablet and a phone', () => {
-  it('a tablet keeps the next step and the code in the body, where the narrower frame has room', async () => {
+  it('a tablet keeps the next step, the code and the countdown in the body, which has room', async () => {
+    vi.setSystemTime(new Date('2026-10-01T03:00:00.000Z'));
     show('tablet');
     expect(await screen.findByRole('link', { name: 'Continue to funding' })).toBeTruthy();
+    expect(screen.getAllByText('Funding window · 5h 41m remaining')).toHaveLength(1);
     expect(codesBesideTheTitle()).toHaveLength(1);
     expect(screen.queryByRole('link', { name: 'Fund this trade' })).toBeNull();
   });
