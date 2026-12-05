@@ -306,6 +306,334 @@ const inspectionExtensionLocally = (stagingWalks: Readonly<Record<string, Walk>>
 };
 
 /**
+ * The Park hub the F-060 walk applies for, named once so the applicant, the console and the hub list
+ * are all talking about the same terminal.
+ *
+ * Deliberately NOT in Aba. The one seeded hub (`H-LOC-13D`) is Aba's, and Aba is the only city Park
+ * covers locally, which is what F-061 and F-062 route their trade through. A second hub in the same
+ * city would make "which hub did the buyer pick?" a coin toss in those walks for no gain here, so
+ * this one is registered in Ikeja — a different active city in the platform's own catalogue.
+ */
+const APPLIED_HUB = Object.freeze({
+  operator: 'Local Check Motors',
+  branch: 'Local Check Terminal',
+  address: '3 Local Check Way',
+  state: 'Lagos',
+  city: 'Ikeja',
+});
+
+/**
+ * F-060's unproven half: a submitted application, a staff decision, and a live hub.
+ *
+ * The staging record (`docs/staging-check/F-060/result.md`, 61/61) proves PH1–PH5 on the deployment
+ * and stops at "Submit for review" on purpose. Everything from the press onwards was unreachable
+ * there for three separate reasons, and a local stack answers all three honestly rather than by
+ * switching anything off:
+ *
+ *  - **Submit wedges the applicant.** There is no applicant route that withdraws an application, so
+ *    one press on staging would have left the persona locked out of PH1–PH5 for every later deploy
+ *    with no staff persona able to undo it. That is still true here, and it is the reason this walk
+ *    is NOT re-runnable against the same database — see `sideEffects`.
+ *  - **No staging persona may read the queue.** `park.view` and `park.manage` are held by
+ *    SUPER_ADMIN, OPERATIONS_ADMIN and PARK_OPERATIONS only. The local seeder grants `trustops`
+ *    PARK_OPERATIONS (`localStaffRoles`), which is the narrowest of the three.
+ *  - **Activation is refused below level 2.** `unresolvedChecks` pushes an `IDENTITY` check while
+ *    the applicant's `verification_level` is under IDENTITY_VERIFIED, and the staging provisioner
+ *    pins every persona at CONTACT_VERIFIED. The applicant here is `merchant`, whom the platform
+ *    itself raised to level 2 against the FAKE KYC adapter — so the check is SATISFIED, not removed,
+ *    and the evidence matrix says "Identity verified (level 2)" in the platform's own words.
+ *
+ * `buyer` is deliberately not the applicant, even though the staging walk uses it: the buyer is
+ * contact-verified here too, so approving it would need the identity gate waved away.
+ */
+const parkHubApprovedLocally = (): Walk => ({
+  feature: 'F-060',
+  title: 'Apply to run a Park hub and have it approved',
+  target: 'app',
+  persona: 'merchant',
+  alsoAs: ['trustops'],
+  proves:
+    'The half of F-060 no deployed run can reach: an application that is SENT, decided by a person, and turned ' +
+    'into a live hub. An identity-verified applicant registers the terminal (PH1), attaches a government ID ' +
+    '(PH2) and the proof of park authorization the platform refuses a submit without (PH3), accepts hub terms ' +
+    'that collect no bank detail at all (PH4), reads the whole application back on PH5 and presses "Submit for ' +
+    'review"; PH6 says it is with TrustOps and PA7 agrees. On the console a TrustOps reviewer holding ' +
+    'PARK_OPERATIONS finds it in the Park network applications queue (OP-07), opens it (OP-08), reads the ' +
+    "evidence matrix — which says the applicant's identity IS verified, because the platform itself raised " +
+    'them to level 2 — takes the application, opens the authorization document and confirms it by hand, and ' +
+    'only then may approve: the platform refuses an approval while any check is open and names the one that ' +
+    'is. Approving creates the hub, and TO-PA3 is the hub appearing on All hubs as ACTIVE and OPEN with the ' +
+    'applicant as its PRIMARY_AGENT holding receive, inspect, release and add-staff, an ACTIVATED entry in its ' +
+    'log, and a re-verification date. The applicant\'s own PA7 then reads "Your hub is live".',
+  sideEffects: [
+    'Writes: one Park hub application on the merchant persona, carried all the way to APPROVED, with two ' +
+      'private placeholder documents (tools/staging-check/fixtures/staging-check-document.png) on it.',
+    'Writes: a LIVE PARK HUB — ACTIVE and OPEN in Ikeja, Lagos — with the merchant persona as its primary ' +
+      'agent on the Komtru Park logistics company, plus the hub log, the Trust Trail entries and the staff ' +
+      'audit rows the approval makes. None of it can be undone through any screen.',
+    'NOT RE-RUNNABLE against the same database. An approved application cannot be withdrawn, re-opened or ' +
+      'replaced by its applicant — PH1 to PH5 answer "This application can\'t be edited right now" and the ' +
+      'Account row becomes "Active" pointing at the Park app — so a second run fails at the first click. ' +
+      "Re-running means a fresh applicant persona or a fresh local database. This is the platform's own " +
+      "shape, not the harness's, and it is the same reason the staging walk stops before submit.",
+    'The new hub does NOT widen Park coverage: its primary agent is INVITED until their first logistics ' +
+      'sign-in, and §7.8 covers a city only through an ACTIVE agent who can receive and an ACTIVE agent who ' +
+      'can release. Aba stays the one city Park serves locally, which is what F-061 and F-062 depend on.',
+    'Messages: the applicant is told their application was received and then approved. Local only — every ' +
+      'address is a persona on a reserved TLD and the mail goes to Mailpit.',
+  ],
+  status: 'implemented',
+  steps: [
+    // The way in a person really has (design §7.6), not the URL.
+    { go: '/account', as: 'open Account, where the Park Agent row lives' },
+    { expectText: 'Park Agent', as: 'the way into the Park network is offered on the account' },
+    { expectText: 'Not yet set up', as: 'and this account has never applied' },
+    { click: 'a[href="/hub/register"]', as: 'open the hub application' },
+
+    // PH1 — the terminal.
+    { expectText: 'Register Hub', as: 'the first of the five steps is on the screen' },
+    { expectText: '1 / 5' },
+    {
+      expectNoText: 'This application can’t be edited right now',
+      as: 'the application is still the applicant’s',
+    },
+    { fill: 'label:Motor park', value: APPLIED_HUB.operator },
+    { fill: 'label:Terminal / branch name', value: APPLIED_HUB.branch },
+    { fill: 'label:Full address', value: APPLIED_HUB.address },
+    { select: 'label:State', option: APPLIED_HUB.state },
+    { select: 'label:City', option: APPLIED_HUB.city, as: 'choose a city from the platform’s own catalogue' },
+    // The merchant persona's own number: a hub's contact number is a number the platform may ring,
+    // so `assertSafeRecipient` must recognise whatever is typed here.
+    { fill: 'label:Your phone number', value: '+442079460103' },
+    {
+      expectText: 'A TrustOps specialist reviews every new hub before it can log its first parcel.',
+      as: 'the applicant is told a person decides this',
+    },
+    { shot: 'PH1-register-hub' },
+    { click: 'button:Continue to verification', as: 'save the terminal and go on' },
+
+    // PH2 — identity.
+    { expectText: 'Verify Identity', as: 'the hub details were accepted and step 2 opened' },
+    { expectText: '2 / 5' },
+    { expectNoText: 'Couldn’t save your hub details', as: 'nothing failed on the way here' },
+    { fill: 'label:Full name', value: 'Staging Check Merchant' },
+    {
+      upload: 'section[aria-label="Government-issued ID"] input[type="file"]',
+      file: 'staging-check-document.png',
+      as: 'attach a government-issued ID',
+    },
+    {
+      expectText: 'Attached. Tap to replace it',
+      as: 'the document uploaded and the platform kept it on the application',
+    },
+    { expectNoText: 'That file didn’t upload', as: 'the upload really succeeded' },
+    { click: 'button:Continue to authorization' },
+
+    // PH3 — the gate the platform puts on submit.
+    { expectText: 'Prove Authorization', as: 'step 3 opened' },
+    { expectText: '3 / 5' },
+    {
+      upload: 'section[aria-label="Evidence 1"] input[type="file"]',
+      file: 'staging-check-document.png',
+      as: 'attach the proof of park authorization',
+    },
+    { expectText: 'Evidence added', as: 'the gate the platform puts on submit is satisfied' },
+    { expectText: '1 of 3 added.' },
+    { click: 'button:Continue to hub terms' },
+
+    // PH4 — the terms, which collect no money detail at all (design C23).
+    { expectText: 'Hub Terms', as: 'step 4 opened' },
+    { expectText: 'Never. Komtru does not pay hubs', as: 'the hub is told it is not paid by Komtru' },
+    { expectNoText: 'Account number', as: 'no bank detail is asked for anywhere on this screen' },
+    {
+      click: 'label:I understand the handling fee is collected from the buyer, not paid to me by Komtru.',
+      as: 'accept the terms',
+    },
+    { click: 'button:Continue to review' },
+
+    // PH5 — everything in one place, and this time the walk DOES press it.
+    { expectText: '5 / 5', as: 'the last step opened' },
+    { expectText: APPLIED_HUB.branch, as: 'the terminal the platform saved is read back' },
+    { expectText: `${APPLIED_HUB.address}, ${APPLIED_HUB.city}`, as: 'with the city from the catalogue' },
+    { expectText: 'Submitted, pending check', as: 'the identity document is recorded on the application' },
+    { expectText: '1 of 3 files', as: 'and so is the authorization evidence' },
+    { expectNoText: 'Not added', as: 'not one row of the application is still empty' },
+    {
+      expectNoText: 'Finish the missing step',
+      as: 'so the platform offers to send it rather than ask for more',
+    },
+    { shot: 'PH5-review' },
+    {
+      click: 'button:Submit for review',
+      as: 'send it to TrustOps — the press the staging walk could not make',
+    },
+
+    // PH6 and PA7, now about an application that really has left the applicant's hands.
+    { expectText: 'Application submitted', as: 'PH6 — the platform took it' },
+    {
+      expectText: 'is now under review',
+      as: 'and says a specialist decides next',
+    },
+    {
+      expectText: 'Hub Dashboard is locked until approved',
+      as: 'and that nothing is unlocked yet',
+    },
+    { shot: 'PH6-submitted' },
+    { go: '/hub/application', as: 'open where the application stands (PA7)' },
+    {
+      expectText: 'With a specialist',
+      as: 'PA7 reports it as sent, where the staging run could only read a draft',
+    },
+    { expectText: 'In review' },
+    { expectText: 'Unlocks automatically after approval', as: 'and the hub is not live yet' },
+    { shot: 'PA7-in-review' },
+
+    // OP-07 — the queue, which no deployed persona can open at all.
+    { go: '/custody/applications', actor: 'trustops', as: 'the reviewer opens the Park queue' },
+    { expectText: 'Park network applications', actor: 'trustops' },
+    {
+      expectNoText: 'Park applications are not part of your role',
+      actor: 'trustops',
+      as: 'PARK_OPERATIONS is enough to read it — on staging this is all the console would say',
+    },
+    {
+      expectText: `${APPLIED_HUB.operator} · ${APPLIED_HUB.branch}`,
+      actor: 'trustops',
+      as: 'the application the applicant just sent is in the queue',
+    },
+    { expectText: 'Awaiting review', actor: 'trustops', as: 'with the status the platform gave it' },
+    {
+      expectText: `${APPLIED_HUB.city}, ${APPLIED_HUB.state}`,
+      actor: 'trustops',
+      as: 'and where the hub is',
+    },
+    { expectText: 'Applied by the agent', actor: 'trustops', as: 'rather than registered by TrustOps' },
+    { shot: 'OP-07-park-queue', actor: 'trustops' },
+    { click: 'a[href^="/custody/applications/"]', actor: 'trustops', as: 'open it for review' },
+
+    // OP-08 — the decision screen.
+    { expectText: 'Hub application', actor: 'trustops', as: 'OP-08 opened' },
+    {
+      expectText: 'Approving turns an applicant into a live hub. It is decided by a person, on the evidence.',
+      actor: 'trustops',
+    },
+    {
+      expectText: APPLIED_HUB.address,
+      actor: 'trustops',
+      as: 'the application the applicant filled in is read back',
+    },
+    { expectText: 'Evidence matrix', actor: 'trustops' },
+    {
+      expectText: 'Identity verified (level 2)',
+      actor: 'trustops',
+      as: 'the identity check the staging run would have failed is SATISFIED, in the platform’s own words',
+    },
+    {
+      expectText: '1 file submitted · not yet confirmed',
+      actor: 'trustops',
+      as: 'and the authorization is present but nobody has vouched for it',
+    },
+    { expectText: 'No hub at this address', actor: 'trustops', as: 'the duplicate check is clear' },
+    { expectText: 'Nobody owns this application yet.', actor: 'trustops' },
+    { shot: 'OP-08-review', actor: 'trustops' },
+    {
+      click: 'button:Take this application',
+      actor: 'trustops',
+      as: 'take it, which is what lets them decide it',
+    },
+    {
+      expectText: 'Open the proof of authorization and confirm it is genuine and from the park.',
+      actor: 'trustops',
+      as: 'and the platform asks for a separate, recorded act before it will take an approval',
+    },
+
+    // The document is really opened, and the reviewer really says what they checked.
+    { click: 'button:View Proof of park authorization', actor: 'trustops', as: 'open the evidence' },
+    { waitFor: 'img[alt="Proof of park authorization"]', actor: 'trustops', as: 'the signed file is drawn' },
+    { shot: 'OP-08-authorization-evidence', actor: 'trustops' },
+    {
+      fill: 'label:What you checked',
+      value: 'Local check: opened the authorization evidence attached to this application.',
+      actor: 'trustops',
+    },
+    { click: 'button:Confirm proof of authorization', actor: 'trustops' },
+    {
+      expectText: 'You or a colleague confirmed the proof of authorization',
+      actor: 'trustops',
+      as: 'the confirmation is recorded against a named person',
+    },
+
+    // TO-PA3 — the approval itself.
+    { click: 'radio:Approve', actor: 'trustops', as: 'choose to approve' },
+    {
+      expectText: 'Creates the hub and activates it with this applicant as its primary agent, in one step.',
+      actor: 'trustops',
+      as: 'the platform says what approving does before it is done',
+    },
+    {
+      expectNoText: 'Cannot approve yet',
+      actor: 'trustops',
+      as: 'and no check is still open — the identity gate that refuses this on staging is satisfied here',
+    },
+    {
+      fill: 'label:Reason',
+      value: 'Local check: identity verified, authorization evidence opened and confirmed, no duplicate hub.',
+      actor: 'trustops',
+    },
+    { fill: 'label:Policy cited', value: 'Design §7.8, Park hub onboarding', actor: 'trustops' },
+    { shot: 'TO-PA3-decision', actor: 'trustops' },
+    { click: 'button:Record decision', actor: 'trustops', as: 'approve the application' },
+    { expectText: 'Decision recorded', actor: 'trustops', as: 'the decision is the platform’s now' },
+    {
+      expectText:
+        'Local check: identity verified, authorization evidence opened and confirmed, no duplicate hub.',
+      actor: 'trustops',
+      as: 'with the reviewer’s own reason against it',
+    },
+    { shot: 'TO-PA3-approved', actor: 'trustops' },
+
+    // The hub itself, which is the thing the feature is for.
+    { go: '/hubs', actor: 'trustops', as: 'open All hubs' },
+    { expectText: 'All hubs', actor: 'trustops' },
+    {
+      expectNoText: 'No hub has been approved yet.',
+      actor: 'trustops',
+      as: 'the network is not empty',
+    },
+    { fill: 'label:Search', value: APPLIED_HUB.branch, actor: 'trustops', as: 'find the hub just created' },
+    { expectText: APPLIED_HUB.branch, actor: 'trustops', as: 'the approval really made a hub' },
+    { expectText: 'Active', actor: 'trustops', as: 'and it is live' },
+    { expectText: 'Open', actor: 'trustops', as: 'and taking parcels' },
+    { shot: 'TO-PA3-all-hubs', actor: 'trustops' },
+    { click: 'a[href^="/hubs/"]', actor: 'trustops', as: 'open the new hub' },
+    {
+      expectText: APPLIED_HUB.operator,
+      actor: 'trustops',
+      as: 'the hub carries the terminal the applicant registered',
+    },
+    { expectText: APPLIED_HUB.address, actor: 'trustops' },
+    { expectText: 'Re-verify by', actor: 'trustops', as: 'with the re-verification date activation set' },
+    { expectText: 'PRIMARY_AGENT', actor: 'trustops', as: 'and the applicant is its primary agent' },
+    {
+      expectText: 'Can: receive parcels, inspect, release, add staff',
+      actor: 'trustops',
+      as: 'holding the four duties activation grants',
+    },
+    { expectText: 'Activated', actor: 'trustops', as: 'and the hub log records who did it and why' },
+    { shot: 'TO-PA3-hub', actor: 'trustops' },
+
+    // And the applicant is told, on the screen they submitted from.
+    { go: '/hub/application', as: 'the applicant looks again' },
+    { expectText: 'Approved', as: 'PA7 says the decision went their way' },
+    { expectText: 'Your hub is live', as: 'and the hub is activated' },
+    { expectText: 'Open the Park Agent app', as: 'with the way into it' },
+    { expectNoText: 'Unlocks automatically after approval', as: 'nothing is waiting on anybody now' },
+    { shot: 'PA7-approved' },
+  ],
+  findings: [],
+});
+
+/**
  * The local walks, given the staging table to derive from.
  *
  * A function rather than a constant because F-024's local walk IS the staging walk with two
@@ -317,6 +645,8 @@ export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readon
     'F-024': fundEscrowLocally(stagingWalks),
 
     'F-031': inspectionExtensionLocally(stagingWalks),
+
+    'F-060': parkHubApprovedLocally(),
 
     'F-084': {
       feature: 'F-084',
