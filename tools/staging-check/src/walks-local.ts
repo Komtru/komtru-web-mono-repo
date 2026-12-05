@@ -110,10 +110,10 @@ const fundEscrowLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk =
         'apostrophes and `expectNoText` uses it, so the guard matches. Corrected in the local walk only; ' +
         '`walks.ts` still carries all three.',
       'Paystack refuses `@komtru.invalid` as a payer address — `"email" must be a valid email`, confirmed by ' +
-        'curl against the provider, and the same for `.example` and `.test`. The local buyer therefore pays as ' +
-        '`staging-check-buyer@example.com` (`Persona.localEmail`). On staging the registry address is unchanged: ' +
-        'changing the address of a deployed account is the owner’s call, but no staging run can fund a trade ' +
-        'until it is made.',
+        'curl against the provider, and the same for `.example` and `.test`. On the owner’s instruction of ' +
+        '2026-12-05 every persona now carries ONE Mailinator address, in both environments, which the provider ' +
+        'accepts and which a walk can read. The staging accounts still hold the old address until the ' +
+        'provisioner is re-run on the host, and no staging run can fund a trade until it is.',
     ],
   };
 };

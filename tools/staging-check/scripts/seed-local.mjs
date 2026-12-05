@@ -29,7 +29,7 @@
 //
 // Refusals, in order: the database must be on loopback, the API must be on loopback, NODE_ENV must
 // not be production, the token issuer must not be a deployment's, every persona must be on
-// `komtru.invalid` and the reserved phone range, and no role that needs a second approver is granted.
+// a safe email domain and the reserved phone range, and no role that needs a second approver is granted.
 import { createRequire } from 'node:module';
 import { readFileSync, existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -52,7 +52,9 @@ const { skeleton } = await backend('src/modules/identity/domain/username/skeleto
 const { normaliseEmail, normalisePhone, generatePublicId } = await backend('src/platform/identifiers.ts');
 const { encrypt, parseEncryptionKey } = await backend('src/platform/crypto/encryption.ts');
 const { buildTotpBlob, base32Decode } = await backend('src/modules/identity/domain/mfa/totp.ts');
-const { PERSONAS } = await import(pathToFileURL(path.join(HERE, '../src/personas.ts')).href);
+const { PERSONAS, SAFE_EMAIL_DOMAINS, SAFE_PHONE_PREFIX } = await import(
+  pathToFileURL(path.join(HERE, '../src/personas.ts')).href
+);
 
 // --- the environment, and the refusals that keep this on one machine ---------------------------
 
@@ -112,13 +114,11 @@ const personas = PERSONAS.filter((persona) =>
 for (const persona of personas) {
   // The same two rules the staging registry enforces, re-checked here: a seeder that trusted its
   // input would be one edit away from putting a real address on a local account that then emails it.
-  if (!persona.email.endsWith('@komtru.invalid') || !persona.phone.startsWith('+442079460')) {
-    die(`Refusing ${persona.id}: a persona must use a komtru.invalid address and a +442079460 number.`);
-  }
-  if (persona.localEmail !== undefined && !persona.localEmail.endsWith('@example.com')) {
+  const domain = persona.email.toLowerCase().split('@')[1];
+  if (!SAFE_EMAIL_DOMAINS.includes(domain) || !persona.phone.startsWith(SAFE_PHONE_PREFIX)) {
     die(
-      `Refusing ${persona.id}: a localEmail may only be on example.com, the one reserved domain that ` +
-        'publishes a null MX and that the payment provider will accept.',
+      `Refusing ${persona.id}: a persona must use a ${SAFE_EMAIL_DOMAINS.join(' or ')} address and a ` +
+        `${SAFE_PHONE_PREFIX} number. Neither can reach a person; anything else can.`,
     );
   }
   if (persona.authenticator) {
@@ -212,11 +212,11 @@ try {
  */
 async function writeAccount(persona) {
   report.set(persona.id, { written: [], decided: [], userId: null });
-  // `localEmail` where the registry has one: the payment provider refuses the reserved `.invalid`
-  // TLD outright, so the buyer could never open a checkout on its staging address. See
-  // SAFE_LOCAL_EMAIL_DOMAIN in personas.ts for the whole reasoning, and the F-024 record for what it
-  // means for staging.
-  const email = normaliseEmail(persona.localEmail ?? persona.email);
+  // ONE address, the registry's, in both environments. There used to be a local-only override here
+  // because the payment provider refuses the reserved `.invalid` TLD; the personas now carry a
+  // Mailinator address the provider accepts AND a walk can read, so the override is gone and the
+  // account posts to the same inbox a walk looks in.
+  const email = normaliseEmail(persona.email);
   const phone = normalisePhone(persona.phone, 'GB');
   if (!phone) throw new Error(`${persona.id}: ${persona.phone} is not a valid number.`);
   const handle = persona.username.toLowerCase();
@@ -289,6 +289,26 @@ async function writeAccount(persona) {
     phoneId,
   ]);
 
+  /**
+   * Every OTHER address on this persona's account, removed — which is what makes a re-seed a
+   * migration rather than an accumulation.
+   *
+   * The personas changed domain on 2026-12-05, so an account seeded before that already holds
+   * `…@komtru.invalid` or `…@example.com`, VERIFIED and (until a moment ago) primary. Leaving it
+   * would be a trap of exactly the kind this harness has been bitten by: the account would still
+   * answer to an address no walk reads, the sign-in forms that take an email would accept either,
+   * and the "one address, the one a walk looks in" claim in personas.ts would quietly be false.
+   *
+   * Safe to delete: `identity.users.primary_email_id` is the only foreign key into `user_emails`
+   * (drizzle/0006, 0007), and it has just been repointed at the row being kept. A persona's account
+   * is wholly owned by this seeder, so there is no address on it that anybody else put there.
+   */
+  const removed = await client.query('delete from identity.user_emails where user_id = $1 and id <> $2', [
+    userId,
+    emailId,
+  ]);
+  const retired = removed.rowCount ?? 0;
+
   await client.query(
     `insert into identity.user_credentials (user_id, password_hash, algorithm, password_set_at)
      values ($1,$2,'argon2id', now())
@@ -306,15 +326,15 @@ async function writeAccount(persona) {
 
   await client.query('commit');
   report.get(persona.id).userId = userId;
-  note(
-    persona.id,
-    'written',
-    `account @${handle} (${publicId}), password, contacts${
-      persona.localEmail === undefined
-        ? ''
-        : ` — email on ${persona.localEmail} (the provider refuses .invalid)`
-    }`,
-  );
+  note(persona.id, 'written', `account @${handle} (${publicId}), password, contacts`);
+  if (retired > 0) {
+    note(
+      persona.id,
+      'written',
+      `${retired} address(es) from an earlier scheme removed — a re-seed MIGRATES the persona rather ` +
+        'than leaving a stale verified address standing on its account',
+    );
+  }
   if (unverified !== undefined) {
     note(
       persona.id,

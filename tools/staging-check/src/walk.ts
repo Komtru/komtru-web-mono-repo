@@ -15,8 +15,10 @@ import { fileURLToPath } from 'node:url';
 
 import type { FrameLocator, Locator, Page } from '@playwright/test';
 
+import { linkMatching, readMessage } from './inbox.ts';
 import { TEST_CARD, testCardExpiry } from './payments.ts';
-import { assertSafeRecipient } from './personas.ts';
+import { emailOf, assertSafeRecipient } from './personas.ts';
+import { nameMatcher, textMatcher } from './text.ts';
 import { assertSafeUrl, type Environment } from './targets.ts';
 
 /**
@@ -132,6 +134,47 @@ type Action =
    * finding rather than disappearing into a viewport constant.
    */
   | { viewport: ViewportName }
+  /**
+   * Reads a persona's EMAIL, which until 2026-12-05 no check in this repository could do.
+   *
+   * The personas now carry Mailinator addresses (`personas.ts`), whose public inboxes a browser
+   * reads with no account, so a walk can finally assert the thing a user actually waits for: the
+   * message arrived, it says what it should, and the link in it goes where it should.
+   *
+   *   { inbox: 'merchant', subject: 'You have been invited', says: 'Staging Check Logistics' }
+   *   { inbox: 'buyer', subject: 'Confirm your email', link: '/verify\\?token=([A-Za-z0-9._-]+)',
+   *     into: 'VERIFY_TOKEN' }
+   *
+   * It WAITS — `within` milliseconds, re-reading the inbox — rather than sampling once, and a
+   * message that never lands is a FAILURE with the inbox's actual contents in it, never a skip.
+   * `optional: true` on one of these would turn "the platform never sent the email" into a pass,
+   * which is the one thing this harness must not do.
+   *
+   * A match must also be FRESH (`freshFor`, ten minutes by default). Public Mailinator mail lives
+   * for hours, so the previous run's copy of the same message is still sitting in the inbox, and
+   * accepting it would be a guard satisfied by a stale duplicate.
+   *
+   * It needs no actor and borrows none: the inbox opens in a page of its own, so the signed-in
+   * session on the actor's page is not navigated away from.
+   */
+  | {
+      /** The persona whose inbox to read, by registry id. */
+      inbox: string;
+      /** Required. The subject to wait for, matched the way `expectText` matches a screen. */
+      subject: string;
+      /** Optional. The sender, matched the same way. */
+      from?: string;
+      /** Words the message body must contain. The assertion, when the walk makes one. */
+      says?: string;
+      /** A regular expression matched against the message's links; its capture group goes to `into`. */
+      link?: string;
+      /** The slot `link` is carried in, for a later step's `{{SLOT}}`. */
+      into?: string;
+      /** How long to wait for the message. Default two minutes. */
+      within?: number;
+      /** How recent the message must be to count as this run's. Default ten minutes. */
+      freshFor?: number;
+    }
   /** The assertion a user would make: this text is on the screen. */
   | { expectText: string }
   /** The assertion that matters most on a deployed app: this is NOT on the screen (an error, a fallback). */
@@ -244,39 +287,17 @@ export interface WalkOutcome {
 
 const TIMEOUT = 20_000;
 
-/**
- * The screen's words, matched without caring which apostrophe or quote glyph the app used.
- *
- * `BuyerStages.tsx` writes `you&apos;re`, which renders as U+0027, while the surrounding copy and
- * these walks are written with U+2019. A walk that asserts the typography fails on a screen that is
- * perfectly correct for a user, which is exactly the false alarm a staging check must not raise — the
- * check is about whether the person can do the thing, not about which glyph the markup chose.
- * Whitespace is loosened for the same reason: JSX wrapping turns one space into a newline.
- *
- * It must be used for `expectNoText` too. A negative assertion built from a plain string would miss
- * the forbidden text whenever the glyphs differed, and report a pass for a screen still showing it.
- */
-export function textMatcher(expected: string): RegExp {
-  return new RegExp(looseSource(expected), 'i');
-}
+/** Re-exported: the matchers moved to `text.ts`, and every call site here and in the walks uses these. */
+export { nameMatcher, textMatcher } from './text.ts';
 
 /**
- * The same tolerance for an accessible name, but anchored, so it stays an EXACT match.
+ * The steps that make a CLAIM, as against the ones that merely drive the screen.
  *
- * `resolve` uses `exact: true` on purpose: the trade workspace carries both "Cancel this request"
- * and "Cancel request", the opener and the confirm, and a substring match would click whichever came
- * first. Playwright ignores `exact` when given a RegExp, so exactness has to come back as `^…$`.
+ * `optional` is refused on these: see `performAll`. An inbox step is one of them — waiting for an
+ * email is an assertion that the platform sent it.
  */
-export function nameMatcher(expected: string): RegExp {
-  return new RegExp(`^${looseSource(expected)}$`, 'i');
-}
-
-function looseSource(expected: string): string {
-  return expected
-    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    .replace(/['‘’ʼ]/g, "['‘’ʼ]")
-    .replace(/["“”]/g, '["“”]')
-    .replace(/\s+/g, '\\s+');
+export function isAssertion(step: Step): boolean {
+  return 'expectText' in step || 'expectNoText' in step || 'expectUrl' in step || 'inbox' in step;
 }
 
 export function describeStep(step: Step): string {
@@ -292,6 +313,12 @@ export function describeStep(step: Step): string {
   if ('capture' in step) return `read ${step.capture} off the screen as {{${step.into}}}`;
   if ('captureUrl' in step) return `read the page's own address as {{${step.into}}}`;
   if ('pause' in step) return `wait ${String(step.pause)}ms`;
+  // The subject and the inbox's OWNER, never the address: the local part is the only thing keeping
+  // a world-readable inbox private, and a record is a file anybody may read.
+  if ('inbox' in step) {
+    const carried = step.into === undefined ? '' : `, and carry its link as {{${step.into}}}`;
+    return `wait for the “${step.subject}” email to reach ${step.inbox}’s inbox${carried}`;
+  }
   if ('viewport' in step) return `use a ${step.viewport}-width window from here on`;
   if ('expectText' in step) return `see “${step.expectText}”`;
   if ('expectNoText' in step) return `do not see “${step.expectNoText}”`;
@@ -468,6 +495,15 @@ export interface RunDeps {
    * written before this existed keeps working.
    */
   captured?: Map<string, string>;
+  /**
+   * A page for reading a persona's public inbox, made on demand and reused.
+   *
+   * A page of its own, in a context of its own: an actor's page holds a signed-in session that
+   * navigating to Mailinator would lose, and Mailinator is not a deployment, so it has no business
+   * in `targets.ts`. Omitted by a caller with no inbox step, and an inbox step then fails loudly
+   * rather than quietly doing nothing.
+   */
+  inboxPage?: () => Promise<Page>;
 }
 
 export class UnknownActor extends Error {}
@@ -538,6 +574,19 @@ async function performAll(
       outcome.steps.push({ ...common, ok: true });
     } catch (error) {
       const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);
+      // `optional` forgives a CONTROL that is legitimately not on this path. It may never forgive
+      // an assertion: a skipped assertion turns a broken screen — or an email the platform never
+      // sent — into a pass, which is the one outcome this harness must not produce. The rule was
+      // prose on the `optional` field and is enforced here so that it cannot be forgotten.
+      if (step.optional === true && isAssertion(step)) {
+        outcome.steps.push({
+          ...common,
+          ok: false,
+          detail: `${reason} — and \`optional\` may not be put on an assertion, so this is a failure`,
+        });
+        if (mode.stopOnFailure) return;
+        continue;
+      }
       if (step.optional === true) {
         outcome.steps.push({ ...common, ok: true, skipped: true, detail: 'not on the screen on this run' });
         continue;
@@ -643,6 +692,40 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
       throw new Error(`${step.capture} is on the screen but has no text, so there is nothing to carry`);
     }
     deps.captured.set(step.into, text);
+    return;
+  }
+  if ('inbox' in step) {
+    if (deps.inboxPage === undefined) {
+      throw new Error(
+        'This runner was built without an inbox reader, so no step may read email. ' +
+          'Pass `inboxPage` in RunDeps (see run.ts).',
+      );
+    }
+    const address = emailOf(step.inbox);
+    const message = await readMessage(await deps.inboxPage(), address, {
+      subject: said(step.subject),
+      ...(step.from === undefined ? {} : { from: said(step.from) }),
+      ...(step.within === undefined ? {} : { within: step.within }),
+      ...(step.freshFor === undefined ? {} : { freshFor: step.freshFor }),
+    });
+    if (step.says !== undefined) {
+      const wanted = said(step.says);
+      if (!textMatcher(wanted).test(message.text)) {
+        throw new Error(
+          `the “${message.subject}” email arrived, and “${wanted}” is not in it. ` +
+            'The message is in the inbox if you want to read it.',
+        );
+      }
+    }
+    if (step.link !== undefined) {
+      if (step.into === undefined || deps.captured === undefined) {
+        throw new Error(
+          'An inbox step that reads a link must name the slot to carry it in (`into`), and the ' +
+            'runner must have been built with a `captured` map.',
+        );
+      }
+      deps.captured.set(step.into, linkMatching(message.links, said(step.link)));
+    }
     return;
   }
   if ('viewport' in step) {

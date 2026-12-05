@@ -4,8 +4,9 @@
 // notifies sends a real email through Mailjet. Two rules follow, and both are code here rather than
 // prose in the runbook:
 //
-//   1. Every persona address is on `komtru.invalid`. `.invalid` is reserved by RFC 2606 and resolves
-//      nowhere, so a message addressed to a persona cannot reach a person, however the backend sends it.
+//   1. Every persona address is on `mailinator.com` (see below) or on `komtru.invalid`. Neither can
+//      reach a person: `.invalid` is reserved by RFC 2606 and resolves nowhere, and a Mailinator
+//      inbox belongs to nobody — it is a throwaway the service empties after a few hours.
 //   2. Every persona number is in `+44 20 7946 0xxx`, Ofcom's reserved drama range, which is never
 //      allocated to a subscriber — and is a landline, so an SMS to it reaches nothing even if it were.
 //      `NOTIFY_SMS_DRY_RUN=true` on staging today, but a walk must stay safe the day it is not.
@@ -38,14 +39,15 @@ export interface Persona {
    * console's "we could not find that person". Re-run the provisioner and copy the new line.
    */
   reference?: string;
-  email: string;
   /**
-   * The address the LOCAL seeder writes on this account, when it must differ from `email`.
+   * The ONE address this account carries, in both environments, and the inbox a walk can read.
    *
-   * Only ever on `SAFE_LOCAL_EMAIL_DOMAIN`, and only where a provider refuses the reserved TLD. See
-   * that constant for the whole reason it exists.
+   * See `SAFE_EMAIL_DOMAIN` for why it is a Mailinator address and why the local part looks like
+   * line noise. There is deliberately no per-environment override any more: an address a walk can
+   * read has to be the address the account actually holds, or what the walk reads is somebody
+   * else's mail.
    */
-  localEmail?: string;
+  email: string;
   phone: string;
   displayName: string;
   app: PersonaApp;
@@ -125,39 +127,76 @@ export interface Persona {
   };
 }
 
-export const SAFE_EMAIL_DOMAIN = 'komtru.invalid';
 /**
- * The address a LOCAL persona's account carries, where `komtru.invalid` cannot be used.
+ * Where every persona's mail goes, and the one domain a walk can actually READ.
  *
- * There is exactly one reason this exists, and it is a finding rather than a convenience: **Paystack
- * refuses `.invalid`.** `POST https://api.paystack.co/checkout/request_inline` answers
- * `400 "email" must be a valid email` for `komtru.invalid`, and for `.example` and `.test` as well —
- * its validator wants a TLD it recognises. The buyer's primary address is what the platform sends to
- * the provider (`charge.service.ts` → `buyerEmail`), so a persona on a reserved TLD can never open a
- * checkout, however verified its seller is. That is a SECOND gate behind funding, underneath the one
- * §6.3 puts there, and it had never been seen because the first one always fired first.
+ * Two problems were solved by one answer, on the owner's instruction of 2026-12-05.
  *
- * `example.com` is the one reserved name the validator takes. It is RFC 2606 §3's own example domain,
- * reserved by IANA, and it publishes a null MX (`. 0`) — mail addressed to it is refused at the
- * recipient, by design, which is the same guarantee `.invalid` gives by not resolving at all. So the
- * safety rule is not relaxed, it is restated in the only vocabulary the payment provider accepts.
+ * **Paystack refuses a reserved TLD.** `POST https://api.paystack.co/checkout/request_inline`
+ * answers `400 "email" must be a valid email` for `komtru.invalid`, and for `.example` and `.test`
+ * as well — its validator wants a TLD it recognises. The buyer's primary address is what the
+ * platform hands the provider (`charge.service.ts` → `buyerEmail`), so a persona on a reserved TLD
+ * can never open a checkout, however verified its seller is. Re-confirmed against the live provider
+ * on 2026-12-05 with the test public key: `komtru.invalid` is refused and this domain is accepted
+ * ("Transaction initialized").
  *
- * It is LOCAL ONLY, and deliberately not applied to the staging registry. Changing what address a
- * deployed account carries means re-provisioning staging and is the owner's call, not this harness's —
- * see the finding recorded against F-024.
+ * **No walk had ever read an email.** Verification links, OTPs and notifications were unverifiable:
+ * `komtru.invalid` resolves nowhere on purpose, so nothing arrives anywhere a check can look. A
+ * Mailinator inbox is readable by a browser with no account and no API key (`inbox.ts`), which
+ * makes a whole class of assertions possible for the first time.
+ *
+ * It keeps the rule `assertSafeRecipient` exists for. A Mailinator inbox belongs to NOBODY: it is
+ * created by the act of mail arriving, the service deletes public mail after a few hours, and no
+ * person is subscribed to it. A walk that mis-addresses a message to one has still messaged nobody.
+ *
+ * **What it costs, and the mitigation — do not "tidy" these addresses.** Public Mailinator inboxes
+ * are world-readable: anyone who knows or can guess the name reads the mail in it, and staging
+ * sends real email, so a sign-in link, a verification link or an OTP for a persona would be an
+ * account takeover for anyone who guessed `buyer@mailinator.com`. The defence is the only one
+ * available — the inbox name is UNGUESSABLE. Each local part carries 24 characters drawn from a
+ * 32-symbol alphabet, about 120 bits, generated once and committed so runs are repeatable. They are
+ * meant to be unreadable. Renaming one to something friendly hands a stranger the account.
  */
-export const SAFE_LOCAL_EMAIL_DOMAIN = 'example.com';
+export const SAFE_EMAIL_DOMAIN = 'mailinator.com';
+/**
+ * RFC 2606's reserved TLD, still admitted by `assertSafeRecipient` and no longer used by a persona.
+ *
+ * It resolves nowhere, so it is the safest address there is — and useless, for exactly that reason:
+ * a payment provider refuses it and no check can read what was sent to it. Kept admitted so that a
+ * persona which needs an address that provably cannot be delivered anywhere, to anyone, ever, has
+ * one without this file's rule having to be argued again.
+ */
+export const RESERVED_EMAIL_DOMAIN = 'komtru.invalid';
+/**
+ * The only domains an address may be on, checked on top of registry membership.
+ *
+ * Belt and braces, and the braces are the point: before this list existed, `assertSafeRecipient`
+ * asked only "is this a registered persona", so one careless edit putting a colleague's real
+ * address in the registry would have been admitted by the guard whose whole job is to refuse it.
+ */
+export const SAFE_EMAIL_DOMAINS: readonly string[] = Object.freeze([
+  SAFE_EMAIL_DOMAIN,
+  RESERVED_EMAIL_DOMAIN,
+]);
 /** Ofcom's reserved drama range for London, in E.164. */
 export const SAFE_PHONE_PREFIX = '+442079460';
+
+/**
+ * The unguessable half of a persona's address: 24 symbols, generated once, never derived.
+ *
+ * Written out one per persona rather than computed from the id, because a derivation is a recipe
+ * and a recipe is guessable. `scripts/new-persona-slug.mjs` is not a thing: generate one with
+ * `node -e` and paste it in. Changing one means re-seeding locally and re-provisioning staging.
+ */
+const inbox = (id: string, slug: string): string => `komtru-${id}-${slug}@${SAFE_EMAIL_DOMAIN}`;
 
 export const PERSONAS: readonly Persona[] = Object.freeze([
   {
     id: 'buyer',
     username: 'stagingcheckbuyer',
     reference: 'KMT-U-QGK77N',
-    email: `staging-check-buyer@${SAFE_EMAIL_DOMAIN}`,
     // The buyer is the one persona that pays, so it is the one persona Paystack's validator sees.
-    localEmail: `staging-check-buyer@${SAFE_LOCAL_EMAIL_DOMAIN}`,
+    email: inbox('buyer', 'aiw865hc6xack3keyz7nm8us'),
     phone: `${SAFE_PHONE_PREFIX}101`,
     displayName: 'Staging Check Buyer',
     app: 'app',
@@ -168,7 +207,7 @@ export const PERSONAS: readonly Persona[] = Object.freeze([
     id: 'seller',
     username: 'stagingcheckseller',
     reference: 'KMT-U-89DCFX',
-    email: `staging-check-seller@${SAFE_EMAIL_DOMAIN}`,
+    email: inbox('seller', 'dxe7ym3gwkgzm3yab5i3aqyv'),
     phone: `${SAFE_PHONE_PREFIX}102`,
     displayName: 'Staging Check Seller',
     app: 'app',
@@ -184,7 +223,7 @@ export const PERSONAS: readonly Persona[] = Object.freeze([
   {
     id: 'merchant',
     username: 'stagingcheckmerchant',
-    email: `staging-check-merchant@${SAFE_EMAIL_DOMAIN}`,
+    email: inbox('merchant', 'zej3sd54f26idxmtic4ic227'),
     phone: `${SAFE_PHONE_PREFIX}103`,
     displayName: 'Staging Check Merchant',
     app: 'app',
@@ -199,7 +238,7 @@ export const PERSONAS: readonly Persona[] = Object.freeze([
     id: 'trustops',
     username: 'stagingcheckstaff',
     reference: 'KMT-U-PY0XQ3',
-    email: `staging-check-staff@${SAFE_EMAIL_DOMAIN}`,
+    email: inbox('trustops', 'j42s2t6mig6usmw2zc57dtgi'),
     phone: `${SAFE_PHONE_PREFIX}104`,
     displayName: 'Staging Check TrustOps',
     app: 'ops',
@@ -217,7 +256,7 @@ export const PERSONAS: readonly Persona[] = Object.freeze([
     id: 'logistics',
     username: 'stagingcheckcourier',
     reference: 'KMT-U-BJEBMS',
-    email: `staging-check-logistics@${SAFE_EMAIL_DOMAIN}`,
+    email: inbox('logistics', 'iaaq67k2z45egmhcupziewhk'),
     phone: `${SAFE_PHONE_PREFIX}105`,
     displayName: 'Staging Check Courier',
     app: 'logistics',
@@ -231,7 +270,7 @@ export const PERSONAS: readonly Persona[] = Object.freeze([
   {
     id: 'halfverified',
     username: 'localcheckhalfverified',
-    email: `local-check-halfverified@${SAFE_EMAIL_DOMAIN}`,
+    email: inbox('halfverified', 'bdtacpss44xzb2sj5ibata28'),
     phone: `${SAFE_PHONE_PREFIX}106`,
     displayName: 'Local Check Half Verified',
     app: 'app',
@@ -247,7 +286,7 @@ export const PERSONAS: readonly Persona[] = Object.freeze([
   {
     id: 'parkagent',
     username: 'localcheckparkagent',
-    email: `local-check-parkagent@${SAFE_EMAIL_DOMAIN}`,
+    email: inbox('parkagent', 'skadhxz93jez2a5fxajp25kf'),
     phone: `${SAFE_PHONE_PREFIX}107`,
     displayName: 'Local Check Park Agent',
     app: 'park',
@@ -300,6 +339,23 @@ export function personaFor(id: string, env: 'staging' | 'local' = 'staging'): Pe
 }
 
 /**
+ * The address a persona's account carries, by id, with NO provisioning check.
+ *
+ * Separate from `personaFor` on purpose. A walk addresses personas it is not signed in as and
+ * personas that deliberately have no account — F-065 invites somebody who has never registered,
+ * which is the product path it exists to prove — and `personaFor` would refuse both on staging.
+ * What this is for is "which inbox, which address", and the safety that matters there is
+ * `assertSafeRecipient` and `inboxNameFor`, both of which still run.
+ */
+export function emailOf(id: string): string {
+  const persona = PERSONAS.find((candidate) => candidate.id === id);
+  if (!persona) {
+    throw new Error(`No persona "${id}". Known personas: ${PERSONA_IDS.join(', ')}.`);
+  }
+  return persona.email;
+}
+
+/**
  * The reference a walk types into the console to name this persona, or a refusal that says what to do.
  *
  * Separate from `personaFor` because a missing reference is a different problem from a missing persona
@@ -318,29 +374,41 @@ export function referenceOf(id: string): string {
   return persona.reference;
 }
 
+/** The domain half of an address, lower-cased. `''` when there is no `@`. */
+const domainOf = (address: string): string => address.toLowerCase().split('@')[1] ?? '';
+
 /**
  * The gate on anything a walk types into a field that can be messaged.
  *
- * Both halves matter. The domain and prefix rules stop a typo reaching a real mailbox; the registry
- * membership check stops a walk inventing `staging-check-whoever@komtru.invalid` and leaving a row on
- * staging that nothing owns.
+ * TWO conditions, and a value must satisfy BOTH:
+ *
+ *   1. It is a registered persona's address or number. This is what stops a walk inventing
+ *      `whoever@mailinator.com` and leaving a row on staging that nothing owns — and, now that the
+ *      personas are on a real domain, what stops a walk reading an inbox nobody here controls.
+ *   2. It is on `SAFE_EMAIL_DOMAINS`, or on the reserved phone range. This is the rule's actual
+ *      purpose — a walk can never message a real person — restated so that it does not depend on
+ *      the registry being correct. One careless edit putting a colleague's address on a persona
+ *      used to defeat this guard entirely; now it is refused by the domain check as well.
+ *
+ * `mailinator.com` is admitted because it reaches nobody: the inbox belongs to no person, is
+ * created by mail arriving, and is emptied by the service after a few hours. What it costs is that
+ * the inbox is PUBLIC, which is why the local parts in this file are unguessable and must stay so.
  */
 export function assertSafeRecipient(value: string): string {
   const wanted = value.trim().toLowerCase();
-  const known = PERSONAS.some(
-    (persona) =>
-      persona.email.toLowerCase() === wanted ||
-      persona.localEmail?.toLowerCase() === wanted ||
-      persona.phone === value.trim(),
+  const registered = PERSONAS.some(
+    (persona) => persona.email.toLowerCase() === wanted || persona.phone === value.trim(),
   );
-  if (known) return value.trim();
   if (wanted.includes('@')) {
+    // The domain is checked EVEN FOR a registered address, so that the registry cannot widen this.
+    if (registered && SAFE_EMAIL_DOMAINS.includes(domainOf(wanted))) return value.trim();
     throw new UnsafeRecipient(
-      `Refusing to address ${wanted}: it is not a persona in tools/staging-check/src/personas.ts. ` +
-        `Staging sends real email, so a walk may only address a registered persona on ${SAFE_EMAIL_DOMAIN} ` +
-        `(or, on a local stack, ${SAFE_LOCAL_EMAIL_DOMAIN}).`,
+      `Refusing to address ${wanted}: a walk may only address a registered persona in ` +
+        `tools/staging-check/src/personas.ts, on ${SAFE_EMAIL_DOMAINS.join(' or ')}. ` +
+        'Staging sends real email, so every other address is refused, however plausible.',
     );
   }
+  if (registered && value.trim().startsWith(SAFE_PHONE_PREFIX)) return value.trim();
   throw new UnsafeRecipient(
     `Refusing to address ${value.trim()}: it is not a persona number. ` +
       `A walk may only use the registered numbers on ${SAFE_PHONE_PREFIX}.`,

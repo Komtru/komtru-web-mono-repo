@@ -35,10 +35,20 @@ Four rules. The first two and the fourth are code, with tests; the third is your
    before a browser exists. `tools/staging-check/test/targets.test.ts` is the test.
 2. **Nobody real is messaged.** Staging sends **real email**: `MAILJET_SANDBOX=false` since 2026-11-19 (SMS and
    push are still dry-run; see [deploy-backend.md](deploy-backend.md)). So every persona address is on
-   `komtru.invalid` — a reserved TLD that resolves nowhere — and every persona number is in Ofcom's reserved
-   `+44 20 7946 0xxx` drama range. A walk that types an address into a field goes through `assertSafeRecipient`,
-   which refuses anything that is not a persona in the registry. A walk may never address the owner's inbox, a
-   colleague's, or a throwaway.
+   **`mailinator.com`** — an inbox that belongs to no person, created by mail arriving and emptied after a few
+   hours — or on `komtru.invalid`, a reserved TLD that resolves nowhere; and every persona number is in Ofcom's
+   reserved `+44 20 7946 0xxx` drama range. A walk that types an address into a field goes through
+   `assertSafeRecipient`, which demands **both** that the value is a persona in the registry **and** that it is
+   on one of those two domains, so a real address cannot be admitted even by editing the registry. A walk may
+   never address the owner's inbox, a colleague's, or a throwaway.
+
+   **A Mailinator inbox is PUBLIC.** Anyone who knows the name reads the mail in it, so the local parts are
+   deliberately unguessable — 24 random characters each, generated once and committed so runs repeat. Do not
+   rename one to something friendly: a sign-in link or an OTP in a guessable inbox is an account takeover.
+   What the move buys is the first thing this harness could never do — **read a persona's email**, which is what
+   an `inbox` walk step does (`tools/staging-check/src/inbox.ts`) — and funding, because the payment provider
+   refuses a reserved TLD outright.
+
 3. **No credential in the repo, a log or a report.** The persona password comes from the environment and is
    passed to one `fill` call. It is never printed, never put in a URL, and never written to a record. It lives in
    the git-ignored `docs/specs/backend-apis.env`, as `KOMTRU_STAGING_CHECK_PASSWORD`. Do not echo that file.
@@ -97,13 +107,23 @@ not a permanent fact.
 
 `tools/staging-check/src/personas.ts` is the registry, and it is the only place a persona may come from.
 
-| Persona     | Handle                  | Address                                  | App       | For                                       | On staging      |
-| ----------- | ----------------------- | ---------------------------------------- | --------- | ----------------------------------------- | --------------- |
-| `buyer`     | `@stagingcheckbuyer`    | `staging-check-buyer@komtru.invalid`     | app       | The reader in every read-only walk        | provisioned     |
-| `seller`    | `@stagingcheckseller`   | `staging-check-seller@komtru.invalid`    | app       | The subject of F-016's Trust Passport     | provisioned     |
-| `merchant`  | `@stagingcheckmerchant` | `staging-check-merchant@komtru.invalid`  | app       | Storefront and merchant-application walks | not provisioned |
-| `trustops`  | `@stagingcheckstaff`    | `staging-check-staff@komtru.invalid`     | ops       | TrustOps console walks                    | provisioned     |
-| `logistics` | `@stagingcheckcourier`  | `staging-check-logistics@komtru.invalid` | logistics | Partner portal walks                      | provisioned     |
+| Persona     | Handle                  | App       | For                                       | On staging      |
+| ----------- | ----------------------- | --------- | ----------------------------------------- | --------------- |
+| `buyer`     | `@stagingcheckbuyer`    | app       | The reader in every read-only walk        | provisioned     |
+| `seller`    | `@stagingcheckseller`   | app       | The subject of F-016's Trust Passport     | provisioned     |
+| `merchant`  | `@stagingcheckmerchant` | app       | Storefront and merchant-application walks | not provisioned |
+| `trustops`  | `@stagingcheckstaff`    | ops       | TrustOps console walks                    | provisioned     |
+| `logistics` | `@stagingcheckcourier`  | logistics | Partner portal walks                      | provisioned     |
+
+The addresses are not in this table on purpose. Each is `komtru-<persona>-<24 random characters>@mailinator.com`
+and the random half is the only thing keeping a world-readable inbox private, so there is one copy of it, in
+`personas.ts`, and `pnpm staging-check --list` prints it. Copying them around is how one ends up in a place
+nobody thinks to redact.
+
+**The accounts on staging still hold the OLD `@komtru.invalid` addresses.** The addresses changed on
+2026-12-05; until `provision-personas.mjs` is re-run on the staging host, `logistics` and `park` — the two apps
+whose sign-in form takes an email — cannot sign in there at all, and no inbox step can pass. The provisioner
+migrates an account in place: the new address becomes the primary and the old one is deleted.
 
 Two personas carry more than a password. `trustops` holds a **TOTP authenticator** — the console demands a second
 factor of every staff session (`IDENTITY_STAFF_REQUIRE_MFA=true`), so the seed is sealed onto the account by the
@@ -385,9 +405,10 @@ into the database would make the check a lie about the thing it checks.
 
 Still true of every walk here:
 
-- **A persona with a real inbox.** Anything that verifies an address, accepts an email invitation or follows an
-  email link needs a mailbox that exists. `komtru.invalid` does not deliver, by design. That is an open question
-  for the owner, not a thing to solve by typing a real address into a walk.
+- ~~**A persona with a real inbox.**~~ **Answered on 2026-12-05** by the owner: the personas moved to
+  unguessable Mailinator inboxes, and `inbox.ts` reads them in Playwright. An `inbox` step waits for a message,
+  asserts what it says and carries a link out of it; nothing arriving is a failure, never a skip, and a copy
+  left from an earlier run is refused as stale. F-065 is the first walk to use it.
 - **Money.** No walk has funded anything, and on 2026-12-04 none can. The harness is ready for it — `pay`, the
   test card, and a guard that refuses a live key — and staging's Paystack keys are the test ones. What stops it
   is the platform, not the provider: funding needs an identity-verified seller and no persona is one. **The

@@ -12,6 +12,12 @@
 // Three things beyond the account itself, each named by the registry row rather than by this script,
 // because a fixture nobody can see in `--list` is a fixture nobody will remember to clean up:
 //
+//   NOTE (2026-12-05): the personas moved from `komtru.invalid` to unguessable Mailinator inboxes,
+//   so this script MUST be re-run on the staging host before any walk will work there — the portal
+//   and the Park app sign a persona in by its EMAIL, and those accounts still hold the old one. It
+//   migrates an existing account rather than making a second: the new address becomes the primary
+//   and the old one is deleted.
+//
 //   `authenticator` — a TOTP factor, sealed with the backend's own envelope encryption. The seed is
 //     the HARNESS's, handed over on stdin beside the password, not generated here and read back: the
 //     console demands a second factor of every staff session (§S13, `IDENTITY_STAFF_REQUIRE_MFA`), so
@@ -19,7 +25,7 @@
 //     the same seed. Nothing is bypassed — the account genuinely has an authenticator.
 //   `staffRoles` — an `admin_role_assignments` row per role. A fixture grant, labelled as one in the
 //     `reason` column, because staging has never had a staff account and a real one is an invitation
-//     to an inbox that does not exist (`komtru.invalid` resolves nowhere, by design).
+//     nobody is standing by to accept — a persona's inbox belongs to no person.
 //   `logisticsCompany` — a company and an INVITED membership. The portal has no sign-up; an operator
 //     exists because a company admin added them. INVITED rather than ACTIVE so the persona's first
 //     sign-in performs the real acceptance.
@@ -82,10 +88,23 @@ if (!Array.isArray(personas) || personas.length === 0) {
   console.error('Pass the persona registry as `personas` on stdin (pnpm staging-check --personas-json).');
   process.exit(2);
 }
+/**
+ * The domains a persona may be on, repeated here rather than imported.
+ *
+ * This script runs on the staging HOST from the deployed checkout and is handed the registry as
+ * JSON, so it cannot import `personas.ts`; the list is restated so a hand-edited payload still
+ * cannot put a real person's address on a staging account. Keep it in step with
+ * `SAFE_EMAIL_DOMAINS`. `mailinator.com` reaches nobody — the inbox belongs to no person — and
+ * `komtru.invalid` resolves nowhere at all.
+ */
+const SAFE_EMAIL_DOMAINS = ['mailinator.com', 'komtru.invalid'];
+
 for (const persona of personas) {
-  if (!persona.email.endsWith('@komtru.invalid') || !persona.phone.startsWith('+442079460')) {
+  const domain = String(persona.email).toLowerCase().split('@')[1];
+  if (!SAFE_EMAIL_DOMAINS.includes(domain) || !persona.phone.startsWith('+442079460')) {
     console.error(
-      `Refusing ${persona.id}: a persona must use a komtru.invalid address and a +442079460 number.`,
+      `Refusing ${persona.id}: a persona must use a ${SAFE_EMAIL_DOMAINS.join(' or ')} address and a ` +
+        '+442079460 number. Staging sends real email; nothing else is safe to write on an account.',
     );
     process.exit(2);
   }
@@ -197,6 +216,17 @@ try {
       [userId, emailId, phoneId],
     );
 
+    // Every other address this account holds, removed. The personas changed domain on 2026-12-05,
+    // so a staging account provisioned before that still carries its old `@komtru.invalid` address,
+    // verified. Leaving it would mean the account answers to an address no walk can read, and the
+    // claim that a persona has ONE address would be false on the deployment it matters most on.
+    // `identity.users.primary_email_id` is the only foreign key into the table and has just been
+    // repointed at the row being kept.
+    const retired = await client.query('delete from identity.user_emails where user_id = $1 and id <> $2', [
+      userId,
+      emailId,
+    ]);
+
     await client.query(
       `insert into identity.user_credentials (user_id, password_hash, algorithm, password_set_at)
        values ($1,$2,'argon2id', now())
@@ -219,6 +249,7 @@ try {
     console.log(
       `${persona.id}: @${handle} ready (${existing.rowCount === 0 ? 'created' : 'refreshed'})` +
         `; reference ${publicId}` +
+        ((retired.rowCount ?? 0) === 0 ? '' : `; ${retired.rowCount} old address(es) removed`) +
         (extras.length === 0 ? '' : `; ${extras.join('; ')}`),
     );
   }
@@ -369,6 +400,10 @@ async function grantRole(client, { userId, roleCode, grantedBy, personaId }) {
 }
 
 async function upsertContact(client, spec) {
+  // Stand every other row on this channel down first. A persona whose address changed — which every
+  // persona's did on 2026-12-05 — would otherwise leave two rows both claiming to be primary, and
+  // `user_emails_one_primary` would fail the run with a constraint name instead of a sentence.
+  await client.query(`update ${spec.table} set is_primary = false where user_id = $1`, [spec.values[0]]);
   const found = await client.query(`select id from ${spec.table} where ${spec.where}`, spec.values);
   if (found.rowCount > 0) {
     await client.query(`update ${spec.table} set is_primary = true, verified_at = now() where id = $1`, [

@@ -291,8 +291,11 @@ describe('the sign-in profiles', () => {
   it('types the identifier each form asks for', () => {
     const logistics = PERSONAS.find((persona) => persona.id === 'logistics');
     expect(logistics).toBeDefined();
-    // The portal's field is labelled "Email or phone".
-    expect(SIGN_IN['logistics']?.identifier(logistics as never)).toContain('@komtru.invalid');
+    // The portal's field is labelled "Email or phone", so it types the account's own address — the
+    // one on `mailinator.com` since 2026-12-05, which means the STAGING ACCOUNT must carry it too.
+    // Until the provisioner is re-run on the staging host, this persona cannot sign in there.
+    expect(SIGN_IN['logistics']?.identifier(logistics as never)).toBe(logistics?.email);
+    expect(SIGN_IN['logistics']?.identifier(logistics as never)).toContain('@mailinator.com');
     expect(SIGN_IN['app']?.identifier(personaFor('buyer'))).toBe('stagingcheckbuyer');
   });
 });
