@@ -6,6 +6,8 @@ import {
   activateTotp,
   enrolTotp,
   getStaffMe,
+  searchStaffUsers,
+  staffUserSummarySchema,
   startStaffAcceptance,
 } from '../src/staff.js';
 
@@ -82,5 +84,55 @@ describe('authRoutePaths', () => {
       mfaChallenge: '/api/auth/mfa-challenge',
       verify: '/api/auth/verify',
     });
+  });
+});
+
+describe('the staff user search (user.search)', () => {
+  it('is a paged STAFF read of /admin/users', () => {
+    expect(searchStaffUsers).toMatchObject({
+      method: 'get',
+      path: '/admin/users',
+      scope: 'STAFF',
+      paginated: 'page',
+    });
+  });
+
+  it('carries no contact detail: a picker identifies a person, it does not profile them', () => {
+    const shape = Object.keys(staffUserSummarySchema.shape);
+    expect(shape).toEqual(['id', 'publicId', 'username', 'status', 'verificationLevel']);
+    for (const forbidden of ['email', 'phone', 'firstName', 'lastName', 'dateOfBirth']) {
+      expect(shape).not.toContain(forbidden);
+    }
+  });
+
+  it('sends the query the backend takes, and reads the page back', async () => {
+    const page = {
+      items: [
+        {
+          id,
+          publicId: 'KMT-U-QHQ5AM',
+          username: 'agent',
+          status: 'ACTIVE',
+          verificationLevel: 'IDENTITY_VERIFIED',
+        },
+      ],
+      page: 1,
+      limit: 20,
+      total: 1,
+      hasMore: false,
+    };
+    // `clientFor`'s own mock declares no parameters, so its calls type as an empty tuple and the
+    // URL cannot be read off it. This one records the URL it was asked for.
+    const seen: string[] = [];
+    const client = createApiClient({
+      baseUrl: 'https://api.test/v1',
+      fetch: (input: RequestInfo | URL) => {
+        seen.push(input instanceof Request ? input.url : input.toString());
+        return Promise.resolve(json(page));
+      },
+    });
+    const answer = await client.call(searchStaffUsers, { query: { q: 'KMT-U-QHQ5AM' } });
+    expect(answer.items[0]?.publicId).toBe('KMT-U-QHQ5AM');
+    expect(seen[0]).toContain('/admin/users?q=KMT-U-QHQ5AM');
   });
 });

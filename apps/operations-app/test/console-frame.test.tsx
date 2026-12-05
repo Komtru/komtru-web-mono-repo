@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { OPS_CACHE_KEY } from '../src/shell/persistence';
 import { MyAccount } from '../src/components/MyAccount';
 import { ConsoleFrame } from '../src/shell/ConsoleFrame';
 import { SectionPage } from '../src/shell/SectionPage';
@@ -123,6 +126,40 @@ describe('ConsoleFrame', () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/sign-in'));
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({ method: 'POST' }));
     vi.unstubAllGlobals();
+  });
+
+  // `queryClient.clear()` empties memory and leaves storage alone. On a shared desk that is the
+  // next person opening the console to the last one's rail.
+  it('takes the persisted rail with it when the person signs out', async () => {
+    answer.me = staff([]);
+    window.sessionStorage.setItem(OPS_CACHE_KEY, '{"clientState":{}}');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('{}'))),
+    );
+    renderWith(
+      <ConsoleFrame title="Anything">
+        <p>Body</p>
+      </ConsoleFrame>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/sign-in'));
+    expect(window.sessionStorage.getItem(OPS_CACHE_KEY)).toBeNull();
+    vi.unstubAllGlobals();
+  });
+});
+
+// A source guard, like `trade-code-server-safe.test.ts`: in jsdom a `next/link` renders the same
+// anchor a plain one does, so the thing that actually differs — whether the console navigates
+// client-side at all — cannot be asserted from the DOM. It can be asserted from the wiring.
+describe('the console navigates client-side', () => {
+  it('hands the shell its own link component instead of letting it draw a plain anchor', async () => {
+    const source = await readFile(
+      join(import.meta.dirname, '..', 'src', 'shell', 'ConsoleFrame.tsx'),
+      'utf8',
+    );
+    expect(source).toMatch(/import Link from 'next\/link'/);
+    expect(source).toContain('linkAs={Link}');
   });
 });
 

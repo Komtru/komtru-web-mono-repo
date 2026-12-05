@@ -18,8 +18,14 @@ import {
   rejectParkApplication,
   reopenParkHub,
   requestParkChanges,
+  registerParkHub,
   reverifyParkHub,
+  saveParkRegistration,
+  searchStaffUsers,
+  submitParkRegistration,
   suspendParkHub,
+  listStates,
+  listStateCities,
   type ParkApplicationStatus,
   type ParkChangeItem,
   type ParkDocumentType,
@@ -27,6 +33,7 @@ import {
   type ParkHubStatus,
   type ParkOperatingState,
   type ParkQueueItem,
+  type StaffUserSummary,
 } from '@komtru/api-client';
 import { useApiClient } from '@komtru/app-kit/react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -229,4 +236,78 @@ export const parkCalls = {
       params: { id: v.id },
       body: { reason: v.reason, newPrimaryUserId: v.newPrimaryUserId },
     }),
+};
+
+// --- TrustOps-led registration (TO-PA6): the agent, the place, the evidence --------------------
+
+/**
+ * Finding the agent a hub is being registered for.
+ *
+ * `GET /admin/users` matches a HANDLE or a PUBLIC ID and nothing else — not an email, not a name —
+ * so a staff member has to have been told which account this is. That is the point: a console that
+ * found people by email would be a console for browsing strangers.
+ *
+ * Not run until there is something to search for, and the answer is kept a short while only: a
+ * person's status and level are exactly the things that change while a registration is being filled
+ * in, and the approval later reads them fresh anyway.
+ */
+export function useAgentSearch(q: string, enabled: boolean) {
+  const client = useApiClient();
+  const term = q.trim();
+  return useQuery({
+    queryKey: ['park', 'agent-search', term] as const,
+    queryFn: () => client.call(searchStaffUsers, { query: { q: term, limit: 10 } }),
+    enabled: enabled && term.length > 0,
+    staleTime: 15_000,
+  });
+}
+
+export type AgentCandidate = StaffUserSummary;
+
+/** The states a hub can be in, for the place fields. Public data that does not change in a session. */
+export function useStates() {
+  const client = useApiClient();
+  return useQuery({
+    queryKey: ['park', 'geo', 'states'] as const,
+    queryFn: () => client.call(listStates, { query: { limit: 100 } }),
+    staleTime: Infinity,
+  });
+}
+
+/** The cities of one state. A hub's city must be one the platform already knows and has active. */
+export function useStateCities(stateId: string | undefined) {
+  const client = useApiClient();
+  return useQuery({
+    queryKey: ['park', 'geo', 'cities', stateId ?? 'none'] as const,
+    queryFn: () =>
+      client.call(listStateCities, { params: { stateId: stateId as string }, query: { limit: 100 } }),
+    enabled: stateId !== undefined,
+    staleTime: Infinity,
+  });
+}
+
+export interface RegistrationFields {
+  operatorName: string;
+  branchName: string;
+  addressLine: string;
+  landmark?: string | undefined;
+  stateId: string;
+  cityId: string;
+  contactPhone: string;
+  applicantFullName: string;
+  operatingHours?: string | undefined;
+  documents?: { docType: ParkDocumentType; slot?: number; fileId: string }[] | undefined;
+}
+
+export const registrationCalls = {
+  /** Starts the draft. It belongs to the registering staff member until it is submitted. */
+  register: (client: Client, vars: { agentUserId: string } & RegistrationFields) =>
+    client.call(registerParkHub, { body: vars }),
+  save: (client: Client, vars: { id: string } & Partial<RegistrationFields>) => {
+    const { id, ...body } = vars;
+    return client.call(saveParkRegistration, { params: { id }, body });
+  },
+  /** 422 until the identity and authorization evidence are both attached. */
+  submit: (client: Client, vars: { id: string }) =>
+    client.call(submitParkRegistration, { params: { id: vars.id }, body: {} }),
 };

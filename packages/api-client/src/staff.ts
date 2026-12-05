@@ -9,6 +9,7 @@
 // an existing account, and that account proves its address and sets up a second factor as itself,
 // before staff sign-in — which demands a second factor — is possible.
 import { z } from 'zod';
+import { pagedSchema } from '@komtru/shared-types';
 import { defineEndpoint } from './contracts.js';
 
 export const staffRoleSchema = z.object({ code: z.string().min(1), name: z.string().min(1) });
@@ -78,5 +79,47 @@ export const activateTotp = defineEndpoint({
   schema: {
     body: z.strictObject({ factorId: z.uuid(), code: z.string().trim().min(1).max(64) }),
     response: z.object({ factorId: z.uuid(), recoveryCodes: z.array(z.string()).nullable() }),
+  },
+});
+
+// --- staff: finding a person (T-037, `user.search`) ---------------------------------------------
+
+/**
+ * A person as the staff search answers: no personal data at all.
+ *
+ * Mirrors `userSummary` in the backend's admin validation. There is no email and no phone here and
+ * there must not be — reading somebody's contact details is `GET /admin/users/:id/pii`, a separate
+ * route behind a separate permission that takes a reason and writes an audit row. A picker needs to
+ * identify a person, not to learn about them.
+ */
+export const staffUserSummarySchema = z.looseObject({
+  id: z.uuid(),
+  publicId: z.string(),
+  username: z.string().nullable(),
+  status: z.string(),
+  verificationLevel: z.string(),
+});
+export type StaffUserSummary = z.infer<typeof staffUserSummarySchema>;
+
+/**
+ * `GET /admin/users` — the search behind every "which person is this for?" field in the console.
+ *
+ * `q` matches a handle or a public id (`KMT-U-...`) and nothing else: not an email, not a name. A
+ * staff member therefore has to be told which account they are acting on, rather than finding it
+ * by guessing at somebody's address.
+ */
+export const searchStaffUsers = defineEndpoint({
+  method: 'get',
+  path: '/admin/users',
+  scope: 'STAFF',
+  paginated: 'page',
+  schema: {
+    query: z.object({
+      q: z.string().min(1).max(64).optional(),
+      status: z.string().optional(),
+      page: z.int().min(1).optional(),
+      limit: z.int().min(1).max(100).optional(),
+    }),
+    response: pagedSchema(staffUserSummarySchema),
   },
 });

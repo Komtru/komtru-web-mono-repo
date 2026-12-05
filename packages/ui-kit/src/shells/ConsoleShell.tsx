@@ -20,6 +20,16 @@ export interface ConsoleShellProps {
   description?: string;
   actions?: React.ReactNode;
   children?: React.ReactNode;
+  /**
+   * What a destination is drawn as. Defaults to a plain `<a>`, which is a FULL PAGE LOAD per click:
+   * a new JS context, an empty query cache, and every "who am I and what may I see" read done again
+   * before the rail can be drawn.
+   *
+   * An app on a router hands its own link component in — `next/link` for ours — and navigation
+   * becomes client-side. This package cannot import one itself: `next` is an optional peer, and a
+   * shell that hard-required a router would stop rendering in Storybook and in a plain test.
+   */
+  linkAs?: React.ElementType;
 }
 
 /**
@@ -47,6 +57,7 @@ export function ConsoleShell({
   description,
   actions,
   children,
+  linkAs: Link = 'a',
 }: ConsoleShellProps): React.JSX.Element {
   const current = soleCurrent(nav, 'ConsoleShell');
   // One conditional, read four times: the rail is collapsed below `lg` always, and at `lg` too when
@@ -110,7 +121,7 @@ export function ConsoleShell({
                 {content}
               </button>
             ) : (
-              <a
+              <Link
                 key={item.label}
                 href={item.href}
                 title={item.label}
@@ -119,7 +130,7 @@ export function ConsoleShell({
                 className={itemClass}
               >
                 {content}
-              </a>
+              </Link>
             );
           })}
         </nav>
