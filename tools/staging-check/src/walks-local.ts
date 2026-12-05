@@ -50,9 +50,12 @@ const WAITING_ON_ME = 'a[href^="/trade/"]:has-text("Your answer")';
  * - `expectText: 'Your funds are protected'` is the sentence on V1, where it is a promise about
  *   what paying WILL do. V3's heading is `Funds protected`. As written, the step either fails on
  *   the screen that proves the feature or passes on the screen before the money moved.
- * - `expectNoText: 'We couldn’t confirm this payment'` uses a typographic apostrophe; AB4's title
- *   (`FundTrade.tsx:500`) uses a straight one. The step could therefore never have failed — it was
- *   a guard that was never armed, which is worse than no guard at all.
+ * - `expectNoText: 'We couldn’t confirm this payment'` spells its apostrophe `’` where AB4's title
+ *   (`FundTrade.tsx:500`) ships a straight one. THIS ONE IS NOT A DEFECT, and an earlier version of
+ *   this comment said it was. `textMatcher` has normalised `['‘’ʼ]` into a character class since
+ *   `600a8f7f` (2026-12-03), and `expectNoText` goes through it, so the guard matches the shipped
+ *   glyph and is armed. The local step below is written with the straight apostrophe only because
+ *   it is the one the screen actually renders; both spellings work. Retracted 2026-12-05.
  */
 const FUNDS_PROTECTED: readonly Step[] = Object.freeze([
   // Positive first, and it is the one that waits: V3 is the screen the whole walk is for, and the
@@ -99,10 +102,13 @@ const fundEscrowLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk =
     ],
     findings: [
       'The staging walk’s three post-payment steps had never been executed anywhere, and two of them are ' +
-        'wrong. `Your funds are protected` is V1’s promise, not V3’s heading (`Funds protected`), and the ' +
-        "`expectNoText` for AB4 spells its apostrophe `’` where the screen ships `'`, so it could never have " +
-        'failed. The third, `Verifying your payment`, is a state the platform is allowed to skip. Corrected in ' +
-        'the local walk only; `walks.ts` still carries all three.',
+        'wrong. `Your funds are protected` is V1’s promise, not V3’s heading (`Funds protected`), so the step ' +
+        'either fails on the screen that proves the feature or passes on the screen before the money moved. ' +
+        '`Verifying your payment` is real but transient, and a state the platform is allowed to skip cannot be ' +
+        'asserted as present. The third step, the AB4 guard, is CORRECT and an earlier version of this finding ' +
+        'wrongly called it unarmed: its apostrophe differs from the screen’s, but `textMatcher` normalises ' +
+        'apostrophes and `expectNoText` uses it, so the guard matches. Corrected in the local walk only; ' +
+        '`walks.ts` still carries all three.',
       'Paystack refuses `@komtru.invalid` as a payer address — `"email" must be a valid email`, confirmed by ' +
         'curl against the provider, and the same for `.example` and `.test`. The local buyer therefore pays as ' +
         '`staging-check-buyer@example.com` (`Persona.localEmail`). On staging the registry address is unchanged: ' +

@@ -1345,14 +1345,23 @@ PROVIDER_AUTO`. I verified that by reading the seeder rather than taking the cla
   trades through the platform's own routes, reading `sellLimit` off the preview before each and leaving
   ₦100,000 deliberately. The walk then proves the refusal at **₦200,000 — exactly the per-trade cap** —
   so only the day can be refusing it. It never writes a total, and must be re-run each Lagos day.
-- **A third false guard in two days, and the sharpest one yet.** The staging F-024 walk's three
-  post-payment assertions had never executed anywhere, and two are wrong: `Your funds are protected` is
-  V1's promise, not V3's heading, and an `expectNoText` guard spells its apostrophe `’` where the app
-  ships `'` — **so that guard could never have fired, in any run, ever.** Corrected in the local walk
-  only; correcting a staging walk is a claim about a deployed screen nobody has looked at. Add it to the
-  pattern: the hidden-duplicate match, the assertion that passed before the answer arrived, the fixture
-  shaped as the API cannot send, and now a guard whose text could never match. **Every one of them was a
-  check that passed while the thing it denied was true.**
+- **A third false guard in two days.** The staging F-024 walk's three post-payment assertions had never
+  executed anywhere, and two are wrong: `Your funds are protected` is V1's promise, not V3's heading, so
+  the step either fails on the screen that proves the feature or passes on the screen before the money
+  moved; and `Verifying your payment` is a state the platform is allowed to skip. Corrected in the local
+  walk only; correcting a staging walk is a claim about a deployed screen nobody has looked at. The
+  pattern so far: the hidden-duplicate match, the assertion that passed before the answer arrived, the
+  fixture shaped as the API cannot send, and now an assertion satisfied by the wrong screen. **Every one
+  of them was a check that passed while the thing it denied was true.**
+- **Retraction, 2026-12-05.** The entry above originally named a FOURTH wrong step and called it the
+  sharpest of the lot: the AB4 `expectNoText` guard, whose apostrophe `’` differs from the `'` the app
+  ships, "so that guard could never have fired, in any run, ever." **That was wrong, and it was wrong
+  when it was written.** `textMatcher` has collapsed `['‘’ʼ]` into a character class since
+  `600a8f7f` (2026-12-03), and `expectNoText` goes through `textMatcher` — the comment above it says it
+  must, for exactly this reason. The guard matches the shipped glyph and is armed. Verified by running
+  the matcher against the screen's own string. The three real false guards stand; this was not a fourth.
+  Worth keeping as its own lesson: a finding about a harness is as capable of being false as a finding
+  about the product, and this one was asserted without running the matcher it accused.
 - Safety held: `targets.test.ts` unchanged and passing (141 tests). `targets.ts` carries two allowlists
   and never their union; production hosts are refused by name, first, in both environments; a local URL
   must also be on a loopback hostname; the seeder refuses unless both the database and the API are on
