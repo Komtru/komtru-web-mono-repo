@@ -86,10 +86,27 @@ one for that run — it is a different claim, not a better one, and both records
 | `F-082` | the per-day selling limit, and the merchant half (no merchant persona exists on staging) |
 | `F-083` | the sell side of the Buy/Sell filter, for an account that has actually sold              |
 | `F-084` | the half-verified contact steps, for an account with one contact confirmed and one not   |
+| `F-060` | the TrustOps half of the hub application: the queue, the decision screen, the live hub   |
+| `F-061` | a Park parcel taken into custody and frozen on a damaged seal — U1, U2, U3, U6           |
+| `F-062` | the handover: the buyer's PIN, two wrong ones, and the release — U4 and U5               |
 
 F-031's local walk runs the whole of F-024 in front of itself, so it is long (about twelve minutes)
 and it leaves a second funded trade behind. The staging F-031 walk — WD-01 and the trade extras — is
 NOT part of it; that record is the one that speaks for them.
+
+The two Park walks do the same: each funds a trade of its own, with the buyer's delivery address and
+the seller's ships-from address both in **Aba**, because §7.8 offers Park only when both cities are
+served and Aba is the one city a hub serves on this stack. They are long for the same reason, about
+eight minutes each.
+
+### The Park walks and F-082 cannot share a seller on one day
+
+`pnpm local-check:sell-day` fills the registry seller's ₦2,000,000 day on purpose and deliberately
+does not cancel what it sent, so after it has run that seller cannot sell again until midnight
+Lagos — the send is refused with "you have ₦0 left today". The Park walks therefore buy from
+`merchant`, whose ACTIVE MERCHANT capability lifts the cap. Note what that rests on: the capability
+is **WRITTEN** (below), so what those two records prove is the Park custody chain, never the
+merchant's exemption.
 
 ### F-082 needs its day committed first
 

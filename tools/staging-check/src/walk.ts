@@ -19,6 +19,20 @@ import { TEST_CARD, testCardExpiry } from './payments.ts';
 import { assertSafeRecipient } from './personas.ts';
 import { assertSafeUrl, type Environment } from './targets.ts';
 
+/**
+ * The three widths this app lays out at, by the breakpoint each starts on.
+ *
+ * `workspace/viewport.ts`: Tailwind's `md` is 768 and `lg` is 1024, and a window narrower than `md`
+ * is a phone. The numbers below are a real device in each band rather than the breakpoint itself.
+ */
+export const VIEWPORTS = Object.freeze({
+  phone: { width: 390, height: 844 },
+  tablet: { width: 834, height: 1112 },
+  desktop: { width: 1280, height: 900 },
+});
+
+export type ViewportName = keyof typeof VIEWPORTS;
+
 /** One action. `as` names it for the record; `actor` says who performs it. */
 type Action =
   /** Open a path on the actor's app. Absolute URLs are guarded like everything else. */
@@ -61,6 +75,63 @@ type Action =
    * before trusting it, and treat the first run that gets this far as the thing that proves it.
    */
   | { pay: 'card' }
+  /**
+   * Reads what the screen says into a named slot, for a later step to type.
+   *
+   * There are things one person reads off their own screen and another types into theirs, and a
+   * Park handover is nothing but that: the trade code the agent asks for, the seller's drop-off PIN,
+   * the buyer's pickup PIN. None of them exists until this run makes it, so no walk can be written
+   * with them in it, and the honest way to carry one is the way a person does — read it off the
+   * screen that shows it, say it to the person at the counter.
+   *
+   * The value comes from the APP, never from the database. That is the whole point: reading a PIN
+   * out of `park_handover_pins` would prove a walk could type a number, not that the platform ever
+   * showed it to the person it belongs to.
+   *
+   * The slot is shared across the walk's actors, because the people are. The value itself is never
+   * written to the record or a log — only the slot's name is.
+   */
+  | { capture: string; into: string }
+  /**
+   * The same, but from the ADDRESS BAR: one capture group of a regular expression matched against
+   * the page's current URL.
+   *
+   * It exists because the thing that names a trade on every later screen — its id — is never
+   * printed anywhere a `capture` could read it. The trade LIST shows an amount, a counterparty and
+   * a status and no code at all, so on a laptop whose database holds every trade every local run
+   * has ever made, "the first row that needs an answer" is a coin toss, and the app's own by-code
+   * route (`/trades/<code>`, where `/scan` and every shared link land) answers 500 — see F-061's
+   * findings. What is left is the URL the buyer is standing on once they have paid, which is the
+   * trade's own, and which no other run can have put there.
+   */
+  | { captureUrl: string; into: string }
+  /**
+   * Stands still for a moment, and says in `as` what is being waited out.
+   *
+   * The only honest use is an asynchronous thing the PLATFORM accepted and has not finished, where
+   * no screen says when it has. `POST /v1/files/:id/finalize` answers 202 and the worker finishes
+   * about a second and a half later; `ProofCapture` returns as soon as the 202 lands, the screen
+   * says "3 of 3", and `POST /trades/:id/counter` then refuses proof that is not finished yet. A
+   * person filling in a delivery address never notices; this harness gets there in 1.07 seconds and
+   * loses the race every time (F-061's findings carry the timings).
+   *
+   * It asserts nothing and weakens nothing: every gate after it is still the server's. It is NOT a
+   * way to make a flaky assertion pass — an assertion that needs a sleep in front of it is waiting
+   * for the wrong thing, and `expectText` already waits twenty seconds for the screen.
+   */
+  | { pause: number }
+  /**
+   * Resizes this actor's window.
+   *
+   * Not decoration, and not a layout check: there are screens this app draws ONLY above a
+   * breakpoint. `DispatchRoute` gives a phone the self-arranged dispatch step and a tablet the ship
+   * workspace, and the ship workspace is the only place the Park branch exists — so a walk pinned at
+   * 390px cannot reach it at all, and would report "Park is not in this app" about a screen that
+   * works perfectly on a tablet. A step that says, in the record, "widen the window, because this is
+   * where that screen starts" is the honest way to walk it, and the narrowness stays visible as a
+   * finding rather than disappearing into a viewport constant.
+   */
+  | { viewport: ViewportName }
   /** The assertion a user would make: this text is on the screen. */
   | { expectText: string }
   /** The assertion that matters most on a deployed app: this is NOT on the screen (an error, a fallback). */
@@ -217,6 +288,11 @@ export function describeStep(step: Step): string {
   if ('waitFor' in step) return `wait for ${step.waitFor}`;
   if ('upload' in step) return `attach ${step.file}`;
   if ('pay' in step) return `pay with the provider’s test card`;
+  // The slot's NAME, never its value: a record is read by people who were not in the room.
+  if ('capture' in step) return `read ${step.capture} off the screen as {{${step.into}}}`;
+  if ('captureUrl' in step) return `read the page's own address as {{${step.into}}}`;
+  if ('pause' in step) return `wait ${String(step.pause)}ms`;
+  if ('viewport' in step) return `use a ${step.viewport}-width window from here on`;
   if ('expectText' in step) return `see “${step.expectText}”`;
   if ('expectNoText' in step) return `do not see “${step.expectNoText}”`;
   if ('expectUrl' in step) return `be on ${step.expectUrl}`;
@@ -334,6 +410,32 @@ function clickTarget(page: Page, selector: string): ReturnType<Page['locator']> 
   return control.locator('xpath=ancestor::label[1]').or(control).first();
 }
 
+export class MissingCapture extends Error {}
+
+const PLACEHOLDER = /\{\{([A-Z0-9_]+)\}\}/g;
+
+/**
+ * Puts captured values into a step's text, and REFUSES rather than leaving a placeholder standing.
+ *
+ * The refusal is the important half. `expectNoText: 'PIN {{PICKUP_PIN}}'` with nothing captured
+ * would be a negative assertion about a string no screen could ever contain — a guaranteed pass
+ * that says nothing, which is the one failure mode this harness must not have. So an unknown slot
+ * is an error, on the positive and the negative alike.
+ */
+export function fillIn(text: string, captured: ReadonlyMap<string, string>): string {
+  return text.replace(PLACEHOLDER, (_whole, name: string) => {
+    const value = captured.get(name);
+    if (value === undefined) {
+      throw new MissingCapture(
+        `This step needs {{${name}}}, and no earlier step captured it. ` +
+          `Captured so far: ${[...captured.keys()].join(', ') || 'nothing'}. ` +
+          'Add a `capture` step on the screen that shows it, before the step that uses it.',
+      );
+    }
+    return value;
+  });
+}
+
 /** True when a typed value is something that could be messaged, so it must be a registered persona. */
 export const looksAddressable = (value: string): boolean =>
   value.includes('@') || /^\+?\d[\d\s-]{6,}$/.test(value.trim());
@@ -358,6 +460,14 @@ export interface RunDeps {
   primary: string;
   /** Writes a screenshot of the given actor's page and returns the path recorded in the result. */
   shoot: (name: string, actor: Actor) => Promise<string>;
+  /**
+   * What `capture` has read off the screen so far, for `{{SLOT}}` in a later step.
+   *
+   * One map for the whole walk, not one per actor: a PIN is useful precisely because the person who
+   * reads it is not the person who types it. Omitted by a caller with no captures, so every runner
+   * written before this existed keeps working.
+   */
+  captured?: Map<string, string>;
 }
 
 export class UnknownActor extends Error {}
@@ -441,19 +551,29 @@ async function performAll(
 async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Promise<void> {
   const actor = actorFor(step, deps);
   const { page } = actor;
+  const captured = deps.captured ?? new Map<string, string>();
+  const said = (text: string): string => fillIn(text, captured);
   if ('go' in step) {
-    const url = assertSafeUrl(new URL(step.go, actor.origin).toString(), actor.env ?? 'staging');
+    // A path takes `{{SLOT}}` too. `/trades/<code>` is the app's own by-code route — the one `/scan`
+    // pushes to — and it is how a walk reaches the trade it just made without guessing which row of
+    // a list of fifty is this run's. The list row does not print the code, so no selector could.
+    const url = assertSafeUrl(new URL(said(step.go), actor.origin).toString(), actor.env ?? 'staging');
     await page.goto(url.toString(), { waitUntil: 'domcontentloaded', timeout: TIMEOUT });
     await settle(page);
     return;
   }
   if ('click' in step) {
-    await click(page, step.click);
+    // Selectors take `{{SLOT}}` too: a trade list has one row per trade this laptop has ever made,
+    // and the only thing that tells this run's from the rest is the code it was given.
+    await click(page, said(step.click));
     await settle(page);
     return;
   }
   if ('fill' in step) {
-    const value = looksAddressable(step.value) ? assertSafeRecipient(step.value) : step.value;
+    // Substituted FIRST, then checked: a captured value is as much a thing being typed into a
+    // deployed app as a literal one, so `assertSafeRecipient` must see what the field will hold.
+    const typed = said(step.value);
+    const value = looksAddressable(typed) ? assertSafeRecipient(typed) : typed;
     await firstVisible(resolve(page, step.fill)).fill(value, { timeout: TIMEOUT });
     return;
   }
@@ -473,7 +593,7 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
     return;
   }
   if ('waitFor' in step) {
-    await firstVisible(resolve(page, step.waitFor)).waitFor({ state: 'visible', timeout: TIMEOUT });
+    await firstVisible(resolve(page, said(step.waitFor))).waitFor({ state: 'visible', timeout: TIMEOUT });
     return;
   }
   if ('upload' in step) {
@@ -491,8 +611,47 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
     await settle(page);
     return;
   }
+  if ('pause' in step) {
+    await page.waitForTimeout(step.pause);
+    return;
+  }
+  if ('captureUrl' in step) {
+    if (deps.captured === undefined) {
+      throw new Error('This runner was built without a `captured` map, so no step may capture anything.');
+    }
+    const found = new RegExp(step.captureUrl).exec(page.url());
+    const value = found?.[1];
+    if (value === undefined || value === '') {
+      throw new Error(
+        `The address bar reads ${page.url()}, and /${step.captureUrl}/ finds nothing to carry in it. ` +
+          'Either the app did not navigate where this walk expects, or the pattern is wrong.',
+      );
+    }
+    deps.captured.set(step.into, value);
+    return;
+  }
+  if ('capture' in step) {
+    // Loud rather than quiet: a capture written into a map nobody reads would make every later
+    // `{{SLOT}}` fail with "nothing was captured", which points at the walk instead of the runner.
+    if (deps.captured === undefined) {
+      throw new Error('This runner was built without a `captured` map, so no step may capture anything.');
+    }
+    const source = firstVisible(resolve(page, step.capture));
+    await source.waitFor({ state: 'visible', timeout: TIMEOUT });
+    const text = (await source.innerText({ timeout: TIMEOUT })).trim();
+    if (text === '') {
+      throw new Error(`${step.capture} is on the screen but has no text, so there is nothing to carry`);
+    }
+    deps.captured.set(step.into, text);
+    return;
+  }
+  if ('viewport' in step) {
+    await page.setViewportSize(VIEWPORTS[step.viewport]);
+    await settle(page);
+    return;
+  }
   if ('expectText' in step) {
-    await firstVisible(page.getByText(textMatcher(step.expectText))).waitFor({
+    await firstVisible(page.getByText(textMatcher(said(step.expectText)))).waitFor({
       state: 'visible',
       timeout: TIMEOUT,
     });
@@ -505,13 +664,14 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
     // refetches behind it. The single sample only served the first, and read a restriction that had
     // just been lifted as a restriction still in force — a clean-up reported as a failure when
     // staging had in fact been handed back.
+    const forbidden = said(step.expectNoText);
     try {
-      await firstVisible(page.getByText(textMatcher(step.expectNoText))).waitFor({
+      await firstVisible(page.getByText(textMatcher(forbidden))).waitFor({
         state: 'hidden',
         timeout: TIMEOUT,
       });
     } catch {
-      throw new Error(`“${step.expectNoText}” is on the screen, and a pass means it is not`);
+      throw new Error(`“${forbidden}” is on the screen, and a pass means it is not`);
     }
     return;
   }

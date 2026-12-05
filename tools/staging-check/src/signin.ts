@@ -57,12 +57,23 @@ export const SIGN_IN: Readonly<Record<string, SignInProfile>> = Object.freeze({
     identifier: (persona) => persona.username,
     mfa: { required: true, submit: 'Sign in' },
   },
-  // The Park Agent custody app, which runs locally only (README: no Vercel project, no DNS yet).
-  // One step and a handle, like the consumer app it shares its sign-in with.
+  /**
+   * The Park Agent custody app. A Park agent is a `logistics_company_members` row on the Komtru Park
+   * company, so this is the PORTAL's form, not the consumer one: `/sign-in`, "Email or phone",
+   * "Sign in".
+   *
+   * It was written as the consumer app's (`/login`, "Log in", the handle) and had never been run —
+   * there was no Park walk to run it. Both halves were wrong, and the second one quietly: `/login`
+   * does not exist here, the middleware 307s it to `/sign-in?next=/login`, the identifier and the
+   * password go in fine, and then the click waits out twenty seconds on a button called "Log in"
+   * that this app does not have. Confirmed on 2026-12-05 by driving it: the form reported
+   * "could not be filled in: locator.waitFor: Timeout 20000ms exceeded" on a screen whose only
+   * button reads "Sign in".
+   */
   park: {
-    path: '/login',
-    submit: 'Log in',
-    identifier: (persona) => persona.username,
+    path: '/sign-in',
+    submit: 'Sign in',
+    identifier: (persona) => persona.email,
   },
   logistics: {
     path: '/sign-in',

@@ -14,9 +14,11 @@ import {
 } from '../src/personas.ts';
 import { LOCAL_TARGET_IDS, TARGET_IDS } from '../src/targets.ts';
 import {
+  MissingCapture,
   UnsafeFixture,
   actorsOf,
   describeStep,
+  fillIn,
   fixturePath,
   looksAddressable,
   type Step,
@@ -220,6 +222,35 @@ describe('steps', () => {
 
   it('describes a payment as a person would read it in the record', () => {
     expect(describeStep({ pay: 'card' })).toBe('pay with the provider’s test card');
+  });
+
+  it('never prints a captured value in the record, only the slot it went into', () => {
+    expect(describeStep({ capture: 'div:text-is("Your pickup PIN") + div', into: 'PICKUP_PIN' })).toBe(
+      'read div:text-is("Your pickup PIN") + div off the screen as {{PICKUP_PIN}}',
+    );
+    expect(describeStep({ captureUrl: '/trade/([0-9a-f-]{36})', into: 'TRADE_ID' })).toBe(
+      "read the page's own address as {{TRADE_ID}}",
+    );
+    expect(describeStep({ viewport: 'tablet' })).toBe('use a tablet-width window from here on');
+    expect(describeStep({ pause: 6_000 })).toBe('wait 6000ms');
+  });
+
+  it('puts a captured value into a later step’s text', () => {
+    const captured = new Map([['TRADE_CODE', 'KMT-1234567-NG']]);
+    expect(fillIn('a[href^="/trade/"]:has-text("{{TRADE_CODE}}")', captured)).toBe(
+      'a[href^="/trade/"]:has-text("KMT-1234567-NG")',
+    );
+    expect(fillIn('/trades/{{TRADE_CODE}}', captured)).toBe('/trades/KMT-1234567-NG');
+    expect(fillIn('nothing to replace', captured)).toBe('nothing to replace');
+  });
+
+  it('REFUSES a slot nothing captured, rather than leaving the placeholder standing', () => {
+    // The whole point: `expectNoText: 'PIN {{PICKUP_PIN}}'` with nothing captured would otherwise
+    // pass, because no screen contains the literal text `PIN {{PICKUP_PIN}}`.
+    expect(() => fillIn('PIN {{PICKUP_PIN}}', new Map())).toThrow(MissingCapture);
+    expect(() => fillIn('PIN {{PICKUP_PIN}}', new Map([['TRADE_CODE', 'KMT-1234567-NG']]))).toThrow(
+      /Captured so far: TRADE_CODE/,
+    );
   });
 
   it('spots the values that have to be checked against the registry', () => {
