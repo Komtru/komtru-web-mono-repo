@@ -23,11 +23,13 @@ import {
   membersResponse,
   onboardBody,
   onboardResponse,
+  packageContactResponse,
   packageDetailSchema,
   packagesResponse,
   portalMeResponse,
   portalPackagesQuery,
   rejectPackageBody,
+  revealContactBody,
   updateCompanyBody,
   updateMemberBody,
 } from './validations.js';
@@ -254,6 +256,28 @@ export function logisticsRoutes(deps: http.LogisticsHttpDeps): RouteDefinition[]
       rateLimit: WRITE_BUDGET,
       schema: { params: idParams, response: packageDetailSchema },
       handler: (ctx) => http.portalDeliverPackageHandler(deps, ctx.actor, ctx.params.id),
+    }),
+
+    /**
+     * The one route that answers a phone number, and only at the step it belongs to (owner
+     * decision, 2026-12-05).
+     *
+     * `retryable: false`, unlike the four writes above, and for two reasons that point the same
+     * way. The idempotency gate stores the response body to replay it, and a stored phone number
+     * is a copy of somebody's number in a second table for no gain. And a repeat here *should*
+     * do the whole thing again: a second look at a number is a second disclosure, and the Trust
+     * Trail should say so rather than replaying the first one silently. Nothing is written that a
+     * repeat could duplicate wrongly — the package does not move.
+     */
+    defineRoute({
+      method: 'post',
+      path: '/logistics/packages/:id/contact',
+      scope: 'LOGISTICS',
+      summary: "The party's number for the step you are on: pickup while ACCEPTED, delivery while SHIPPED",
+      retryable: false,
+      rateLimit: WRITE_BUDGET,
+      schema: { params: idParams, body: revealContactBody, response: packageContactResponse },
+      handler: (ctx) => http.portalRevealContactHandler(deps, ctx.actor, ctx.req, ctx.params.id, ctx.body),
     }),
   ];
 }

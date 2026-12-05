@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Request } from 'express';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import type { Db } from '../../../src/db/index.js';
 import * as http from '../../../src/modules/logistics/http/controllers.js';
 import { logisticsRoutes } from '../../../src/modules/logistics/http/routes.js';
@@ -13,8 +14,10 @@ import {
   inviteBody,
   invitationsQuery,
   membersQuery,
+  packageDetailSchema,
   portalPackagesQuery,
   rejectPackageBody,
+  revealContactBody,
   updateMemberBody,
 } from '../../../src/modules/logistics/http/validations.js';
 import type { LogisticsCrypto } from '../../../src/modules/logistics/services/member.service.js';
@@ -59,6 +62,8 @@ const PORTAL_ROUTES = [
   'POST /logistics/packages/:id/advance',
   'POST /logistics/packages/:id/deliver',
   'POST /logistics/packages/:id/reject',
+  // F-066 (owner decision, 2026-12-05): the party's number for the step the courier is on.
+  'POST /logistics/packages/:id/contact',
 ];
 
 /** The four writes of the pipeline. Every one of them must be safe to send twice. */
@@ -134,6 +139,31 @@ describe('logistics routes (T-086, m2 §5)', () => {
     for (const to of ['REQUESTED', 'ACCEPTED', 'REJECTED', 'DELIVERED']) {
       expect(advancePackageBody.safeParse({ to }).success, to).toBe(false);
     }
+  });
+
+  it('names the step a number is asked for, and takes no other word for it', () => {
+    expect(revealContactBody.safeParse({ step: 'PICKUP' }).success).toBe(true);
+    expect(revealContactBody.safeParse({ step: 'DELIVERY' }).success).toBe(true);
+    for (const step of ['BOTH', 'ACCEPTED', '', undefined]) {
+      expect(revealContactBody.safeParse({ step }).success, String(step)).toBe(false);
+    }
+    expect(revealContactBody.safeParse({ step: 'PICKUP', companyId: randomUUID() }).success).toBe(false);
+  });
+
+  it('does not mint an idempotency key for the reveal: a second look is a second disclosure', () => {
+    // The other four writes replay. This one must not — the gate would store a phone number to
+    // replay it, and the Trust Trail should record both times a person looked.
+    expect(route('POST /logistics/packages/:id/contact')?.retryable).toBe(false);
+  });
+
+  it('declares no phone field on any package response, at any level', () => {
+    // The mount validates every response against its schema and `packagePlaceSchema` is strict, so
+    // this is the wall behind the projection: a number that reached a package view fails the
+    // response rather than reaching a courier.
+    const shape = JSON.stringify(z.toJSONSchema(packageDetailSchema));
+    expect(shape).not.toContain('phone');
+    expect(shape).not.toContain('recipient');
+    for (const place of ['pickup', 'delivery']) expect(shape).toContain(place);
   });
 
   it('takes exactly one of an email and a phone to invite', () => {

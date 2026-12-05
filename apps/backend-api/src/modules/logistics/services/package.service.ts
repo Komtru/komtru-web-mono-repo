@@ -13,12 +13,30 @@
 //  3. **A repeat is not an error.** Asking for the status the package already holds returns the
 //     package as it stands. Asking for any *other* status it cannot reach is a 409 decided by
 //     `canTransitionPackage` (domain/package.ts) — never by an `if` here.
+import type {
+  PackageContact,
+  PackageContactStep,
+  PackageDisclosureLevel,
+  PackageItem,
+  PackagePlace,
+} from '@komtru/shared-types';
 import { and, asc, count, desc, eq, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../../../db/index.js';
 import { isUniqueViolation } from '../../../db/errors.js';
 import { ApiError } from '../../../platform/errors.js';
 import { publish, type Tx } from '../../../platform/events/publish.js';
-import { trades } from '../../trades/index.js';
+import { cities, states } from '../../geo/index.js';
+import { tradeTermsVersions, trades } from '../../trades/index.js';
+import {
+  addressCityId,
+  contactFor,
+  contactNotAvailable,
+  contactStepAllowed,
+  disclosureFor,
+  itemFor,
+  placeFor,
+} from '../domain/disclosure.js';
+import { LOGISTICS_AUDIT, writeLogisticsAudit, type LogisticsActor } from './audit.js';
 import type { Page } from './company.service.js';
 import {
   canTransitionPackage,
@@ -69,6 +87,11 @@ export interface PackageView {
   shippedAt: string | null;
   deliveredAt: string | null;
   updatedAt: string;
+  /** Which of the two levels this stage discloses at (domain/disclosure.ts). */
+  disclosure: PackageDisclosureLevel;
+  pickup: PackagePlace;
+  delivery: PackagePlace;
+  item: PackageItem;
 }
 
 export interface PackageEventView {
@@ -87,14 +110,13 @@ export interface PackageDetailView extends PackageView {
 const iso = (value: Date | null): string | null => (value ? value.toISOString() : null);
 
 /**
- * The columns a package is shown by, joined to its company and its trade's code.
+ * The columns a package is shown by, joined to its company, its trade's code and the **accepted**
+ * terms version — which is where the two address snapshots and the item spec live (design §7.8).
  *
- * **No address, no item and no party's name or contact.** A courier plainly needs a pickup address
- * in the real world, but what a third-party company may be shown of a buyer and a seller is a
- * disclosure decision nobody has written down — m2 §5b lists the endpoints and says nothing about
- * their payload — and inventing one here would hand a partner's whole roster the home addresses of
- * people who never agreed to that. Parked for the owner (RUN_LOG, 2026-12-05); the trade code is
- * what the two sides already share.
+ * The raw snapshots never leave this file: every path that produces a `PackageView` goes through
+ * `toPackageView`, which projects them through `domain/disclosure.ts` at the level the stage
+ * allows. The accepted version rather than the current one is deliberate: a package exists only
+ * for a funded trade, and the agreed terms are the only addresses either party signed up to.
  */
 const packageColumns = {
   id: logisticsPackages.id,
@@ -114,39 +136,83 @@ const packageColumns = {
   shippedAt: logisticsPackages.shippedAt,
   deliveredAt: logisticsPackages.deliveredAt,
   updatedAt: logisticsPackages.updatedAt,
+  shipsFromAddress: tradeTermsVersions.shipsFromAddress,
+  deliveryAddress: tradeTermsVersions.deliveryAddress,
+  itemSpec: tradeTermsVersions.itemSpec,
 };
 
 /** `tradeCode` is nullable because the join across the schema boundary is a left join. */
 type PackageRow = Awaited<ReturnType<ReturnType<typeof selectPackages>['execute']>>[number];
 
-const toPackageView = (row: PackageRow): PackageView => ({
-  id: row.id,
-  tradeId: row.tradeId,
-  // A package whose trade vanished cannot happen (the trade is never hard-deleted), but the join is
-  // a left join across a schema boundary, so the type admits null and the view says so honestly.
-  tradeCode: row.tradeCode ?? 'unknown',
-  companyId: row.companyId,
-  companyName: row.companyName,
-  status: row.status,
-  trackingNumber: row.trackingNumber,
-  rejectionReason: row.rejectionReason,
-  assignedOperatorId: row.assignedOperatorId,
-  requestedAt: row.requestedAt.toISOString(),
-  acceptedAt: iso(row.acceptedAt),
-  rejectedAt: iso(row.rejectedAt),
-  pickedUpAt: iso(row.pickedUpAt),
-  packagedAt: iso(row.packagedAt),
-  shippedAt: iso(row.shippedAt),
-  deliveredAt: iso(row.deliveredAt),
-  updatedAt: row.updatedAt.toISOString(),
-});
+/** A city id to the names a courier reads. Resolved in one query per read, never per row. */
+export type CityNames = Map<string, { city: string; state: string }>;
+
+const namesFor = (snapshot: unknown, resolved: CityNames): { city: string | null; state: string | null } => {
+  const id = addressCityId(snapshot);
+  const found = id === null ? undefined : resolved.get(id);
+  return { city: found?.city ?? null, state: found?.state ?? null };
+};
+
+/**
+ * Cities by id, with their state, for the snapshots in this page of packages.
+ *
+ * A deactivated city still resolves (geo never deletes one), and an id the catalog has never heard
+ * of resolves to nulls rather than to a failure: a package is a real parcel somebody has to move,
+ * and a missing catalog row is no reason to make it unreadable.
+ */
+async function resolveCities(tx: Pick<Tx, 'select'>, rows: PackageRow[]): Promise<CityNames> {
+  const ids = [
+    ...new Set(
+      rows
+        .flatMap((row) => [addressCityId(row.shipsFromAddress), addressCityId(row.deliveryAddress)])
+        .filter((id): id is string => id !== null),
+    ),
+  ];
+  if (ids.length === 0) return new Map();
+  const found = await tx
+    .select({ id: cities.id, city: cities.name, state: states.name })
+    .from(cities)
+    .innerJoin(states, eq(states.id, cities.stateId))
+    .where(inArray(cities.id, ids));
+  return new Map(found.map((row) => [row.id, { city: row.city, state: row.state }]));
+}
+
+const toPackageView = (row: PackageRow, resolved: CityNames): PackageView => {
+  const level = disclosureFor(row.status);
+  return {
+    disclosure: level,
+    pickup: placeFor(row.shipsFromAddress, level, namesFor(row.shipsFromAddress, resolved)),
+    delivery: placeFor(row.deliveryAddress, level, namesFor(row.deliveryAddress, resolved)),
+    item: itemFor(row.itemSpec, level),
+    id: row.id,
+    tradeId: row.tradeId,
+    // A package whose trade vanished cannot happen (the trade is never hard-deleted), but the join
+    // is a left join across a schema boundary, so the type admits null and the view says so.
+    tradeCode: row.tradeCode ?? 'unknown',
+    companyId: row.companyId,
+    companyName: row.companyName,
+    status: row.status,
+    trackingNumber: row.trackingNumber,
+    rejectionReason: row.rejectionReason,
+    assignedOperatorId: row.assignedOperatorId,
+    requestedAt: row.requestedAt.toISOString(),
+    acceptedAt: iso(row.acceptedAt),
+    rejectedAt: iso(row.rejectedAt),
+    pickedUpAt: iso(row.pickedUpAt),
+    packagedAt: iso(row.packagedAt),
+    shippedAt: iso(row.shippedAt),
+    deliveredAt: iso(row.deliveredAt),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+};
 
 const selectPackages = (tx: Pick<Tx, 'select'>) =>
   tx
     .select(packageColumns)
     .from(logisticsPackages)
     .innerJoin(logisticsCompanies, eq(logisticsCompanies.id, logisticsPackages.companyId))
-    .leftJoin(trades, eq(trades.id, logisticsPackages.tradeId));
+    .leftJoin(trades, eq(trades.id, logisticsPackages.tradeId))
+    .leftJoin(tradeTermsVersions, eq(tradeTermsVersions.id, trades.acceptedTermsVersionId));
 
 const packageNotFound = (): ApiError =>
   new ApiError(404, 'NOT_FOUND', 'Package not found', 'This package is not one of your company’s.');
@@ -163,7 +229,7 @@ export async function readPackage(
     ),
   );
   if (!row) throw packageNotFound();
-  return toPackageView(row);
+  return toPackageView(row, await resolveCities(tx, [row]));
 }
 
 export async function readPackageHistory(
@@ -232,7 +298,13 @@ export async function listPackages(
     .limit(filter.limit)
     .offset((filter.page - 1) * filter.limit);
   const total = (await db.select({ n: count() }).from(logisticsPackages).where(where))[0]?.n ?? 0;
-  return { items: rows.map(toPackageView), page: filter.page, limit: filter.limit, total };
+  const resolved = await resolveCities(db, rows);
+  return {
+    items: rows.map((row) => toPackageView(row, resolved)),
+    page: filter.page,
+    limit: filter.limit,
+    total,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -681,6 +753,61 @@ export async function deliverPackage(
     });
   }
   return readPackageDetail(tx, { companyId: actor.companyId, packageId });
+}
+
+// ---------------------------------------------------------------------------
+// The two moments a phone number exists for (owner decision, 2026-12-05)
+// ---------------------------------------------------------------------------
+
+/**
+ * The number for the step the courier is on, and **only** while they are on it.
+ *
+ * Its own endpoint rather than a field, because "revealed at the pickup and the delivery step, not
+ * on the board" cannot be said by a payload that carries the number at rest: a list read, a cached
+ * response or a screenshot of the detail would all carry it anyway. So a number is an action — one
+ * step, one person, one request — which also makes it the one thing in this module that leaves an
+ * audit row for a *read*.
+ *
+ * Everything else is the same rule the rest of the file runs on: the company comes from the
+ * principal, the package is locked under the company filter (so another company's is the 404 a
+ * nonexistent one gets), and the stage is decided by `domain/disclosure.ts` rather than by an `if`.
+ */
+export async function revealPackageContact(
+  tx: Tx,
+  actor: PortalActor,
+  input: { packageId: string; step: PackageContactStep; audit: LogisticsActor },
+): Promise<PackageContact> {
+  const locked = await lockPackage(tx, actor, input.packageId);
+  if (!contactStepAllowed(locked.status, input.step)) {
+    throw contactNotAvailable(locked.status, input.step);
+  }
+
+  const [terms] = await tx
+    .select({
+      shipsFromAddress: tradeTermsVersions.shipsFromAddress,
+      deliveryAddress: tradeTermsVersions.deliveryAddress,
+    })
+    .from(trades)
+    .innerJoin(tradeTermsVersions, eq(tradeTermsVersions.id, trades.acceptedTermsVersionId))
+    .where(eq(trades.id, locked.tradeId));
+
+  // The pickup is the seller's ships-from address; the delivery is the buyer's. One end only: a
+  // courier collecting a parcel has no business with the person at the other end of the journey.
+  const snapshot = input.step === 'PICKUP' ? terms?.shipsFromAddress : terms?.deliveryAddress;
+  const contact = contactFor(snapshot, input.step);
+
+  // The number itself is never written to the log — only that it was shown, to whom, and when.
+  await writeLogisticsAudit(tx, input.audit, LOGISTICS_AUDIT.CONTACT_REVEALED, {
+    companyId: locked.companyId,
+    metadata: {
+      packageId: locked.id,
+      tradeId: locked.tradeId,
+      step: input.step,
+      stage: locked.status,
+      hadNumber: contact.phone !== null,
+    },
+  });
+  return contact;
 }
 
 export { isLivePackage };

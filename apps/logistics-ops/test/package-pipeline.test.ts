@@ -22,6 +22,10 @@ import {
 } from '../src/packages/pipeline';
 
 const BASE: LogisticsPackage = {
+  disclosure: 'BOARD',
+  pickup: { city: 'Ikeja', state: 'Lagos', streetLine: null, landmark: null, firstName: null },
+  delivery: { city: 'Jos', state: 'Plateau', streetLine: null, landmark: null, firstName: null },
+  item: { size: 'Medium', description: null },
   id: '0190b0a0-0000-7000-8000-000000000001',
   tradeId: '0190b0a0-0000-7000-8000-0000000000a1',
   tradeCode: 'KT-7F2Q-4D',

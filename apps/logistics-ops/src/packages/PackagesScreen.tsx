@@ -14,6 +14,7 @@ import {
   STATUS_LABEL,
   formatStamp,
   isStatusFilter,
+  routeSummary,
   stampFor,
   type Notice,
   type StatusFilter,
@@ -31,10 +32,12 @@ export interface PackagesScreenProps {
  * board is still the whole truth about that stage — a list cut client-side would silently stop at
  * whatever the first page happened to hold.
  *
- * What is **not** here: an address, an item, or either party's name or contact. The contract does
- * not carry them (m2's disclosure question is parked for the owner), so a row is the trade code the
- * two sides already share, the stage, and when it last moved. Nothing on this screen should ever
- * suggest a courier can read a pickup address from it.
+ * What a row shows of the trade is the **board** level and no more (owner decision, 2026-12-05):
+ * the town at each end and how big the parcel is, which is what a company needs to decide whether
+ * to take the job. No street, no landmark, nobody's name and no phone number — those arrive on the
+ * detail once the job has been accepted, and the number only at the step it belongs to. A row that
+ * carried an address would hand a partner's whole roster the home addresses of people who agreed
+ * to no such thing.
  */
 export function PackagesScreen({ me }: PackagesScreenProps): React.JSX.Element {
   const [status, setStatus] = useState<StatusFilter>('ALL');
@@ -165,6 +168,9 @@ function PackageRow({
   onNotice: (notice: Notice | null) => void;
 }): React.JSX.Element {
   const decidable = item.status === 'REQUESTED' && !disabled;
+  // The whole of what the board says about the trade: where it runs between, and how big it is.
+  const route = routeSummary(item);
+  const job = [route, item.item.size].filter((part) => part !== null && part !== '').join(' · ');
   return (
     <Card className="mb-[10px]">
       <div className="flex flex-wrap items-center gap-x-[14px] gap-y-[8px]">
@@ -175,6 +181,7 @@ function PackageRow({
           >
             {item.tradeCode}
           </Link>
+          {job.length > 0 && <p className="m-0 mt-[2px] text-[12.5px] text-midnight-text">{job}</p>}
           <p className="m-0 mt-[2px] text-[11.5px] text-slate">{lastMoved(item)}</p>
         </div>
         <Chip tone={STATUS_CHIP[item.status]}>{STATUS_LABEL[item.status]}</Chip>

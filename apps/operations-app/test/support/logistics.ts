@@ -37,7 +37,20 @@ export const member = (n: number, over: Partial<LogisticsMember> = {}): Logistic
   ...over,
 });
 
+/**
+ * What the console is shown of a trade behind a package (owner decision, 2026-12-05). The staff
+ * view reads the same projection a courier does — the console has its own routes into a trade, and
+ * nothing here invents a wider disclosure for staff than the one that was decided.
+ */
+const DISCLOSURE = {
+  disclosure: 'BOARD' as const,
+  pickup: { city: 'Ikeja', state: 'Lagos', streetLine: null, landmark: null, firstName: null },
+  delivery: { city: 'Jos', state: 'Plateau', streetLine: null, landmark: null, firstName: null },
+  item: { size: 'Medium', description: null },
+};
+
 export const pkg = (n: number, over: Partial<LogisticsPackage> = {}): LogisticsPackage => ({
+  ...DISCLOSURE,
   id: id(700 + n),
   tradeId: id(800 + n),
   tradeCode: `KMT-88${String(200 + n).padStart(3, '0')}-NG`,

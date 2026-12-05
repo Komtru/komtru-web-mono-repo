@@ -9,9 +9,13 @@ import { ProblemError } from '@komtru/api-client';
 import type { LogisticsPackage, LogisticsPackageEvent } from '@komtru/api-client';
 import {
   PACKAGE_ADVANCE_TARGETS,
+  PACKAGE_CONTACT_STAGE,
+  PACKAGE_CONTACT_STEPS,
   PACKAGE_PIPELINE,
   PACKAGE_STATUSES,
   type PackageAdvanceTarget,
+  type PackageContactStep,
+  type PackagePlace,
   type PackageStatus,
 } from '@komtru/shared-types';
 import type { BannerTone, ChipTone } from '@komtru/ui-kit';
@@ -102,6 +106,45 @@ export const ACTION_LABEL = (action: PackageAction): string => {
 /** m2 §5b: the company hands over a real tracking number before a package counts as shipped. */
 export const requiresTracking = (action: PackageAction): boolean =>
   action.kind === 'advance' && action.to === 'SHIPPED';
+
+// ── what the courier is told, and when (owner decision, 2026-12-05) ──────────────────────────────
+
+/** "Ikeja, Lagos", or null for a snapshot whose city the catalog no longer knows. */
+export function placeSummary(place: PackagePlace): string | null {
+  const parts = [place.city, place.state].filter((part): part is string => part !== null);
+  return parts.length === 0 ? null : parts.join(', ');
+}
+
+/**
+ * An address as a courier reads it: street, then landmark, then the city. Empty on the board — the
+ * backend sends nulls there, and the screen draws what it was sent rather than deciding for itself.
+ */
+export function addressLines(place: PackagePlace): string[] {
+  return [place.streetLine, place.landmark, placeSummary(place)].filter(
+    (line): line is string => line !== null && line.length > 0,
+  );
+}
+
+/** "Ikeja → Jos", the one line a board row needs to decide whether the job is worth taking. */
+export function routeSummary(item: Pick<LogisticsPackage, 'pickup' | 'delivery'>): string | null {
+  const from = placeSummary(item.pickup);
+  const to = placeSummary(item.delivery);
+  if (from === null && to === null) return null;
+  return `${from ?? 'Unknown'} → ${to ?? 'Unknown'}`;
+}
+
+/**
+ * Which number this stage offers, or null — derived from `PACKAGE_CONTACT_STAGE` rather than listed,
+ * so the button appears exactly where the backend will answer and nowhere else.
+ */
+export function contactStepFor(status: PackageStatus): PackageContactStep | null {
+  return PACKAGE_CONTACT_STEPS.find((step) => PACKAGE_CONTACT_STAGE[step] === status) ?? null;
+}
+
+export const CONTACT_LABEL: Record<PackageContactStep, string> = {
+  PICKUP: 'the seller',
+  DELIVERY: 'the buyer',
+};
 
 const STAMPS: Record<PackageStatus, keyof LogisticsPackage> = {
   REQUESTED: 'requestedAt',
@@ -272,6 +315,12 @@ export function packageProblemNotice(error: unknown): Notice {
           error instanceof ProblemError && typeof error.problem.detail === 'string'
             ? error.problem.detail
             : 'The platform would not take that. Correct the highlighted field and try again.',
+      };
+    case 'CONTACT_NOT_AVAILABLE':
+      return {
+        tone: 'warning',
+        title: 'Not at that step',
+        body: 'Komtru shows the seller’s number while a package is waiting to be collected, and the buyer’s while it is out for delivery. This one has moved on; we have refreshed the screen.',
       };
     case 'COMPANY_DISABLED':
       return {

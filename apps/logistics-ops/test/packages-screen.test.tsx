@@ -77,6 +77,21 @@ describe('PackagesScreen', () => {
     await expectNoAxeViolations(container);
   });
 
+  it('gives a board row the towns and the size, and nothing that names anybody', async () => {
+    // Owner decision, 2026-12-05: before the accept a company sees the city and the item size.
+    serve();
+    renderWithQuery(<PackagesScreen me={ME} />);
+    await screen.findByRole('link', { name: 'KT-0001-AA' });
+
+    const waiting = within(screen.getByRole('listitem', { name: 'KT-0001-AA' }));
+    expect(waiting.getByText('Ikeja, Lagos → Jos, Plateau · Medium')).toBeDefined();
+    // The board is a board: no street, no landmark, no name, no number, at any row.
+    const board = screen.getByRole('list', { name: 'Packages' }).textContent ?? '';
+    for (const leak of ['Allen Avenue', 'Rukuba', 'Chidi', 'Ada', '2348031112222']) {
+      expect(board, leak).not.toContain(leak);
+    }
+  });
+
   it('never names a company: the platform scopes the list to the session’s own', async () => {
     serve();
     renderWithQuery(<PackagesScreen me={ME} />);

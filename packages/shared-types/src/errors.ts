@@ -45,6 +45,12 @@ export const PROBLEM_CODES = [
   // none of the portal's team calls. Two codes, because the portal says different things for each.
   'COMPANY_DISABLED',
   'PARK_TEAM_MANAGED_BY_STAFF',
+  // F-066, owner decision 2026-12-05. A party's phone number is answered at the pickup step and the
+  // delivery step and at no other moment, so a courier portal can tell "not yet" from a refusal it
+  // should show as an error — and the default company cannot be renamed or disabled from the
+  // console, because Park is pinned first on every seller's ship step.
+  'CONTACT_NOT_AVAILABLE',
+  'DEFAULT_COMPANY_PROTECTED',
   'MERCHANT_CANNOT_BUY',
   // The selling limit for an account without merchant status (owner ruling 2026-11-20).
   'SELL_LIMIT_PER_TRADE',

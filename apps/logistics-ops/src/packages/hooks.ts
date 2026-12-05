@@ -13,11 +13,12 @@ import {
   listLogisticsPackages,
   ProblemError,
   rejectLogisticsPackage,
+  revealLogisticsPackageContact,
   type ApiClient,
   type LogisticsPackageDetail,
 } from '@komtru/api-client';
 import { useApiClient } from '@komtru/app-kit/react';
-import type { PackageAdvanceTarget } from '@komtru/shared-types';
+import type { PackageAdvanceTarget, PackageContact, PackageContactStep } from '@komtru/shared-types';
 import { useMutation, useQuery, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 import { useRef } from 'react';
 import type { StatusFilter } from './pipeline';
@@ -158,6 +159,28 @@ export function usePackageActions(
     // A refusal means this screen was wrong about the package — most sharply a 409
     // `INVALID_TRANSITION`, where someone else moved it. Re-read everything so the buttons on screen
     // are the ones the package actually offers now.
+    onError: () => {
+      void queries.invalidateQueries({ queryKey: packageKeys.all });
+    },
+  });
+}
+
+/**
+ * The party's number for the step this package is on (owner decision, 2026-12-05).
+ *
+ * A mutation rather than a query, and deliberately so on both counts. It is a POST that the backend
+ * audits, so it must never be prefetched, retried in the background or refetched on a window
+ * focus — a person asked for somebody's phone number, once, and the Trust Trail says so. It is
+ * also **not cached**: nothing holds the number across a navigation, and leaving the package and
+ * coming back asks again.
+ */
+export function useRevealContact(id: string): UseMutationResult<PackageContact, unknown, PackageContactStep> {
+  const client = useApiClient();
+  const queries = useQueryClient();
+  return useMutation<PackageContact, unknown, PackageContactStep>({
+    mutationFn: (step) => client.call(revealLogisticsPackageContact, { params: { id }, body: { step } }),
+    // A refusal means the package is not where this screen thought it was — most sharply
+    // CONTACT_NOT_AVAILABLE, where it has moved a stage under the person. Re-read it.
     onError: () => {
       void queries.invalidateQueries({ queryKey: packageKeys.all });
     },

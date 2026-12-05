@@ -3,7 +3,15 @@
 // Not one portal schema accepts a `companyId`. Every portal object is strict, so a client that sends
 // one is refused rather than quietly ignored: the company is the caller's, from the principal, and a
 // field that suggests otherwise is a client bug worth surfacing.
-import { pageRequestSchema, pagedSchema } from '@komtru/shared-types';
+import {
+  packageContactSchema,
+  packageContactStepSchema,
+  packageDisclosureLevelSchema,
+  packageItemSchema,
+  packagePlaceSchema,
+  pageRequestSchema,
+  pagedSchema,
+} from '@komtru/shared-types';
 import { z } from 'zod';
 import { COMPANY_STATUSES } from '../domain/company.js';
 import { INVITATION_CHANNELS } from '../domain/contact.js';
@@ -119,11 +127,22 @@ export const invitationsResponse = pagedSchema(invitationSchema);
 // ── Packages (T-087, m2 §5a and §5b) ───────────────────────────────────────────────────────────────
 
 /**
- * What a package shows. No address, no item and no party's contact: see the note on
- * `packageColumns` in services/package.service.ts — that disclosure is parked for the owner, and
- * shipping a payload now would be the decision, not a placeholder.
+ * What a package shows (owner decision, 2026-12-05): the city at each end and the item size on the
+ * board, the two addresses, a short item description and each party's first name once the company
+ * has accepted.
+ *
+ * **No phone number, at any level.** `packagePlaceSchema` is strict and has no such field, and the
+ * mount validates every response against this schema, so a number that reached the projection
+ * becomes a 500 in CI rather than a disclosure in production. A number is answered only by
+ * `POST /logistics/packages/:id/contact`, one step at a time.
  */
 export const packageSchema = z.strictObject({
+  disclosure: packageDisclosureLevelSchema,
+  /** The seller's end: where the parcel is collected. */
+  pickup: packagePlaceSchema,
+  /** The buyer's end: where it is going. */
+  delivery: packagePlaceSchema,
+  item: packageItemSchema,
   id: z.uuid(),
   tradeId: z.uuid(),
   tradeCode: z.string(),
@@ -183,3 +202,12 @@ export const advancePackageBody = z.strictObject({
   to: z.enum(advanceTargets),
   trackingNumber: z.string().trim().min(3).max(80).optional(),
 });
+
+/**
+ * Which number is being asked for. Named, never inferred from the stage, for the same reason
+ * `advance` names its target: a client that has drifted is told so, and a request for a number is
+ * a request a person made on purpose rather than something a screen did on their behalf.
+ */
+export const revealContactBody = z.strictObject({ step: packageContactStepSchema });
+
+export const packageContactResponse = packageContactSchema;

@@ -81,11 +81,71 @@ describe('PackageDetailScreen', () => {
     await expectNoAxeViolations(container);
   });
 
-  it('says plainly that it carries no address, item or contact', async () => {
+  // ── what the courier is shown, and when (owner decision, 2026-12-05) ───────────────────────────
+
+  it('shows the town at each end and the item size while the job is only requested', async () => {
+    serve(pkg(1));
+    show();
+    await screen.findByRole('list', { name: 'Pipeline' });
+
+    expect(screen.getByText('Ikeja, Lagos')).toBeDefined();
+    expect(screen.getByText('Jos, Plateau')).toBeDefined();
+    expect(screen.getAllByText(/full address on accept/i)).toHaveLength(2);
+    // Nothing that names anybody, and no way to ask for a number.
+    expect(screen.queryByText(/allen avenue/i)).toBeNull();
+    expect(screen.queryByText(/chidi/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /number/i })).toBeNull();
+  });
+
+  it('shows both addresses, the item and each first name once the job is accepted', async () => {
     serve(accepted);
     show();
     await screen.findByRole('list', { name: 'Pipeline' });
-    expect(screen.getByText(/does not carry a pickup address/i)).toBeDefined();
+
+    expect(screen.getByText(/12 Allen Avenue, Beside the bank, Ikeja, Lagos/)).toBeDefined();
+    expect(screen.getByText(/5 Rukuba Road, Near the market, Jos, Plateau/)).toBeDefined();
+    expect(screen.getByText('Chidi')).toBeDefined();
+    expect(screen.getByText('Ada')).toBeDefined();
+    expect(screen.getByText('Apple iPhone 15')).toBeDefined();
+  });
+
+  it('asks for the seller’s number at the pickup step, and shows it only once asked', async () => {
+    const CONTACT = '/logistics/packages/:id/contact';
+    serve(accepted, {
+      [`POST ${CONTACT}`]: { step: 'PICKUP', firstName: 'Chidi', phone: '+2348031112222' },
+    });
+    show();
+    await screen.findByRole('list', { name: 'Pipeline' });
+
+    // At rest the number is nowhere on the screen: it is not part of the package.
+    expect(screen.queryByText(/2348031112222/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /show the seller’s number/i }));
+
+    await waitFor(() => expect(callsTo(api.call, 'post', CONTACT)).toHaveLength(1));
+    const [, input] = callsTo(api.call, 'post', CONTACT)[0]!;
+    expect(input).toMatchObject({ body: { step: 'PICKUP' } });
+    expect((await screen.findByText(/2348031112222/)).getAttribute('href')).toBe('tel:+2348031112222');
+  });
+
+  it('asks for the buyer’s number at the delivery step, and for nobody’s in between', async () => {
+    const shipped = pkg(1, {
+      status: 'SHIPPED',
+      acceptedAt: ACCEPTED_AT,
+      pickedUpAt: PICKED_UP_AT,
+      packagedAt: PACKAGED_AT,
+      shippedAt: '2026-11-18T14:00:00.000Z',
+      trackingNumber: 'SWD-1',
+    });
+    serve(shipped);
+    show();
+    await screen.findByRole('list', { name: 'Pipeline' });
+    expect(screen.getByRole('button', { name: /show the buyer’s number/i })).toBeDefined();
+
+    cleanup();
+    serve(packaged);
+    show();
+    await screen.findByRole('list', { name: 'Pipeline' });
+    expect(screen.queryByRole('button', { name: /number/i })).toBeNull();
   });
 
   it('offers exactly the next step, named, and never a skip', async () => {
