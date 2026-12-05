@@ -4,8 +4,12 @@
 // Done depends on, and it has to survive the run that produced it. The screenshots beside it are not
 // committed — they are regenerated, they are large, and the markdown already says what they show.
 //
-// Nothing secret reaches this file. A persona's handle and its `komtru.invalid` address are published
-// here deliberately; the password is never read by this module.
+// Nothing secret reaches this file, and one thing in it is SEMI-secret: since 2026-12-05 a persona's
+// address is a public Mailinator inbox whose unguessable name is the only thing keeping its mail
+// private. The handle and the address of the walk's cast are published here as they always were —
+// they are already committed in `personas.ts`, so a record adds no exposure — but `describeStep`
+// deliberately prints an inbox step's PERSONA and never its address. The password is never read by
+// this module.
 
 export interface RecordInput {
   feature: string;

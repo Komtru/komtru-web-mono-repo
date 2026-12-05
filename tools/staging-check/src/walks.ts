@@ -5,7 +5,7 @@
 // it would cost to run, and performs nothing — a stub is a question for whoever writes the walk, never
 // a check that silently passes.
 import { actorsOf, type Walk } from './walk.ts';
-import { personaFor, referenceOf } from './personas.ts';
+import { emailOf, personaFor, referenceOf } from './personas.ts';
 import type { Environment } from './targets.ts';
 import { localWalks } from './walks-local.ts';
 
@@ -87,9 +87,8 @@ export const WALKS: Readonly<Record<string, Walk>> = Object.freeze({
         'proposal form cannot be completed without one, and re-creating it every run would be the noisier choice.',
       'Writes: one trade, proposed and then withdrawn in the same run. Both rows are permanent on staging. ' +
         'No money moves — the trade never reaches PENDING_PAYMENT, so nothing is ever funded or refunded.',
-      'Messages: a proposal notice and a withdrawal notice to staging-check-seller@komtru.invalid, a registry ' +
-        'persona on a reserved TLD that resolves nowhere. Staging sends real email, so no other address may ever ' +
-        'be typed into the seller field.',
+      'Messages: a proposal notice and a withdrawal notice to the seller persona’s Mailinator inbox, which ' +
+        'belongs to no person. Staging sends real email, so no other address may ever be typed into the seller field.',
     ],
     status: 'implemented',
     steps: [
@@ -235,8 +234,7 @@ export const WALKS: Readonly<Record<string, Walk>> = Object.freeze({
         'even after one of them has failed — so a guard that said “only cancel an unfunded trade” would not stop ' +
         'the cancel that follows it. Cancelling a trade the walk did not create is worse than leaving one it did.',
       'Messages: a proposal notice, a revised-terms notice, an acceptance notice and a funding notice between ' +
-        'staging-check-buyer@komtru.invalid and staging-check-seller@komtru.invalid, both registry personas on a ' +
-        'reserved TLD that resolves nowhere. Staging sends real email.',
+        'the buyer’s and the seller’s Mailinator inboxes, which belong to no person. Staging sends real email.',
     ],
     status: 'implemented',
     steps: [
@@ -485,8 +483,8 @@ export const WALKS: Readonly<Record<string, Walk>> = Object.freeze({
       'Writes: a TRADE_HOLD on the buyer persona for the single-reviewer limit (24 hours). LIFTED in the clean-up — ' +
         'and if the clean-up fails the run is red, because a hold left in force stops every later walk that trades.',
       'Writes: one trade, proposed on the retry after the lift and withdrawn in the same clean-up. No money moves.',
-      'Messages: a proposal notice and a withdrawal notice to staging-check-seller@komtru.invalid, and whatever the ' +
-        'platform notifies the restricted person with — the buyer persona, on a reserved TLD that resolves nowhere.',
+      'Messages: a proposal notice and a withdrawal notice to the seller persona’s Mailinator inbox, and whatever ' +
+        'the platform notifies the restricted person with — the buyer persona, whose inbox is likewise nobody’s.',
     ],
     status: 'implemented',
     steps: [
@@ -873,8 +871,12 @@ export const WALKS: Readonly<Record<string, Walk>> = Object.freeze({
     // team management. Packages are T-162, which belongs to F-066, so this walk does not touch a job:
     // the portal ships two routes today, `/sign-in` and `/team`, and there is no job to move.
     sideEffects: [
-      'Reads only. The walk types nothing into the invite form and clicks no row control — "Send invite" would ' +
-        'send real email, and a role change would be a permanent write.',
+      'Email: ONE real invitation, to the merchant persona’s Mailinator inbox. Staging sends real email, and ' +
+        'that is the point of the step — the inbox belongs to nobody, and its name is unguessable so that the ' +
+        'link in the message is not readable by a stranger.',
+      'One pending invitation on "Staging Check Logistics", created by this walk and withdrawn by its clean-up. ' +
+        'A clean-up that fails leaves the next run unable to invite the same address, and fails the record.',
+      'No role change and no removal: those are permanent writes on a standing fixture, and nothing needs them.',
       'One standing fixture, made once by the provisioner and not by this walk: the logistics company ' +
         '"Staging Check Logistics" and the courier persona’s ADMIN membership in it.',
       'The persona’s first ever sign-in flips that membership from INVITED to ACTIVE, which is the product ' +
@@ -918,7 +920,7 @@ export const WALKS: Readonly<Record<string, Walk>> = Object.freeze({
       { expectText: 'Waiting to sign up ·' },
       { shot: 'T-161-team' },
 
-      // The admin half of T-161. Read, not used: "Send invite" sends real email.
+      // The admin half of T-161.
       { expectText: 'Invite someone', as: 'an admin is offered the invite form' },
       { expectText: 'Role', as: 'the role can be chosen' },
       { expectText: 'Send invite' },
@@ -928,6 +930,69 @@ export const WALKS: Readonly<Record<string, Walk>> = Object.freeze({
       },
       { expectNoText: 'is disabled', as: 'the company is enabled' },
       { shot: 'T-161-invite' },
+
+      // 2026-12-05: the invite is SENT, and the email it sends is READ.
+      //
+      // Until the personas moved to Mailinator this walk stopped at the form, because "Send invite"
+      // sends real email to an address that resolved nowhere — so the half of F-065 that matters
+      // most to the invitee, the message telling them how to join, had never been seen by anybody.
+      //
+      // The invitee is `merchant`, and it has to be a persona with NO Komtru account: that is the
+      // `logistics.invitation.created` path (notify/domain/binding.ts), the one the owner asked for
+      // on 2026-11-28, and the only one whose message goes to an address rather than to an account.
+      // `merchant` is unprovisioned on staging and a registry test holds it that way. If somebody
+      // ever provisions it, this walk starts taking the `logistics.member.invited` path instead,
+      // whose subject is "You were added to …", and fails here saying so — which is the right
+      // failure, not a flake.
+      {
+        fill: 'label:Email or phone',
+        value: emailOf('merchant'),
+        as: 'an admin invites somebody who has no Komtru account yet',
+      },
+      { select: 'label:Role', option: 'Operator' },
+      { click: 'button:Send invite' },
+      {
+        expectText: 'Pending — they get access once they sign up with this email or phone',
+        as: 'the portal says it has written to them',
+      },
+      { expectNoText: 'Already on your team', as: 'this really was a new invitation' },
+      { expectNoText: 'Something went wrong', as: 'the invitation was accepted by the backend' },
+      { shot: 'T-161-invited' },
+
+      // The assertion no run in this repository has ever been able to make: the email ARRIVED, in
+      // the invitee's own inbox, and it says the thing the invitee needs. A message that does not
+      // land inside two minutes fails the walk — it is never skipped, and a copy left over from an
+      // earlier run is refused as stale (`inbox.ts`).
+      {
+        inbox: 'merchant',
+        subject: 'Staging Check Logistics invited you to its team on Komtru',
+        // No `from`: the subject names this run's own company and is specific enough, and the
+        // sender column shows whatever display name Mailjet is configured with, which is a fact
+        // about the deployment's env rather than about the feature.
+        says: 'To join, create your Komtru account with this email address',
+        link: '(https?://[^\\s]+/signup)',
+        into: 'SIGN_UP_LINK',
+        as: 'the invitation really reached the invitee, and it tells them how to join',
+      },
+      {
+        go: '{{SIGN_UP_LINK}}',
+        as: 'the invitee follows the link in their own email',
+      },
+      {
+        expectText: 'Create account',
+        as: 'the link in the email opens the sign-up the invitee is told to use',
+      },
+      { expectNoText: 'This page could not be found', as: 'it is a real screen, not a 404' },
+      { shot: 'T-161-invitation-link' },
+    ],
+    // The invitation is the one thing this walk leaves behind, so it is the one thing it takes
+    // back. Withdrawing it is also the only way the NEXT run can invite the same address again:
+    // a second invite to an address already invited is refused, and the walk would fail at the
+    // form with nothing wrong with the product.
+    cleanup: [
+      { go: '/team', as: 'back to the team screen' },
+      { click: 'button:Withdraw', as: 'withdraw the invitation this run created' },
+      { expectText: 'Invitation withdrawn', as: 'staging is as it was found' },
     ],
   },
 

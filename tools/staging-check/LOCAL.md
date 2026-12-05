@@ -155,8 +155,15 @@ widened nothing:
   both environments — so `--env local --app https://app.komtru.com` is told it aimed at production.
 - A `local` URL must be on a loopback hostname and on a port in `LOCAL_TARGETS`.
 - A `staging` URL must still be https and still be a known staging host.
-- `assertSafeRecipient` is unchanged: a walk may address only a registered persona on
-  `komtru.invalid` and the reserved `+44 20 7946 0xxx` range.
+- `assertSafeRecipient` was widened on 2026-12-05 and is now stricter in the way that matters: a
+  walk may address only a registered persona, AND only on `mailinator.com` or `komtru.invalid`, or
+  on the reserved `+44 20 7946 0xxx` range. The domain check runs even for a registered address, so
+  a real address put in the registry by mistake is still refused. Mailinator reaches nobody — the
+  inbox belongs to no person — and in exchange a walk can finally READ a persona's email
+  (`src/inbox.ts`). The inboxes are PUBLIC, so their names are unguessable; do not tidy them.
+- A local run reads no email, and an `inbox` step in a local walk will fail. `pnpm env:backend`
+  writes `MAILJET_SANDBOX=true`, so Mailjet validates the message and delivers nothing. The step
+  exists for staging walks; locally the proof of a notification is still the in-app one.
 - `guardFunding` is installed on every page: the deployment's — here, the local backend's — Paystack
   public key is read and refused unless it begins `pk_test_`, before the app can hand it to Paystack.
 - The seeder refuses to run unless the database and the API are both on loopback.

@@ -4,7 +4,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { chromium, type Browser, type BrowserContext } from '@playwright/test';
+import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 import { guardFunding, type FundingGuardReport } from './payments.ts';
 import { personaFor, type Persona } from './personas.ts';
@@ -116,6 +116,23 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
      * thought about it is exactly the walk it has to catch.
      */
     const guards: FundingGuardReport[] = [];
+    /**
+     * The page an `inbox` step reads a persona's mail on: its own context, made on first use.
+     *
+     * Its own context because an actor's is signed in to the app and must not be navigated to a
+     * third party's site mid-walk; made lazily because most walks read no mail and a context costs
+     * a page load nobody asked for. No funding guard is installed on it — `guardFunding` watches
+     * for a Paystack key the APP hands over, and Mailinator hands over nothing. Closed with the
+     * browser, in the `finally` below, like every other context.
+     */
+    let inbox: Page | undefined;
+    const inboxPage = async (): Promise<Page> => {
+      if (inbox !== undefined) return inbox;
+      const context = await browser.newContext({ viewport: DESKTOP });
+      contexts.push(context);
+      inbox = await context.newPage();
+      return inbox;
+    };
     let shotIndex = 0;
     const shoot = async (name: string, actor: Actor): Promise<string> => {
       shotIndex += 1;
@@ -187,6 +204,7 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
       // reading a PIN off their screen and another typing it into theirs. Never written to the
       // record — `describeStep` prints the slot's name and not what it holds.
       captured: new Map<string, string>(),
+      inboxPage,
     };
 
     const outcome = await runWalk(walk.steps, deps);

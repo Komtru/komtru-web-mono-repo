@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import {
   assertSafeRecipient,
   PERSONAS,
-  SAFE_LOCAL_EMAIL_DOMAIN,
+  RESERVED_EMAIL_DOMAIN,
+  SAFE_EMAIL_DOMAIN,
+  SAFE_EMAIL_DOMAINS,
   STAGING_PERSONAS,
   UnsafeRecipient,
   passwordFor,
@@ -20,7 +22,10 @@ import {
   describeStep,
   fillIn,
   fixturePath,
+  isAssertion,
   looksAddressable,
+  runWalk,
+  type Actor,
   type Step,
 } from '../src/walk.ts';
 import { NoSuchWalk, WALKS, walkFor, walksFor } from '../src/walks.ts';
@@ -128,21 +133,33 @@ describe('what a walk may upload', () => {
 
 describe('persona safety', () => {
   it('accepts a registered address and a registered number', () => {
-    expect(assertSafeRecipient('staging-check-buyer@komtru.invalid')).toBe(
-      'staging-check-buyer@komtru.invalid',
-    );
+    const buyer = personaFor('buyer');
+    expect(assertSafeRecipient(buyer.email)).toBe(buyer.email);
     expect(assertSafeRecipient('+442079460101')).toBe('+442079460101');
   });
 
   it('refuses any address outside the registry, however plausible', () => {
     expect(() => assertSafeRecipient('owner@komtru.com')).toThrow(UnsafeRecipient);
-    expect(() => assertSafeRecipient('someone-else@komtru.invalid')).toThrow(/not a persona/);
+    expect(() => assertSafeRecipient('someone-else@komtru.invalid')).toThrow(/only address a registered/);
+    // The whole reason the local parts are line noise: the friendly name is NOT one of ours.
+    expect(() => assertSafeRecipient('buyer@mailinator.com')).toThrow(UnsafeRecipient);
+    expect(() => assertSafeRecipient('komtru-buyer@mailinator.com')).toThrow(UnsafeRecipient);
     expect(() => assertSafeRecipient('+2348012345678')).toThrow(UnsafeRecipient);
+  });
+
+  it('refuses a real person’s address even if somebody puts one in the registry', () => {
+    // The domain check runs on a REGISTERED address too, so the registry alone cannot widen this.
+    const planted = { ...personaFor('buyer'), email: 'a.real.person@gmail.com' };
+    const spliced = [planted, ...PERSONAS.slice(1)];
+    expect(spliced.some((persona) => persona.email === planted.email)).toBe(true);
+    expect(() => assertSafeRecipient(planted.email)).toThrow(UnsafeRecipient);
+    expect(SAFE_EMAIL_DOMAINS).not.toContain('gmail.com');
   });
 
   it('puts every persona on a domain and a number range that cannot reach a person', () => {
     for (const persona of PERSONAS) {
-      expect(persona.email.endsWith('@komtru.invalid')).toBe(true);
+      const domain = persona.email.toLowerCase().split('@')[1];
+      expect(SAFE_EMAIL_DOMAINS, persona.id).toContain(domain);
       expect(persona.phone.startsWith('+442079460')).toBe(true);
     }
   });
@@ -281,7 +298,7 @@ describe('the local-only personas', () => {
 
   it('are on the same unreachable domain and number range as every other persona', () => {
     for (const persona of PERSONAS.filter((candidate) => candidate.localOnly === true)) {
-      expect(persona.email.endsWith('@komtru.invalid')).toBe(true);
+      expect(SAFE_EMAIL_DOMAINS, persona.id).toContain(persona.email.toLowerCase().split('@')[1]);
       expect(persona.phone.startsWith('+442079460')).toBe(true);
       expect(assertSafeRecipient(persona.email)).toBe(persona.email);
     }
@@ -323,21 +340,98 @@ describe('the local walk table', () => {
   });
 });
 
-describe('the address a local account carries', () => {
-  it('is on the one reserved domain the payment provider accepts, and only where there is one', () => {
+describe('the one address a persona carries, in both environments', () => {
+  it('is a Mailinator inbox, because the payment provider refuses a reserved TLD', () => {
+    // Confirmed against the live provider on 2026-12-05: `komtru.invalid` is answered
+    // `"email" must be a valid email`, this domain is answered "Transaction initialized".
     for (const persona of PERSONAS) {
-      if (persona.localEmail === undefined) continue;
-      expect(persona.localEmail.endsWith(`@${SAFE_LOCAL_EMAIL_DOMAIN}`), persona.id).toBe(true);
-      // The staging address is untouched: changing what a deployed account carries is the owner's.
-      expect(persona.email.endsWith('@komtru.invalid')).toBe(true);
+      expect(persona.email.endsWith(`@${SAFE_EMAIL_DOMAIN}`), persona.id).toBe(true);
+    }
+    // One address, not an environment-dependent pair: a walk that reads an inbox has to read the
+    // inbox the account really posts to.
+    expect(JSON.stringify(PERSONAS)).not.toMatch(/localEmail/);
+  });
+
+  it('has an UNGUESSABLE local part, because a public inbox is readable by anyone', () => {
+    // Staging sends real email, so a friendly name would hand a stranger every link we are sent.
+    const seen = new Set<string>();
+    for (const persona of PERSONAS) {
+      const local = persona.email.split('@')[0] ?? '';
+      const slug = local.slice(`komtru-${persona.id}-`.length);
+      expect(local.startsWith(`komtru-${persona.id}-`), persona.id).toBe(true);
+      expect(slug.length, persona.id).toBeGreaterThanOrEqual(24);
+      expect(slug, persona.id).toMatch(/^[a-z2-9]+$/);
+      // Not derived from anything: a slug a reader could work out is not a secret.
+      expect(slug).not.toContain(persona.id);
+      expect(slug).not.toContain(persona.username);
+      expect(seen.has(slug), persona.id).toBe(false);
+      seen.add(slug);
+      // Mailinator takes an inbox name of up to 50 characters.
+      expect(local.length, persona.id).toBeLessThanOrEqual(50);
     }
   });
 
-  it('is addressable by a walk, so a step may name it without being refused', () => {
-    const buyer = PERSONAS.find((persona) => persona.id === 'buyer');
-    expect(buyer?.localEmail).toBeDefined();
-    expect(assertSafeRecipient(buyer?.localEmail ?? '')).toBe(buyer?.localEmail);
-    // And nothing else on that domain is.
-    expect(() => assertSafeRecipient('someone-else@example.com')).toThrow(UnsafeRecipient);
+  it('still admits the reserved TLD, and still refuses everything else', () => {
+    expect(SAFE_EMAIL_DOMAINS).toEqual([SAFE_EMAIL_DOMAIN, RESERVED_EMAIL_DOMAIN]);
+    expect(SAFE_EMAIL_DOMAINS).not.toContain('example.com');
+    expect(() => assertSafeRecipient('staging-check-buyer@example.com')).toThrow(UnsafeRecipient);
+  });
+});
+
+describe('reading a persona’s email', () => {
+  const inboxSteps = (walk: { steps: readonly Step[]; cleanup?: readonly Step[] }): Step[] =>
+    [...walk.steps, ...(walk.cleanup ?? [])].filter((step) => 'inbox' in step);
+
+  it('is exercised by at least one walk, so the capability is used and not merely present', () => {
+    const using = [...walks, ...Object.values(LOCAL_WALKS)].filter((walk) => inboxSteps(walk).length > 0);
+    expect(using.map((walk) => walk.feature)).toContain('F-065');
+  });
+
+  it('names a persona that exists, and waits for a subject rather than for anything at all', () => {
+    for (const walk of [...walks, ...Object.values(LOCAL_WALKS)]) {
+      for (const step of inboxSteps(walk)) {
+        if (!('inbox' in step)) continue;
+        expect(
+          PERSONAS.map((persona) => persona.id),
+          walk.feature,
+        ).toContain(step.inbox);
+        expect(step.subject.trim().length, walk.feature).toBeGreaterThan(0);
+        // A link read into nowhere is a capture no step can use, which is a step doing nothing.
+        if (step.link !== undefined) expect(step.into, walk.feature).toBeTruthy();
+      }
+    }
+  });
+
+  it('is never `optional`, because a skipped inbox step is "the email never came" reported as a pass', () => {
+    for (const walk of [...walks, ...Object.values(LOCAL_WALKS)]) {
+      for (const step of inboxSteps(walk)) expect(step.optional, walk.feature).not.toBe(true);
+    }
+    expect(isAssertion({ inbox: 'buyer', subject: 'anything' })).toBe(true);
+    expect(isAssertion({ expectText: 'x' })).toBe(true);
+    expect(isAssertion({ click: 'button:x' })).toBe(false);
+  });
+
+  it('REFUSES `optional` on an assertion at run time, rather than trusting the rule to be read', () => {
+    // The runner, not the registry: a walk written tomorrow must not be able to buy a pass with it.
+    const actor: Actor = { id: 'buyer', origin: 'https://staging.komtru.com', page: {} as never };
+    return runWalk([{ inbox: 'buyer', subject: 'Confirm your email', optional: true }], {
+      actors: { buyer: actor },
+      primary: 'buyer',
+      shoot: () => Promise.resolve(''),
+    }).then((outcome) => {
+      expect(outcome.steps).toHaveLength(1);
+      expect(outcome.steps[0]?.ok).toBe(false);
+      expect(outcome.steps[0]?.skipped).toBeUndefined();
+      expect(outcome.steps[0]?.detail).toMatch(/may not be put on an assertion/);
+    });
+  });
+
+  it('says in the record which inbox was watched and for what, and never the address', () => {
+    const step: Step = { inbox: 'merchant', subject: 'You were invited', link: '(.+)', into: 'JOIN' };
+    expect(describeStep(step)).toBe(
+      'wait for the “You were invited” email to reach merchant’s inbox, and carry its link as {{JOIN}}',
+    );
+    // The local part is the only thing keeping a world-readable inbox private.
+    expect(describeStep(step)).not.toContain('@');
   });
 });

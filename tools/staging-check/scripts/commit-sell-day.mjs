@@ -42,7 +42,9 @@ const ENV_FILE = process.env.KOMTRU_BACKEND_ENV ?? path.join(BACKEND, '.env');
 
 const require = createRequire(path.join(BACKEND, 'package.json'));
 const { Client } = require('pg');
-const { PERSONAS } = await import(pathToFileURL(path.join(HERE, '../src/personas.ts')).href);
+const { PERSONAS, SAFE_EMAIL_DOMAINS, SAFE_PHONE_PREFIX } = await import(
+  pathToFileURL(path.join(HERE, '../src/personas.ts')).href
+);
 
 // --- the refusals, the same ones and in the same order as seed-local.mjs ------------------------
 
@@ -77,8 +79,12 @@ if (!password || password.length < 16) {
 const seller = personaFor('seller');
 const buyer = personaFor('buyer');
 for (const persona of [seller, buyer]) {
-  if (!persona.email.endsWith('@komtru.invalid') || !persona.phone.startsWith('+442079460')) {
-    die(`Refusing ${persona.id}: a persona must use a komtru.invalid address and a +442079460 number.`);
+  const domain = persona.email.toLowerCase().split('@')[1];
+  if (!SAFE_EMAIL_DOMAINS.includes(domain) || !persona.phone.startsWith(SAFE_PHONE_PREFIX)) {
+    die(
+      `Refusing ${persona.id}: a persona must use a ${SAFE_EMAIL_DOMAINS.join(' or ')} address and a ` +
+        `${SAFE_PHONE_PREFIX} number.`,
+    );
   }
 }
 
