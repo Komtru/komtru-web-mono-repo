@@ -3,7 +3,7 @@
 //
 // No portal endpoint takes a company id. The backend derives the company from the session, and these
 // contracts do not offer a way to say otherwise.
-import { pagedSchema } from '@komtru/shared-types';
+import { packageAdvanceTargetSchema, packageStatusSchema, pagedSchema } from '@komtru/shared-types';
 import { z } from 'zod';
 import { defineEndpoint } from './contracts.js';
 
@@ -196,4 +196,160 @@ export const listLogisticsCompanyMembers = defineEndpoint({
     query: pageQuery.extend({ status: z.enum(LOGISTICS_MEMBER_STATUSES).optional() }),
     response: pagedSchema(logisticsMemberSchema),
   },
+});
+
+// ── Packages (T-087, m2 §5a and §5b) ─────────────────────────────────────────────────────────────
+
+/**
+ * A package as either surface reads it.
+ *
+ * **No address, no item and no party's name or contact.** A courier plainly needs a pickup address
+ * in the real world, but what a third-party company may be shown of a buyer and a seller is a
+ * disclosure decision nobody has written down, so the contract carries the trade code the two
+ * sides already share and nothing more. Parked for the owner (RUN_LOG, 2026-12-05); widening it is
+ * a schema change on both sides, not a screen change.
+ */
+export const logisticsPackageSchema = z.object({
+  id: z.uuid(),
+  tradeId: z.uuid(),
+  tradeCode: z.string(),
+  companyId: z.uuid(),
+  companyName: z.string(),
+  status: packageStatusSchema,
+  /** Required at SHIPPED, null before it. */
+  trackingNumber: z.string().nullable(),
+  /** What the company said when it refused, and what the seller is told. */
+  rejectionReason: z.string().nullable(),
+  assignedOperatorId: z.uuid().nullable(),
+  requestedAt: z.string(),
+  acceptedAt: z.string().nullable(),
+  rejectedAt: z.string().nullable(),
+  pickedUpAt: z.string().nullable(),
+  packagedAt: z.string().nullable(),
+  shippedAt: z.string().nullable(),
+  deliveredAt: z.string().nullable(),
+  updatedAt: z.string(),
+});
+export type LogisticsPackage = z.infer<typeof logisticsPackageSchema>;
+
+/** One line of the pipeline's history. Append-only: a correction is another row, never an edit. */
+export const logisticsPackageEventSchema = z.object({
+  id: z.uuid(),
+  fromStatus: packageStatusSchema.nullable(),
+  toStatus: packageStatusSchema,
+  actorUserId: z.uuid().nullable(),
+  note: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type LogisticsPackageEvent = z.infer<typeof logisticsPackageEventSchema>;
+
+export const logisticsPackageDetailSchema = logisticsPackageSchema.extend({
+  history: z.array(logisticsPackageEventSchema),
+});
+export type LogisticsPackageDetail = z.infer<typeof logisticsPackageDetailSchema>;
+
+/**
+ * The portal's filter, and **strict on purpose**: a client that sends a `companyId` is refused
+ * rather than quietly having it dropped. The backend derives the company from the session, so
+ * there is nothing here to say otherwise.
+ */
+const portalPackagesQuery = z.strictObject({
+  page: z.number().int().min(1).optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+  status: packageStatusSchema.optional(),
+});
+
+export const listLogisticsPackages = defineEndpoint({
+  method: 'get',
+  path: '/logistics/packages',
+  scope: 'LOGISTICS',
+  paginated: 'page',
+  schema: { query: portalPackagesQuery, response: pagedSchema(logisticsPackageSchema) },
+});
+
+export const getLogisticsPackage = defineEndpoint({
+  method: 'get',
+  path: '/logistics/packages/:id',
+  scope: 'LOGISTICS',
+  schema: { params: idParams, response: logisticsPackageDetailSchema },
+});
+
+/**
+ * The four portal writes. Every one is `retryable`, so the client mints an Idempotency-Key and a
+ * dropped connection replays rather than moving the package twice — and asking for the stage a
+ * package already holds is answered with the package, not a 409, so a double tap by a person is
+ * harmless too. A genuine out-of-order jump is the 409.
+ */
+export const acceptLogisticsPackage = defineEndpoint({
+  method: 'post',
+  path: '/logistics/packages/:id/accept',
+  scope: 'LOGISTICS',
+  retryable: true,
+  schema: { params: idParams, response: logisticsPackageDetailSchema },
+});
+
+export const rejectLogisticsPackage = defineEndpoint({
+  method: 'post',
+  path: '/logistics/packages/:id/reject',
+  scope: 'LOGISTICS',
+  retryable: true,
+  schema: {
+    params: idParams,
+    /** The reason is required: the seller reads it and then picks another way to ship. */
+    body: z.strictObject({ reason: z.string().trim().min(3).max(500) }),
+    response: logisticsPackageDetailSchema,
+  },
+});
+
+export const advanceLogisticsPackage = defineEndpoint({
+  method: 'post',
+  path: '/logistics/packages/:id/advance',
+  scope: 'LOGISTICS',
+  retryable: true,
+  schema: {
+    params: idParams,
+    /**
+     * The stage is named, never inferred: a screen that has drifted a stage behind is told so with
+     * a 409 instead of silently advancing the package the person was not looking at. A tracking
+     * number is required at SHIPPED and refused — 422 — without one.
+     */
+    body: z.strictObject({
+      to: packageAdvanceTargetSchema,
+      trackingNumber: z.string().trim().min(3).max(80).optional(),
+    }),
+    response: logisticsPackageDetailSchema,
+  },
+});
+
+/** Its own endpoint rather than an advance target: delivery is what tells the trade it arrived. */
+export const deliverLogisticsPackage = defineEndpoint({
+  method: 'post',
+  path: '/logistics/packages/:id/deliver',
+  scope: 'LOGISTICS',
+  retryable: true,
+  schema: { params: idParams, response: logisticsPackageDetailSchema },
+});
+
+/** m2 §5a: the staff list spans every company, so here — and only here — one may be named. */
+export const listAdminLogisticsPackages = defineEndpoint({
+  method: 'get',
+  path: '/admin/logistics/packages',
+  scope: 'STAFF',
+  paginated: 'page',
+  schema: {
+    query: pageQuery.extend({
+      status: packageStatusSchema.optional(),
+      companyId: z.uuid().optional(),
+      requestedFrom: z.string().optional(),
+      requestedTo: z.string().optional(),
+    }),
+    response: pagedSchema(logisticsPackageSchema),
+  },
+});
+
+export const getAdminLogisticsPackage = defineEndpoint({
+  method: 'get',
+  path: '/admin/logistics/packages/:id',
+  scope: 'STAFF',
+  schema: { params: idParams, response: logisticsPackageDetailSchema },
 });
