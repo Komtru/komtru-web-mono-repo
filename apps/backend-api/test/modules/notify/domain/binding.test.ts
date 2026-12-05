@@ -138,6 +138,15 @@ describe("notify's identity bindings", () => {
         role: 'OPERATOR',
         channel: 'PHONE',
       },
+      'logistics.package.rejected': {
+        packageId: randomUUID(),
+        companyId: randomUUID(),
+        tradeId: randomUUID(),
+        companyName: 'Swift Couriers',
+        sellerUserId: randomUUID(),
+        tradeCode: 'KMT-90100-NG',
+        reason: 'Outside our coverage',
+      },
     };
 
     // Trade bindings resolve their audience from the database; their variables are checked against the

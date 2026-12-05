@@ -33,6 +33,22 @@ export const parkShipmentBodySchema = z.strictObject({
   vehiclePlate: z.string().trim().min(3).max(16).optional(),
 });
 
+/**
+ * X2's company branch (T-087). Just the company: there is no price, no rate and no quote anywhere
+ * in this module (m2 §11 — the delivery fee is agreed between seller and company outside Komtru),
+ * and the pickup address is the trade's own ships-from address, which the server already holds.
+ */
+export const companyShipmentBodySchema = z.strictObject({ companyId: z.uuid() });
+
+export const companyShipmentResponseSchema = z.looseObject({
+  package: z.looseObject({
+    id: z.uuid(),
+    status: z.string(),
+    companyId: z.uuid(),
+    companyName: z.string(),
+  }),
+});
+
 /** A hub exactly as the two Park responses carry it: where it is, when it is open, nothing else. */
 const parkHubSchema = z.object({
   id: z.uuid(),

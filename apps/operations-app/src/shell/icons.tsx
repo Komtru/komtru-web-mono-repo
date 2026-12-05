@@ -62,6 +62,14 @@ export const SECTION_ICONS: Record<SectionId, React.ReactNode> = {
       <path d="M12 3l8 4v10l-8 4-8-4V7l8-4zM4 7l8 4 8-4M12 11v10" />
     </Icon>
   ),
+  logistics: (
+    // A delivery van: the courier leg, as distinct from custody's parcel box.
+    <Icon>
+      <path d="M3 7h10v9H3zM13 10h4l3 3v3h-7z" />
+      <circle cx="7" cy="18" r="1.6" />
+      <circle cx="17" cy="18" r="1.6" />
+    </Icon>
+  ),
   payments: (
     <Icon>
       <rect x="3" y="6" width="18" height="12" rx="2" />

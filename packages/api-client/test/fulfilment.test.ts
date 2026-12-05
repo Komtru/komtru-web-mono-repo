@@ -7,6 +7,7 @@ import {
   reportDelivered,
   shipOptionsSchema,
   shipSelfArranged,
+  shipViaCompany,
   shipViaPark,
 } from '../src/fulfilment.js';
 
@@ -193,5 +194,58 @@ describe('the ship step endpoints (T-064)', () => {
       driverPhone: '08012345678',
       vehiclePlate: 'LSR 123 AB',
     });
+  });
+});
+
+describe('the company branch (T-087)', () => {
+  it('mirrors the route: consumer scope, keyed for retries, and the company named once', () => {
+    expect(shipViaCompany).toMatchObject({
+      method: 'post',
+      path: '/trades/:id/ship/company',
+      scope: 'CONSUMER',
+      retryable: true,
+    });
+    // The seller picks a company from `getShipOptions`. No price, no rate and no quote: what a
+    // company charges is not part of this contract (m2 §11).
+    const body = shipViaCompany.schema.body!;
+    expect(body.safeParse({ companyId: id(3) }).success).toBe(true);
+    expect(body.safeParse({ companyId: id(3), priceMinor: 5000 }).success).toBe(false);
+    expect(body.safeParse({}).success).toBe(false);
+  });
+
+  it('answers with the trade and the package the company now has to accept', async () => {
+    const { calls, client } = recording({
+      id: id(1),
+      tradeCode: 'KMT-9042800-NG',
+      shareUrl: 'https://app.komtru.com/trades/KMT-9042800-NG',
+      categoryCode: null,
+      categoryName: null,
+      standardVersion: null,
+      standardVersionId: null,
+      status: 'FUNDED',
+      statusRevision: 7,
+      initiatorRole: 'BUYER',
+      yourRole: 'SELLER',
+      awaiting: null,
+      terms: null,
+      fees: null,
+      proofMediaCount: 0,
+      sentAt: null,
+      acceptedAt: null,
+      createdAt: '2026-11-09T09:00:00.000Z',
+      package: { id: id(7), status: 'REQUESTED', companyId: id(3), companyName: 'Swift Couriers' },
+    });
+    const answer = await client.call(shipViaCompany, {
+      params: { id: id(1) },
+      body: { companyId: id(3) },
+    });
+    expect(calls[0]).toMatchObject({
+      method: 'POST',
+      url: `https://api.test/v1/trades/${id(1)}/ship/company`,
+    });
+    expect(calls[0]?.headers.get('idempotency-key')).toBeTruthy();
+    // The trade has NOT shipped: a company has only been asked, and it may still say no.
+    expect(answer.status).toBe('FUNDED');
+    expect(answer.package).toMatchObject({ status: 'REQUESTED', companyName: 'Swift Couriers' });
   });
 });

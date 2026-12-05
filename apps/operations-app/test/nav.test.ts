@@ -30,7 +30,7 @@ describe('the permission list', () => {
 });
 
 describe('the sidebar table', () => {
-  it('has the twelve sections of T-140 and T-154’s Merchant Applications, in its order', () => {
+  it('has T-140’s twelve, T-154’s Merchant Applications and T-149’s Logistics, in its order', () => {
     expect(SECTIONS.map((section) => section.label)).toEqual([
       'Work Queue',
       'Trades',
@@ -40,6 +40,9 @@ describe('the sidebar table', () => {
       'Fraud & Risk',
       'Park Hubs',
       'Parcels / Custody',
+      // T-149 sits with the other two fulfilment sections and before the money ones: a courier
+      // shipment is the alternative to a Park handover, not a kind of payment.
+      'Logistics',
       'Payments / Settlement',
       'Trust Graph',
       'Audit / Trust Trail',
@@ -69,6 +72,9 @@ describe('permission filtering', () => {
     expect(labels(held('trade.view_all'))).toEqual(['Trades']);
     // T-154: merchant applications are a sidebar item of their own, and no longer open Identity / KYB.
     expect(labels(held('merchant.application.view'))).toEqual(['Merchant Applications']);
+    // T-149: `logistics.manage` is the only key to Logistics, and it already opened Parcels / Custody.
+    expect(labels(held('logistics.manage'))).toEqual(['Parcels / Custody', 'Logistics']);
+    expect(labels(held('park.view'))).toEqual(['Park Hubs', 'Parcels / Custody']);
   });
 
   it('does not open a section for a permission that merely sounds related', () => {

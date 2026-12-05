@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { COMPANY_STATUSES } from '../domain/company.js';
 import { INVITATION_CHANNELS } from '../domain/contact.js';
 import { MEMBER_ROLES, MEMBER_STATUSES } from '../domain/membership.js';
+import { PACKAGE_STATUSES, advanceTargets } from '../domain/package.js';
 import { INVITATION_STATUSES } from '../infrastructure/postgres/schema/enums.js';
 
 const role = z.enum(MEMBER_ROLES);
@@ -114,3 +115,71 @@ export const updateMemberBody = z.union([
 
 export const invitationsQuery = pageRequestSchema.extend({ status: z.enum(INVITATION_STATUSES).optional() });
 export const invitationsResponse = pagedSchema(invitationSchema);
+
+// ── Packages (T-087, m2 §5a and §5b) ───────────────────────────────────────────────────────────────
+
+/**
+ * What a package shows. No address, no item and no party's contact: see the note on
+ * `packageColumns` in services/package.service.ts — that disclosure is parked for the owner, and
+ * shipping a payload now would be the decision, not a placeholder.
+ */
+export const packageSchema = z.strictObject({
+  id: z.uuid(),
+  tradeId: z.uuid(),
+  tradeCode: z.string(),
+  companyId: z.uuid(),
+  companyName: z.string(),
+  status: z.enum(PACKAGE_STATUSES),
+  trackingNumber: z.string().nullable(),
+  rejectionReason: z.string().nullable(),
+  assignedOperatorId: z.uuid().nullable(),
+  requestedAt: z.iso.datetime(),
+  acceptedAt: z.iso.datetime().nullable(),
+  rejectedAt: z.iso.datetime().nullable(),
+  pickedUpAt: z.iso.datetime().nullable(),
+  packagedAt: z.iso.datetime().nullable(),
+  shippedAt: z.iso.datetime().nullable(),
+  deliveredAt: z.iso.datetime().nullable(),
+  updatedAt: z.iso.datetime(),
+});
+
+export const packageEventSchema = z.strictObject({
+  id: z.uuid(),
+  fromStatus: z.enum(PACKAGE_STATUSES).nullable(),
+  toStatus: z.enum(PACKAGE_STATUSES),
+  actorUserId: z.uuid().nullable(),
+  note: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+});
+
+export const packageDetailSchema = packageSchema.extend({ history: z.array(packageEventSchema) });
+
+export const packagesResponse = pagedSchema(packageSchema);
+
+/** The portal's filter. No `companyId`: strict, so a client that sends one is told, not ignored. */
+export const portalPackagesQuery = pageRequestSchema.extend({
+  status: z.enum(PACKAGE_STATUSES).optional(),
+});
+
+/** m2 §5a: the staff list spans every company, so here — and only here — one may be named. */
+export const adminPackagesQuery = pageRequestSchema.extend({
+  status: z.enum(PACKAGE_STATUSES).optional(),
+  companyId: z.uuid().optional(),
+  requestedFrom: z.iso.datetime().optional(),
+  requestedTo: z.iso.datetime().optional(),
+});
+
+/** m2 §5b: the reason is required, and it is what the seller reads. */
+export const rejectPackageBody = z.strictObject({
+  reason: z.string().trim().min(3).max(500),
+});
+
+/**
+ * The stage asked for is explicit. Inferring "the next one" would silently advance a package the
+ * person was not looking at when their screen had drifted; naming it means a stale client is told
+ * so with a 409, which is the acceptance criterion.
+ */
+export const advancePackageBody = z.strictObject({
+  to: z.enum(advanceTargets),
+  trackingNumber: z.string().trim().min(3).max(80).optional(),
+});

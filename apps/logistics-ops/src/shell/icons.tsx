@@ -23,6 +23,14 @@ export const TEAM_ICON = (
   </Icon>
 );
 
+/** A parcel: the box's seam across the top and the fold down its front. */
+export const PACKAGES_ICON = (
+  <Icon>
+    <path d="M3.5 7.5l8.5-4 8.5 4v9l-8.5 4-8.5-4z" />
+    <path d="M3.5 7.5l8.5 4 8.5-4M12 11.5v9" />
+  </Icon>
+);
+
 export const SIGN_OUT_ICON = (
   <Icon>
     <path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" />

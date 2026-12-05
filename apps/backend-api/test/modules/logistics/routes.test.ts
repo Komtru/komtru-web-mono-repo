@@ -8,9 +8,13 @@ import type { Db } from '../../../src/db/index.js';
 import * as http from '../../../src/modules/logistics/http/controllers.js';
 import { logisticsRoutes } from '../../../src/modules/logistics/http/routes.js';
 import {
+  adminPackagesQuery,
+  advancePackageBody,
   inviteBody,
   invitationsQuery,
   membersQuery,
+  portalPackagesQuery,
+  rejectPackageBody,
   updateMemberBody,
 } from '../../../src/modules/logistics/http/validations.js';
 import type { LogisticsCrypto } from '../../../src/modules/logistics/services/member.service.js';
@@ -37,6 +41,9 @@ const ADMIN_ROUTES = [
   'GET /admin/logistics/companies/:id/members',
   'PATCH /admin/logistics/companies/:id',
   'POST /admin/logistics/companies',
+  // T-087 (m2 §5a): cross-company package visibility, read-only.
+  'GET /admin/logistics/packages',
+  'GET /admin/logistics/packages/:id',
 ];
 const PORTAL_ROUTES = [
   'DELETE /logistics/invitations/:id',
@@ -45,6 +52,21 @@ const PORTAL_ROUTES = [
   'GET /logistics/members',
   'PATCH /logistics/members/:id',
   'POST /logistics/members',
+  // T-087 (m2 §5b): the package pipeline.
+  'GET /logistics/packages',
+  'GET /logistics/packages/:id',
+  'POST /logistics/packages/:id/accept',
+  'POST /logistics/packages/:id/advance',
+  'POST /logistics/packages/:id/deliver',
+  'POST /logistics/packages/:id/reject',
+];
+
+/** The four writes of the pipeline. Every one of them must be safe to send twice. */
+const PACKAGE_WRITES = [
+  'POST /logistics/packages/:id/accept',
+  'POST /logistics/packages/:id/advance',
+  'POST /logistics/packages/:id/deliver',
+  'POST /logistics/packages/:id/reject',
 ];
 
 const logisticsActor = (role: string | null, companyId = randomUUID()) =>
@@ -82,6 +104,35 @@ describe('logistics routes (T-086, m2 §5)', () => {
     for (const label of PORTAL_ROUTES) {
       const params = route(label)?.schema.params;
       if (params) expect(params.safeParse({ id: randomUUID(), companyId }).success, label).toBe(false);
+    }
+  });
+
+  it('mints an idempotency key for every package write (T-162: every action idempotent)', () => {
+    for (const label of PACKAGE_WRITES) expect(route(label)?.retryable, label).toBe(true);
+  });
+
+  it('accepts no companyId on a portal package call, and only on the staff list', () => {
+    const companyId = randomUUID();
+    expect(portalPackagesQuery.parse({ companyId })).not.toHaveProperty('companyId');
+    expect(rejectPackageBody.safeParse({ reason: 'Out of range', companyId }).success).toBe(false);
+    expect(advancePackageBody.safeParse({ to: 'PICKED_UP', companyId }).success).toBe(false);
+    // m2 §5a is the one place a company may be named: the staff view spans all of them.
+    expect(adminPackagesQuery.parse({ companyId })).toHaveProperty('companyId', companyId);
+  });
+
+  it('requires a reason to reject, and refuses an empty or whitespace one', () => {
+    expect(rejectPackageBody.safeParse({ reason: 'Outside our coverage' }).success).toBe(true);
+    expect(rejectPackageBody.safeParse({}).success).toBe(false);
+    expect(rejectPackageBody.safeParse({ reason: '' }).success).toBe(false);
+    expect(rejectPackageBody.safeParse({ reason: '   ' }).success).toBe(false);
+  });
+
+  it('lets advance name only the three pipeline stages, never accept, reject or deliver', () => {
+    for (const to of ['PICKED_UP', 'PACKAGED', 'SHIPPED']) {
+      expect(advancePackageBody.safeParse({ to }).success, to).toBe(true);
+    }
+    for (const to of ['REQUESTED', 'ACCEPTED', 'REJECTED', 'DELIVERED']) {
+      expect(advancePackageBody.safeParse({ to }).success, to).toBe(false);
     }
   });
 

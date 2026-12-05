@@ -297,11 +297,39 @@ const LOGISTICS_TEMPLATES: unknown[] = [
     body: 'Komtru: {{companyName}} invited you to its team as {{roleLabel}}. Sign up with {{contactLabel}} to join: {{link}}',
     variables: ['companyName', 'roleLabel', 'contactLabel', 'link'],
   },
+  // T-087 (m2 §6, confirmed by the owner): "if a logistics company refuses a request, it should
+  // bounce back to the seller to use another vendor". This is the bounce. It names the reason the
+  // company gave, because a seller choosing again needs to know whether to try a different
+  // company or fix something about the parcel, and it says in as many words that their own
+  // arrangement is still available (m2 §10 keeps it permanently).
+  {
+    templateKey: 'logistics.package.rejected',
+    channel: 'IN_APP',
+    category: 'TRADE',
+    body: '{{companyName}} cannot take the shipment for {{tradeCode}}: {{reason}}. Choose another company, or arrange your own shipping.',
+    variables: ['companyName', 'tradeCode', 'reason'],
+  },
+  {
+    templateKey: 'logistics.package.rejected',
+    channel: 'EMAIL',
+    category: 'TRADE',
+    subject: '{{companyName}} cannot ship {{tradeCode}}',
+    body: '{{companyName}} has declined the shipment request for your trade {{tradeCode}}.\n\nThe reason they gave: {{reason}}\n\nNothing has gone wrong with the trade, and the buyer\u2019s money is still protected. Open the trade and choose how to ship: another logistics company, Park Hub Transit where it is available, or your own arrangement.\n\n{{link}}',
+    variables: ['companyName', 'tradeCode', 'reason', 'link'],
+  },
+  {
+    templateKey: 'logistics.package.rejected',
+    channel: 'SMS',
+    category: 'TRADE',
+    body: 'Komtru: {{companyName}} declined the shipment for {{tradeCode}} ({{reason}}). Open the trade to choose another way to ship.',
+    variables: ['companyName', 'tradeCode', 'reason'],
+  },
 ];
 
 const LOGISTICS_MAPPINGS: unknown[] = [
   { eventName: 'logistics.member.invited', templateKey: 'logistics.member.invited' },
   { eventName: 'logistics.invitation.created', templateKey: 'logistics.invitation.created' },
+  { eventName: 'logistics.package.rejected', templateKey: 'logistics.package.rejected' },
 ];
 
 /**

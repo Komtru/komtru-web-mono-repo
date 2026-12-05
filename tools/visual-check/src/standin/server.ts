@@ -54,7 +54,18 @@ import {
   parkAgentParcels,
   parkLogisticsMe,
 } from './parkAgent.ts';
-import { isCourier, logisticsInvitationsFor, logisticsMeFor, logisticsMembersFor } from './logistics.ts';
+import {
+  adminCompanies,
+  adminCompanyMembers,
+  adminPackage,
+  adminPackages,
+  isCourier,
+  logisticsInvitationsFor,
+  logisticsMeFor,
+  logisticsMembersFor,
+  logisticsPackageFor,
+  logisticsPackagesFor,
+} from './logistics.ts';
 import { disputeQueue, settlementSummary, settlements, staffDisputeFor, staffMe } from './disputesOps.ts';
 import { complianceHits, riskQueue, riskReviewFor, watchlist } from './riskOps.ts';
 import { accessTokenFor, readBearer, readRefreshToken, refreshTokenFor, type Identity } from './identity.ts';
@@ -235,6 +246,58 @@ const ROUTES: readonly Route[] = [
     path: '/logistics/invitations',
     kind: 'logistics',
     handle: (identity) => courierOnly(identity, () => ({ status: 200, body: logisticsInvitationsFor() })),
+  },
+  // T-162: the portal's package pipeline. The list is the caller's own company's, and a `companyId`
+  // in the query changes nothing — the same answer the real route gives, which is the point of
+  // serving it here. The four writes are not served (see the runbook's limits).
+  {
+    method: 'GET',
+    path: '/logistics/packages',
+    kind: 'logistics',
+    handle: (identity, _params, query) =>
+      courierOnly(identity, () => ({ status: 200, body: logisticsPackagesFor(query.get('status')) })),
+  },
+  {
+    method: 'GET',
+    path: '/logistics/packages/:id',
+    kind: 'logistics',
+    handle: (identity, params) =>
+      courierOnly(identity, () => {
+        const found = logisticsPackageFor(params['id'] ?? '');
+        // Another company's package is a 404, not a 403: the endpoint is not an existence oracle.
+        return found === null ? problem(404, 'No such package') : { status: 200, body: found };
+      }),
+  },
+  // T-149: the console's Logistics tab — partners, their rosters, and every company's packages.
+  {
+    method: 'GET',
+    path: '/admin/logistics/companies',
+    kind: 'staff',
+    handle: (_identity, _params, query) => ({ status: 200, body: adminCompanies(query.get('status')) }),
+  },
+  {
+    method: 'GET',
+    path: '/admin/logistics/companies/:id/members',
+    kind: 'staff',
+    handle: (_identity, params) => ({ status: 200, body: adminCompanyMembers(params['id'] ?? '') }),
+  },
+  {
+    method: 'GET',
+    path: '/admin/logistics/packages',
+    kind: 'staff',
+    handle: (_identity, _params, query) => ({
+      status: 200,
+      body: adminPackages(query.get('status'), query.get('companyId')),
+    }),
+  },
+  {
+    method: 'GET',
+    path: '/admin/logistics/packages/:id',
+    kind: 'staff',
+    handle: (_identity, params) => {
+      const found = adminPackage(params['id'] ?? '');
+      return found === null ? problem(404, 'No such package') : { status: 200, body: found };
+    },
   },
   // F-061: the one write the stand-in serves, so U6 can be drawn. Every arrival answers as a damaged parcel
   // the server froze, whatever the body. It is `public` only because a `public` route needs no identity; it

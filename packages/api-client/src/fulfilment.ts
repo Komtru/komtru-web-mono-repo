@@ -127,6 +127,36 @@ export const shipViaPark = defineEndpoint({
 });
 
 /**
+ * X3 (T-087): the seller asks one of the listed companies to come for the item.
+ *
+ * `companyId` is one the `COMPANY` options above carried — no price, no rate and no quote, because
+ * what a company charges is not part of this contract (m2 §11). The answer is the trade **still
+ * FUNDED**, with the package the company now has to accept or refuse: asking is not shipping, and
+ * the trade only moves when a courier really has the item. A refusal clears the wait and the ship
+ * options are offered again.
+ */
+export const companyShipmentBodySchema = z.object({ companyId: z.uuid() }).strict();
+export type CompanyShipmentBody = z.infer<typeof companyShipmentBodySchema>;
+
+export const companyShipmentSchema = tradeViewSchema.extend({
+  package: z.looseObject({
+    id: z.uuid(),
+    status: z.string(),
+    companyId: z.uuid(),
+    companyName: z.string(),
+  }),
+});
+export type CompanyShipment = z.infer<typeof companyShipmentSchema>;
+
+export const shipViaCompany = defineEndpoint({
+  method: 'post',
+  path: '/trades/:id/ship/company',
+  scope: 'CONSUMER',
+  retryable: true,
+  schema: { params: tradeParams, body: companyShipmentBodySchema, response: companyShipmentSchema },
+});
+
+/**
  * AB1 and AB2: your hub and your own PIN on a trade going through Park.
  *
  * `leg` is the reader's role's — `DROPOFF` for the seller, `PICKUP` for the buyer — and `pin` is null once

@@ -35,6 +35,9 @@ const PERMISSIONS = [
   'risk.view',
   'risk.resolve',
   'compliance.view',
+  // F-066: the Logistics tab (T-149). One persona carries every console screen's permission, so a
+  // screen's rail is the real permission-filtered rail rather than a special build.
+  'logistics.manage',
 ];
 
 export const staffMe = (): StaffMe => ({
