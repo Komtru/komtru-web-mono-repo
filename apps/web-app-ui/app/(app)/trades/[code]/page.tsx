@@ -1,7 +1,10 @@
 import type { Metadata } from 'next';
 import { AppShell } from '../../../../src/shell/AppShell';
 import { resolveMode, resolveViewer } from '../../../../src/shell/viewer';
-import { TradeByCode, typedCode } from '../../../../src/trade/TradeByCode';
+import { TradeByCode } from '../../../../src/trade/TradeByCode';
+// Not from `TradeByCode`: this is a server component, and calling a function exported from a
+// `'use client'` module throws at request time rather than failing the build.
+import { typedCode } from '../../../../src/trade/tradeCode';
 
 export const metadata: Metadata = { title: 'Trade Code' };
 
