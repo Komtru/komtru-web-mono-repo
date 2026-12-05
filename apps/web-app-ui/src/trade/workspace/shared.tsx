@@ -27,6 +27,13 @@ import { tabHref, type TradeRole } from '../workspace-state';
  */
 export const RailShowsMoney = createContext(false);
 
+/**
+ * True while the wide workspace's rail is drawing the next step and the Trade Code (DX-14). Only the
+ * agreed-and-unfunded stage has a rail of its own words rather than of money and evidence, and the body must
+ * not repeat them underneath.
+ */
+export const RailShowsNextStep = createContext(false);
+
 export interface BodyProps {
   trade: TradeView;
   role: TradeRole;

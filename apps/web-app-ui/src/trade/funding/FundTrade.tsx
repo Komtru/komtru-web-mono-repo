@@ -24,16 +24,18 @@ import {
   StatusHero,
   TermList,
   TermRow,
+  VersionTimeline,
   WarnBanner,
 } from '@komtru/ui-kit';
 import { isFundedTradeStatus } from '@komtru/shared-types';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { isProblem, naira, nairaShort, partyName, problemMessage, whenLabel } from '../format';
+import { hoursLabel, isProblem, naira, nairaShort, partyName, problemMessage, whenLabel } from '../format';
 import { ProposeWorkspace } from '../create/ProposeWorkspace';
 import { isRequestSpec } from '../create/request';
 import { readRequest } from '../create/read';
 import { ConfirmSheet, ItemSummary } from '../parts';
+import { Panel } from '../workspace/layout';
 import { channelsFor, paystackCheckout, type Checkout, type PayMethod } from './checkout';
 
 export type { Checkout } from './checkout';
@@ -443,25 +445,59 @@ function Verifying({
   onCheck: () => void;
 }): React.JSX.Element {
   const attempt = payment.attempt;
+  // DX-16: the wait on the left with the three steps of a bank confirmation, the trade's own facts beside it.
+  // A phone stacks them in the same order, so the instruction that matters — don't pay again — is still first.
   return (
-    <Frame title="Fund & Protect" back={tradeHref(trade.id)}>
-      <NodeLoader
-        className="pt-[32px]"
-        title="Verifying your payment"
-        body="Do not close the flow. Komtru is waiting for payment confirmation. Checking with Paystack — usually under 30 seconds, occasionally up to 2 minutes on a busy network."
-      />
-      {attempt !== null && (
-        <TermList aria-label="Payment" className="mt-[24px]">
-          <TermRow label="Reference">{attempt.reference}</TermRow>
-          <TermRow label="Amount">{naira(attempt.amountMinor)}</TermRow>
-          <TermRow label="Provider status">Processing</TermRow>
-          <TermRow label="Trade state">Awaiting confirmation</TermRow>
-        </TermList>
-      )}
-      <p className="mt-[6px] text-[11.5px] leading-[1.6] text-trust-gray">
-        This state is not the same as protected funds. The trade updates only after payment confirmation is
-        received. You can leave this page; the trade updates as soon as the payment is confirmed.
-      </p>
+    <Frame
+      title="Fund & Protect"
+      back={tradeHref(trade.id)}
+      side={
+        <Panel title="Trade">
+          <TermList aria-label="Payment">
+            <TermRow label="Trade">{trade.tradeCode}</TermRow>
+            {attempt !== null && <TermRow label="Reference">{attempt.reference}</TermRow>}
+            {attempt !== null && <TermRow label="Amount">{naira(attempt.amountMinor)}</TermRow>}
+            <TermRow label="Provider status">Processing</TermRow>
+            <TermRow label="Trade state">Awaiting confirmation</TermRow>
+          </TermList>
+          <p className="mt-[6px] text-[11.5px] leading-[1.6] text-trust-gray">
+            This state is not the same as protected funds. The trade updates only after payment confirmation
+            is received. You can leave this page; the trade updates as soon as the payment is confirmed.
+          </p>
+        </Panel>
+      }
+      sideLabel="This trade"
+    >
+      <Panel title="Payment status">
+        <NodeLoader
+          title="Verifying your payment"
+          body="Do not close the flow. Komtru is waiting for payment confirmation. Checking with Paystack — usually under 30 seconds, occasionally up to 2 minutes on a busy network."
+        />
+        <VersionTimeline
+          className="mt-[16px]"
+          aria-label="What happens to this payment"
+          steps={[
+            {
+              id: 'sent',
+              title: 'Payment request sent',
+              state: 'done',
+              ...(attempt === null ? {} : { detail: `Reference ${attempt.reference}` }),
+            },
+            {
+              id: 'bank',
+              title: 'Awaiting bank confirmation',
+              detail: 'Usually under 5 minutes',
+              state: 'active',
+            },
+            {
+              id: 'protected',
+              title: 'Trade updates to Protected',
+              detail: 'The seller is then notified',
+              state: 'pending',
+            },
+          ]}
+        />
+      </Panel>
       <ActionStack>
         <Button type="button" onClick={onCheck}>
           Check status
@@ -590,8 +626,57 @@ function Protected({
   const outcome = outcomeOf(trade.status);
   const paid = amount === undefined ? 'Your payment' : nairaShort(amount);
   const awaitingDispatch = trade.status === 'FUNDED' || !funded;
+  const inspection = trade.terms === null ? null : hoursLabel(trade.terms.inspectionWindowHours);
   return (
-    <Frame title="Fund & Protect" back={tradeHref(trade.id)}>
+    <Frame
+      title="Fund & Protect"
+      back={tradeHref(trade.id)}
+      sideLabel="What happens next"
+      side={
+        // DX-17: the sequence the buyer is now waiting on, beside the money. Only while the money is held:
+        // a settled or refunded trade has no "seller prepares the order" left to promise.
+        outcome === 'held' ? (
+          <Panel title="What happens next">
+            <VersionTimeline
+              aria-label="What happens next on this trade"
+              steps={[
+                {
+                  id: 'protected',
+                  title: 'Payment protected',
+                  state: 'done',
+                  ...(attempt === null || attempt.confirmedAt === null
+                    ? {}
+                    : { detail: whenLabel(attempt.confirmedAt) }),
+                },
+                {
+                  id: 'prepare',
+                  title: 'Seller prepares the order',
+                  detail: awaitingDispatch ? 'Dispatch is now allowed' : 'Already on its way',
+                  state: awaitingDispatch ? 'active' : 'done',
+                },
+                {
+                  id: 'deliver',
+                  title: 'Delivery and inspection',
+                  state: 'pending',
+                  ...(inspection === null ? {} : { detail: `${inspection} to inspect after delivery` }),
+                },
+                {
+                  id: 'confirm',
+                  title: 'You confirm',
+                  detail: 'Payment is released',
+                  state: 'pending',
+                },
+              ]}
+            />
+            <ActionStack>
+              <Button asChild>
+                <a href={tradeHref(trade.id)}>View trade</a>
+              </Button>
+            </ActionStack>
+          </Panel>
+        ) : undefined
+      }
+    >
       {outcome === 'held' && (
         <StatusHero tone="success" as="h2" title="Funds protected" className="pt-[32px]">
           {paid} is now held in escrow.
@@ -615,24 +700,26 @@ function Protected({
           where it stands.
         </StatusHero>
       )}
-      <TermList aria-label="Protected payment">
-        {amount !== undefined && (
-          <TermRow label={outcome === 'held' ? 'Protected amount' : 'Amount paid'}>{naira(amount)}</TermRow>
-        )}
-        {attempt !== null && <TermRow label="Payment reference">{attempt.reference}</TermRow>}
-        <TermRow label="Payment state">
-          {outcome === 'held'
-            ? 'Protected'
-            : outcome === 'released'
-              ? 'Released to the seller'
-              : outcome === 'cancelled'
-                ? 'Cancelled after payment'
-                : 'Refunded'}
-        </TermRow>
-        <TermRow label="Seller payout">
-          {outcome === 'held' ? 'Held until settlement' : outcome === 'released' ? 'Paid' : 'Not paid'}
-        </TermRow>
-      </TermList>
+      <Panel title="Payment">
+        <TermList aria-label="Protected payment">
+          {amount !== undefined && (
+            <TermRow label={outcome === 'held' ? 'Protected amount' : 'Amount paid'}>{naira(amount)}</TermRow>
+          )}
+          {attempt !== null && <TermRow label="Payment reference">{attempt.reference}</TermRow>}
+          <TermRow label="Payment state">
+            {outcome === 'held'
+              ? 'Protected'
+              : outcome === 'released'
+                ? 'Released to the seller'
+                : outcome === 'cancelled'
+                  ? 'Cancelled after payment'
+                  : 'Refunded'}
+          </TermRow>
+          <TermRow label="Seller payout">
+            {outcome === 'held' ? 'Held until settlement' : outcome === 'released' ? 'Paid' : 'Not paid'}
+          </TermRow>
+        </TermList>
+      </Panel>
       {payment.displayState === 'UNDER_REVIEW' && (
         <NoteBanner>
           Another payment for this trade is being checked by our team. You don&apos;t need to pay again.
@@ -696,6 +783,8 @@ function Frame({
   onBack,
   backLabel = 'Back to the trade',
   summary,
+  side,
+  sideLabel,
   children,
 }: {
   title: string;
@@ -708,6 +797,13 @@ function Frame({
    * none, the frame is the single column it always was.
    */
   summary?: React.ReactNode;
+  /**
+   * The narrower column DX-16 and DX-17 put beside the main one: the trade's facts while a payment is being
+   * verified, and what happens next once it is protected. Under the main column on a phone, beside it from
+   * `md`, in the reference's own 1.3 : 1 proportion.
+   */
+  side?: React.ReactNode;
+  sideLabel?: string;
   children: React.ReactNode;
 }): React.JSX.Element {
   const header =
@@ -716,6 +812,17 @@ function Frame({
     ) : (
       <ScreenHeader title={title} onBack={onBack} backLabel={backLabel} />
     );
+  if (side !== undefined) {
+    return (
+      <ProposeWorkspace
+        header={header}
+        decision={side}
+        {...(sideLabel === undefined ? {} : { decisionLabel: sideLabel })}
+      >
+        {children}
+      </ProposeWorkspace>
+    );
+  }
   if (summary === undefined) {
     return (
       <ScreenColumn>

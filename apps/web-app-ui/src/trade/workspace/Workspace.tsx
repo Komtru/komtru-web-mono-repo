@@ -11,7 +11,7 @@ import {
   type WorkspaceStatus,
   type WorkspaceTab,
 } from '../workspace-state';
-import { RailShowsMoney } from './shared';
+import { RailShowsMoney, RailShowsNextStep } from './shared';
 import { TAB_CONTENT } from './tabs';
 import { useViewport } from './viewport';
 import { ContextRail, EvidencePanel, MoneyPanel, StageTimeline, TradePane } from './wide';
@@ -63,33 +63,37 @@ export function Workspace({
       {wide && <TradePane key={trade.id} currentId={trade.id} currentClosed={standing.closed} />}
       <div className="min-w-0">
         <RailShowsMoney.Provider value={wide}>
-          {/* The overview is the trade itself, headed by its code; the other tabs are views of it with their own
+          {/* DX-14: on a desktop the agreed-and-unfunded stage puts its next step and its code in the rail,
+              so the body below must not draw them again. */}
+          <RailShowsNextStep.Provider value={desktop && status === 'PENDING_PAYMENT'}>
+            {/* The overview is the trade itself, headed by its code; the other tabs are views of it with their own
               titles (as the reference draws them) and a way back to it. */}
-          <ScreenHeader
-            title={overview ? trade.tradeCode : tabTitle(tab)}
-            backHref={overview ? '/trades' : tabHref(trade.id, 'overview')}
-            backLabel={overview ? 'Back to your trades' : 'Back to the trade'}
-          />
-          {overview && (
-            <TradeRow
-              amount={trade.terms === null ? '—' : nairaShort(trade.terms.itemAmountMinor)}
-              status={standing.chip}
-              {...(name === undefined && item === undefined
-                ? {}
-                : {
-                    counterparty: {
-                      name: [item, name].filter((part): part is string => part !== undefined).join(' · '),
-                      initials: initialsOf((name ?? item ?? '').replace(/^@/, '')),
-                    },
-                  })}
-              {...(standing.stage === undefined ? {} : { stage: standing.stage })}
-              className="mb-[14px]"
+            <ScreenHeader
+              title={overview ? trade.tradeCode : tabTitle(tab)}
+              backHref={overview ? '/trades' : tabHref(trade.id, 'overview')}
+              backLabel={overview ? 'Back to your trades' : 'Back to the trade'}
             />
-          )}
-          <TabNav aria-label="Trade views" items={tabItems(trade.id)} current={tab} />
-          {/* On a tablet the money is read before the actions under it, so it sits with the tabs, not at the foot. */}
-          {tablet && <MoneyPanel trade={trade} status={status} className="mb-[14px]" />}
-          {TAB_CONTENT[tab]({ trade, status, role: trade.yourRole })}
+            {overview && (
+              <TradeRow
+                amount={trade.terms === null ? '—' : nairaShort(trade.terms.itemAmountMinor)}
+                status={standing.chip}
+                {...(name === undefined && item === undefined
+                  ? {}
+                  : {
+                      counterparty: {
+                        name: [item, name].filter((part): part is string => part !== undefined).join(' · '),
+                        initials: initialsOf((name ?? item ?? '').replace(/^@/, '')),
+                      },
+                    })}
+                {...(standing.stage === undefined ? {} : { stage: standing.stage })}
+                className="mb-[14px]"
+              />
+            )}
+            <TabNav aria-label="Trade views" items={tabItems(trade.id)} current={tab} />
+            {/* On a tablet the money is read before the actions under it, so it sits with the tabs, not at the foot. */}
+            {tablet && <MoneyPanel trade={trade} status={status} className="mb-[14px]" />}
+            {TAB_CONTENT[tab]({ trade, status, role: trade.yourRole })}
+          </RailShowsNextStep.Provider>
         </RailShowsMoney.Provider>
         {desktop && overview && (
           <div className="mt-[16px]">

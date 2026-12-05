@@ -39,6 +39,7 @@ import { BuyerChoose } from './create/BuyerChoose';
 import { isRequestShaped, isRequestSpec, isSellerOffer } from './create/request';
 import { SellerRequest } from './create/SellerRequest';
 import { ProofUpload } from './ProofUpload';
+import { CounterComparison } from './terms/CounterComparison';
 import { TradeExpired } from './terms/TradeExpired';
 import { TradeCancelled } from './cancel/TradeCancelled';
 import { WithdrawalRecorded } from './lifecycle/WithdrawalRecorded';
@@ -138,6 +139,9 @@ function TradeState({ trade, tab }: { trade: TradeView; tab: WorkspaceTab }): Re
 
 function AnswerProposal({ trade }: { trade: TradeView }): React.JSX.Element {
   const selling = trade.yourRole === 'SELLER';
+  // A version past the first that the OTHER side wrote: a counter the reader has to answer (DX-13).
+  const counter =
+    trade.terms !== null && trade.terms.versionNumber > 1 && trade.terms.proposedByRole !== trade.yourRole;
   const accept = useAcceptTrade();
   const decline = useDeclineTrade();
   // The standard this trade froze, by its own id: still the one it froze after a newer one is published.
@@ -195,8 +199,15 @@ function AnswerProposal({ trade }: { trade: TradeView }): React.JSX.Element {
 
   return (
     // DX-12 and TX-08: the offer and who it is from on the left, the response beside it; a phone stacks them.
+    // DX-13 is the same screen once the version on offer is a counter to the reader: the terms become a
+    // three-way comparison, and the title says what arrived.
     <ProposeWorkspace
-      header={<ScreenHeader title={selling ? 'New Request' : 'Review terms'} backHref="/trades" />}
+      header={
+        <ScreenHeader
+          title={counter ? 'Counter-proposal received' : selling ? 'New Request' : 'Review terms'}
+          backHref="/trades"
+        />
+      }
       decision={
         <>
           <div className="mt-[16px] md:mt-0">
@@ -257,14 +268,17 @@ function AnswerProposal({ trade }: { trade: TradeView }): React.JSX.Element {
       }
     >
       <NoteBanner>
-        {selling
-          ? 'A buyer wants this from you. Review the terms, then accept, change them or decline.'
-          : 'A seller proposed these terms. Review them, then accept, change them or decline.'}
+        {counter
+          ? `The ${selling ? 'buyer' : 'seller'} changed the terms. Review the differences before you respond.`
+          : selling
+            ? 'A buyer wants this from you. Review the terms, then accept, change them or decline.'
+            : 'A seller proposed these terms. Review them, then accept, change them or decline.'}
       </NoteBanner>
       <ItemSummary trade={trade} />
       <PartyHeader trade={trade} />
-      <SectionLabel>{selling ? "Buyer's proposed terms" : 'Terms of this trade'}</SectionLabel>
-      <TermsRows trade={trade} />
+      {/* DX-13: once a counter is on screen the terms are read as a comparison, not as one list. The
+          component falls back to that list on its own when there is nothing to compare. */}
+      <CounterComparison trade={trade} />
       <ConfirmSheet
         open={declining}
         title="Decline this request"
