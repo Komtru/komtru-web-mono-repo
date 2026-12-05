@@ -250,6 +250,18 @@ describe('One company (OP-68)', () => {
     expect(screen.getByText(/not the partner portal/)).toBeTruthy();
   });
 
+  it('offers no way to rename or disable Park, and says why (owner decision, 2026-12-05)', async () => {
+    // The backend refuses this company with a 409, so a control here would exist only to be
+    // refused. Park is pinned first on every seller's ship step.
+    serve();
+    renderWithQuery(<LogisticsCompanyDetail companyId={PARK_ID} />);
+    expect(await screen.findByText(/cannot be renamed or disabled from the console/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Disable this company' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Enable this company' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save the name' })).toBeNull();
+    expect(screen.queryByLabelText('Company name')).toBeNull();
+  });
+
   it('says so when there is no such company', async () => {
     serve([SWIFT]);
     renderWithQuery(<LogisticsCompanyDetail companyId={PARK_ID} />);

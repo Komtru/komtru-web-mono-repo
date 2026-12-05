@@ -482,6 +482,68 @@ describe.runIf(infraEnabled)('logistics portal (T-086)', () => {
         .set(bearer(staffToken));
       expect(roster.status).toBe(200);
     });
+
+    // Owner decision, 2026-12-05: "The default logistics company cannot be disabled or renamed
+    // from the console." Park is pinned first on every seller's ship step (design §7.1), so one
+    // operator with `logistics.manage` could otherwise take Komtru's own hub network out of the
+    // product in a single click, with no reason recorded and no second approver.
+    describe('the default company cannot be disabled or renamed (owner decision, 2026-12-05)', () => {
+      const patchPark = (token: string, body: object) =>
+        request(app).patch(`/v1/admin/logistics/companies/${PARK_COMPANY_ID}`).set(bearer(token)).send(body);
+
+      it('refuses a disable, a rename and both together with a 409, and changes nothing', async () => {
+        const staff = await seedMember(t, app, { roles: ['OPERATIONS_ADMIN'], mfa: true });
+        const staffToken = await staffSession(app, staff);
+
+        for (const body of [
+          { status: 'DISABLED' },
+          { name: 'Not Park' },
+          { name: 'Not Park', status: 'DISABLED' },
+          // Re-enabling is refused too: the guard is on the company, not on the direction.
+          { status: 'ENABLED' },
+        ]) {
+          const refused = await patchPark(staffToken, body);
+          expect(refused.status, JSON.stringify(body)).toBe(409);
+          expect(bodyOf<Problem>(refused).code, JSON.stringify(body)).toBe('DEFAULT_COMPANY_PROTECTED');
+        }
+
+        const { rows } = await t
+          .app()
+          .query<{ name: string; status: string }>(
+            `SELECT name, status::text AS status FROM logistics.logistics_companies WHERE id = $1`,
+            [PARK_COMPANY_ID],
+          );
+        expect(rows[0]).toMatchObject({ name: 'Komtru Park', status: 'ENABLED' });
+      });
+
+      it('leaves no audit row and no event behind for a refusal', async () => {
+        const staff = await seedMember(t, app, { roles: ['OPERATIONS_ADMIN'], mfa: true });
+        const staffToken = await staffSession(app, staff);
+        expect((await patchPark(staffToken, { status: 'DISABLED' })).status).toBe(409);
+
+        const audit = await t
+          .app()
+          .query(`SELECT 1 FROM identity.identity_audit_log WHERE action LIKE 'LOGISTICS_COMPANY_%'`);
+        expect(audit.rows).toHaveLength(0);
+        const outbox = await t
+          .app()
+          .query(`SELECT 1 FROM platform.outbox WHERE aggregate_id = $1`, [PARK_COMPANY_ID]);
+        expect(outbox.rows).toHaveLength(0);
+      });
+
+      it('still lets staff rename and disable an ordinary company', async () => {
+        const staff = await seedMember(t, app, { roles: ['OPERATIONS_ADMIN'], mfa: true });
+        const staffToken = await staffSession(app, staff);
+        const companyId = await insertCompany(t, 'Swift Couriers');
+
+        const renamed = await request(app)
+          .patch(`/v1/admin/logistics/companies/${companyId}`)
+          .set(bearer(staffToken))
+          .send({ name: 'Swifter Couriers', status: 'DISABLED' });
+        expect(renamed.status).toBe(200);
+        expect(renamed.body).toMatchObject({ name: 'Swifter Couriers', status: 'DISABLED' });
+      });
+    });
   });
 
   describe('isolation (m2 §15)', () => {

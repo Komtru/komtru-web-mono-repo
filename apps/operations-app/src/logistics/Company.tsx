@@ -79,7 +79,32 @@ function Roster({ company }: { company: Company }): React.JSX.Element {
   );
 }
 
+/**
+ * Rename, enable, disable — except for the default company, which has none of them (owner
+ * decision, 2026-12-05).
+ *
+ * `PATCH /admin/logistics/companies/:id` refuses the default company with a 409, so a name box and
+ * a Disable button here would exist only to come back refused. Park is pinned first on every
+ * seller's ship step (design §7.1): taking it off is a platform change, reviewed, not one click by
+ * whoever happens to hold `logistics.manage`.
+ */
 function Actions({ company }: { company: Company }): React.JSX.Element {
+  if (company.isDefault) {
+    return (
+      <Panel heading="Actions">
+        <Banner tone="info">
+          This is Park, Komtru’s own hub network and the default company. It is offered first on every
+          seller’s ship step, so it cannot be renamed or disabled from the console — Komtru would be taking
+          its own delivery network out of the product for everybody at once. Changing Park is a platform
+          change, not a console action.
+        </Banner>
+      </Panel>
+    );
+  }
+  return <CompanyActions company={company} />;
+}
+
+function CompanyActions({ company }: { company: Company }): React.JSX.Element {
   const [name, setName] = useState(company.name);
   const rename = useLogisticsAction(logisticsCalls.update);
   const flip = useLogisticsAction(logisticsCalls.update);
@@ -111,12 +136,6 @@ function Actions({ company }: { company: Company }): React.JSX.Element {
           ? 'Disabling stops Komtru offering this company on the ship step. It is not a deletion: it keeps the packages it already has, and its couriers can still sign in to the portal and finish them.'
           : 'Enabling puts this company back on the ship step, so sellers can choose it again.'}
       </p>
-      {company.isDefault && (
-        <Banner tone="info" className="mt-[10px]">
-          This is Park, Komtru’s own hub network and the default company. Disabling it takes Park off the ship
-          step for every seller.
-        </Banner>
-      )}
       <Button
         type="button"
         disabled={flip.isPending}
