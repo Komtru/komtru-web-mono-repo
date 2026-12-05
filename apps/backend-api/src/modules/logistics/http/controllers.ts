@@ -32,6 +32,7 @@ import {
   listPackages,
   readPackageDetail,
   rejectPackage,
+  revealPackageContact,
 } from '../services/package.service.js';
 import type { LogisticsActor } from '../services/audit.js';
 import {
@@ -51,6 +52,7 @@ import type {
   onboardBody,
   portalPackagesQuery,
   rejectPackageBody,
+  revealContactBody,
   updateCompanyBody,
   updateMemberBody,
 } from './validations.js';
@@ -380,6 +382,36 @@ export const portalAdvancePackageHandler = (
 
 export const portalDeliverPackageHandler = (deps: LogisticsHttpDeps, actor: Actor, packageId: string) =>
   portalPackageWrite(deps, actor, (tx, portal) => deliverPackage(tx, portal, packageId, new Date()));
+
+/**
+ * The party's number for the step the courier is on (owner decision, 2026-12-05).
+ *
+ * Checked as a **change** rather than as a read — `packageCompany(…, true)` — so a disabled
+ * company is refused. That is deliberate: a disabled company cannot move the package either, so
+ * there is no step for it to be on, and a company Komtru has turned off should not keep collecting
+ * the numbers of people it can no longer serve. It also writes an audit row, which is a change by
+ * any honest reading.
+ */
+export function portalRevealContactHandler(
+  deps: LogisticsHttpDeps,
+  actor: Actor,
+  req: Request,
+  packageId: string,
+  body: z.output<typeof revealContactBody>,
+) {
+  const member = portalMember(actor);
+  const db = deps.db();
+  return (async () => {
+    await packageCompany(db, member, true);
+    return db.transaction((tx) =>
+      revealPackageContact(
+        tx,
+        { companyId: member.companyId, userId: member.userId },
+        { packageId, step: body.step, audit: actingAs('MEMBER', member.userId, actor, req) },
+      ),
+    );
+  })();
+}
 
 // ── Packages, staff side (m2 §5a): every company, read only ───────────────────────────────────────
 

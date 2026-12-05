@@ -19,6 +19,7 @@ import {
   listLogisticsPackages,
   onboardLogisticsCompany,
   rejectLogisticsPackage,
+  revealLogisticsPackageContact,
   updateLogisticsCompany,
   updateLogisticsMember,
 } from '../src/logistics.js';
@@ -92,8 +93,58 @@ describe('the logistics endpoints', () => {
   });
 });
 
+/** A package as the backend now answers it. The working set: the company has accepted the job. */
+const WORKING = {
+  disclosure: 'WORKING',
+  pickup: {
+    city: 'Ikeja',
+    state: 'Lagos',
+    streetLine: '12 Allen Avenue',
+    landmark: 'Beside the bank',
+    firstName: 'Chidi',
+  },
+  delivery: {
+    city: 'Jos',
+    state: 'Plateau',
+    streetLine: '5 Rukuba Road',
+    landmark: 'Near the market',
+    firstName: 'Ada',
+  },
+  item: { size: 'Medium', description: 'Apple iPhone 15' },
+};
+
+/** The board: a package still waiting to be taken on. The city, the size, and nobody's name. */
+const BOARD = {
+  disclosure: 'BOARD',
+  pickup: { city: 'Ikeja', state: 'Lagos', streetLine: null, landmark: null, firstName: null },
+  delivery: { city: 'Jos', state: 'Plateau', streetLine: null, landmark: null, firstName: null },
+  item: { size: 'Medium', description: null },
+};
+
+const packageFixture = (overrides: object) => ({
+  id,
+  tradeId: id,
+  tradeCode: 'KMT-9042800-NG',
+  companyId: id,
+  companyName: 'Swift Couriers',
+  status: 'REQUESTED',
+  trackingNumber: null,
+  rejectionReason: null,
+  assignedOperatorId: null,
+  requestedAt: '2026-12-01T09:00:00.000Z',
+  acceptedAt: null,
+  rejectedAt: null,
+  pickedUpAt: null,
+  packagedAt: null,
+  shippedAt: null,
+  deliveredAt: null,
+  updatedAt: '2026-12-01T09:00:00.000Z',
+  history: [],
+  ...overrides,
+});
+
 describe('the package endpoints (T-087)', () => {
-  it('declare the six routes the pipeline needs, every write keyed for retries', () => {
+  it('declare the routes the pipeline needs, every write keyed for retries', () => {
     const table = [
       listLogisticsPackages,
       getLogisticsPackage,
@@ -101,6 +152,7 @@ describe('the package endpoints (T-087)', () => {
       rejectLogisticsPackage,
       advanceLogisticsPackage,
       deliverLogisticsPackage,
+      revealLogisticsPackageContact,
       listAdminLogisticsPackages,
       getAdminLogisticsPackage,
     ].map((e) => `${e.method.toUpperCase()} ${e.path} ${e.scope}${e.retryable ? ' retryable' : ''}`);
@@ -111,6 +163,9 @@ describe('the package endpoints (T-087)', () => {
       'POST /logistics/packages/:id/reject LOGISTICS retryable',
       'POST /logistics/packages/:id/advance LOGISTICS retryable',
       'POST /logistics/packages/:id/deliver LOGISTICS retryable',
+      // F-066's reveal is deliberately NOT retryable: the gate would store a phone number to
+      // replay, and a second look at a number should leave a second line in the Trust Trail.
+      'POST /logistics/packages/:id/contact LOGISTICS',
       'GET /admin/logistics/packages STAFF',
       'GET /admin/logistics/packages/:id STAFF',
     ]);
@@ -140,6 +195,7 @@ describe('the package endpoints (T-087)', () => {
 
   it('reads a package detail with its status history', async () => {
     const detail = {
+      ...WORKING,
       id,
       tradeId: id,
       tradeCode: 'KMT-9042800-NG',
@@ -173,14 +229,51 @@ describe('the package endpoints (T-087)', () => {
     const answer = await client.call(getLogisticsPackage, { params: { id } });
     expect(answer.status).toBe('SHIPPED');
     expect(answer.history[0]?.toStatus).toBe('SHIPPED');
-    // Nothing about the people or the place: that disclosure is the owner's to decide (parked).
-    expect(JSON.stringify(answer)).not.toMatch(/address|buyer|seller|phone|item/i);
+    // The working set a courier needs (owner decision, 2026-12-05)...
+    expect(answer.pickup.streetLine).toBe('12 Allen Avenue');
+    expect(answer.delivery.firstName).toBe('Ada');
+    expect(answer.item.description).toBe('Apple iPhone 15');
+    // ...and never a number. There is no field for one; a number is its own call, one step at a time.
+    // Matched as a JSON key: "iPhone 15" is a legitimate item description and is not a phone number.
+    expect(JSON.stringify(answer)).not.toContain('"phone"');
+  });
+
+  it('shows a package on the board the city and the size, and nothing that names anybody', async () => {
+    const fetch = vi.fn(() => Promise.resolve(json(packageFixture(BOARD))));
+    const client = createApiClient({ baseUrl: 'https://api.test/v1', fetch });
+    const answer = await client.call(getLogisticsPackage, { params: { id } });
+    expect(answer.disclosure).toBe('BOARD');
+    expect(answer.pickup.city).toBe('Ikeja');
+    expect(answer.pickup.streetLine).toBeNull();
+    expect(answer.item.description).toBeNull();
+  });
+
+  it('names the step a number is asked for, and answers one person and one number', async () => {
+    const body = revealLogisticsPackageContact.schema.body!;
+    expect(body.safeParse({ step: 'PICKUP' }).success).toBe(true);
+    expect(body.safeParse({ step: 'DELIVERY' }).success).toBe(true);
+    expect(body.safeParse({ step: 'BOTH' }).success).toBe(false);
+    expect(body.safeParse({}).success).toBe(false);
+
+    const fetch = vi.fn(() =>
+      Promise.resolve(json({ step: 'PICKUP', firstName: 'Chidi', phone: '+2348031112222' })),
+    );
+    const client = createApiClient({ baseUrl: 'https://api.test/v1', fetch });
+    const answer = await client.call(revealLogisticsPackageContact, {
+      params: { id },
+      body: { step: 'PICKUP' },
+    });
+    expect(answer).toEqual({ step: 'PICKUP', firstName: 'Chidi', phone: '+2348031112222' });
+    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    // Not retryable: no key, so a second look really is a second request.
+    expect(new Headers(init.headers).get('Idempotency-Key')).toBeNull();
   });
 
   it('keys each write so a double tap is the same move, not a second one', async () => {
     const fetch = vi.fn(() =>
       Promise.resolve(
         json({
+          ...WORKING,
           id,
           tradeId: id,
           tradeCode: 'KMT-9042800-NG',

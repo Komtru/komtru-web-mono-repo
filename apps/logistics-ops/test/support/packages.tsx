@@ -31,7 +31,46 @@ export const ME: LogisticsMe = {
 
 export const disabled = (): LogisticsMe => ({ ...ME, company: { ...ME.company, status: 'DISABLED' } });
 
+/**
+ * What the backend discloses at each level (owner decision, 2026-12-05). A fixture built from
+ * `disclosureAt` cannot accidentally hand a suite a street address on the board, which is the
+ * mistake these fixtures exist to make impossible.
+ */
+export const disclosureAt = (status: LogisticsPackage['status']) =>
+  status === 'REQUESTED' || status === 'REJECTED'
+    ? {
+        disclosure: 'BOARD' as const,
+        pickup: {
+          city: 'Ikeja',
+          state: 'Lagos',
+          streetLine: null,
+          landmark: null,
+          firstName: null,
+        },
+        delivery: { city: 'Jos', state: 'Plateau', streetLine: null, landmark: null, firstName: null },
+        item: { size: 'Medium', description: null },
+      }
+    : {
+        disclosure: 'WORKING' as const,
+        pickup: {
+          city: 'Ikeja',
+          state: 'Lagos',
+          streetLine: '12 Allen Avenue',
+          landmark: 'Beside the bank',
+          firstName: 'Chidi',
+        },
+        delivery: {
+          city: 'Jos',
+          state: 'Plateau',
+          streetLine: '5 Rukuba Road',
+          landmark: 'Near the market',
+          firstName: 'Ada',
+        },
+        item: { size: 'Medium', description: 'Apple iPhone 15' },
+      };
+
 export const pkg = (n: number, over: Partial<LogisticsPackage> = {}): LogisticsPackage => ({
+  ...disclosureAt(over.status ?? 'REQUESTED'),
   id: id(100 + n),
   tradeId: id(200 + n),
   tradeCode: `KT-000${String(n)}-AA`,

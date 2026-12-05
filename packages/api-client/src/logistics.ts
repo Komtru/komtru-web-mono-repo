@@ -3,7 +3,16 @@
 //
 // No portal endpoint takes a company id. The backend derives the company from the session, and these
 // contracts do not offer a way to say otherwise.
-import { packageAdvanceTargetSchema, packageStatusSchema, pagedSchema } from '@komtru/shared-types';
+import {
+  packageAdvanceTargetSchema,
+  packageContactSchema,
+  packageContactStepSchema,
+  packageDisclosureLevelSchema,
+  packageItemSchema,
+  packagePlaceSchema,
+  packageStatusSchema,
+  pagedSchema,
+} from '@komtru/shared-types';
 import { z } from 'zod';
 import { defineEndpoint } from './contracts.js';
 
@@ -201,15 +210,27 @@ export const listLogisticsCompanyMembers = defineEndpoint({
 // ── Packages (T-087, m2 §5a and §5b) ─────────────────────────────────────────────────────────────
 
 /**
- * A package as either surface reads it.
+ * A package as either surface reads it (owner decision, 2026-12-05).
  *
- * **No address, no item and no party's name or contact.** A courier plainly needs a pickup address
- * in the real world, but what a third-party company may be shown of a buyer and a seller is a
- * disclosure decision nobody has written down, so the contract carries the trade code the two
- * sides already share and nothing more. Parked for the owner (RUN_LOG, 2026-12-05); widening it is
- * a schema change on both sides, not a screen change.
+ * Two levels, named by `disclosure`:
+ *
+ *   * `BOARD` — the package is still `REQUESTED` (or was refused). A company deciding whether to
+ *     take the job sees the **city** at each end and the **item size**, and nothing that names
+ *     anybody: `streetLine`, `landmark`, `firstName` and the item description are all null.
+ *   * `WORKING` — the company has accepted. Both addresses, a short item description and each
+ *     party's **first name**, which is the whole of what was decided: never a surname, never a
+ *     name taken from identity's KYC record.
+ *
+ * **There is no phone number here at any level, and no field for one.** Numbers are answered one
+ * step at a time by `revealLogisticsPackageContact`, and only while the courier is on that step.
  */
 export const logisticsPackageSchema = z.object({
+  disclosure: packageDisclosureLevelSchema,
+  /** The seller's end: where the parcel is collected. */
+  pickup: packagePlaceSchema,
+  /** The buyer's end: where it is going. */
+  delivery: packagePlaceSchema,
+  item: packageItemSchema,
   id: z.uuid(),
   tradeId: z.uuid(),
   tradeCode: z.string(),
@@ -328,6 +349,29 @@ export const deliverLogisticsPackage = defineEndpoint({
   scope: 'LOGISTICS',
   retryable: true,
   schema: { params: idParams, response: logisticsPackageDetailSchema },
+});
+
+/**
+ * The party's phone number for the step the courier is on (owner decision, 2026-12-05): the
+ * seller's while the package is `ACCEPTED` and waiting to be collected, the buyer's while it is
+ * `SHIPPED` and out for delivery. Any other stage — including after the step is over — is a 409
+ * `CONTACT_NOT_AVAILABLE`.
+ *
+ * A call rather than a field, because "revealed only at the pickup and the delivery step" cannot be
+ * said by a payload that carries the number at rest. Not `retryable`, unlike the four writes: the
+ * idempotency gate would store a phone number to replay it, and a second look at a number should
+ * leave a second line in the Trust Trail rather than a silent replay of the first.
+ */
+export const revealLogisticsPackageContact = defineEndpoint({
+  method: 'post',
+  path: '/logistics/packages/:id/contact',
+  scope: 'LOGISTICS',
+  retryable: false,
+  schema: {
+    params: idParams,
+    body: z.strictObject({ step: packageContactStepSchema }),
+    response: packageContactSchema,
+  },
 });
 
 /** m2 §5a: the staff list spans every company, so here — and only here — one may be named. */

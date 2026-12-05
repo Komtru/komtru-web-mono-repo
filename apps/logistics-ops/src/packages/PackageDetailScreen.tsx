@@ -16,16 +16,20 @@ import {
 import Link from 'next/link';
 import { useState } from 'react';
 import { AdvanceAction, RequestDecision } from './actions';
+import { ContactReveal } from './contact';
 import { usePackageDetail } from './hooks';
 import { usePackagesLive } from './live';
 import { useOnline } from './online';
 import {
   STATUS_CHIP,
   STATUS_LABEL,
+  addressLines,
+  contactStepFor,
   formatStamp,
   historyEvents,
   isTerminal,
   pipelineStages,
+  placeSummary,
   type Notice,
   type Stage,
 } from './pipeline';
@@ -43,9 +47,11 @@ export interface PackageDetailScreenProps {
  * screen that has drifted a stage behind is answered with a 409 and told what the package actually
  * is, instead of silently moving a package the person was not looking at.
  *
- * The payload carries no address, no item and no party's name or contact. That is said on the
- * screen rather than papered over: a courier who expects a pickup address here would otherwise
- * think the portal was broken.
+ * What it shows of the two people depends on the stage, and the screen says which (owner decision,
+ * 2026-12-05): the city at each end and the item size while the job is only requested, the two
+ * addresses, a short item description and each party's first name once it has been accepted. A
+ * phone number is never on this screen at rest — it is asked for, one step at a time, by
+ * `ContactReveal`.
  */
 export function PackageDetailScreen({ me, id }: PackageDetailScreenProps): React.JSX.Element {
   const query = usePackageDetail(id);
@@ -120,6 +126,8 @@ function Loaded({
   const companyDisabled = me.company.status === 'DISABLED';
   const stages = pipelineStages(item);
   const finished = isTerminal(item.status);
+  const working = item.disclosure === 'WORKING';
+  const contactStep = contactStepFor(item.status);
 
   return (
     <>
@@ -131,10 +139,25 @@ function Loaded({
           <Chip tone={STATUS_CHIP[item.status]}>{STATUS_LABEL[item.status]}</Chip>
         </div>
         <p className="m-0 mt-[8px] text-[12px] leading-[1.5] text-slate">
-          This is everything Komtru shares with a logistics company about a trade: the code the buyer and
-          seller already use, the stage, and when each stage happened. It does not carry a pickup address, the
-          item, or either party’s name or contact — talk to Komtru with the code above.
+          {working
+            ? 'You have this job, so Komtru shows you what you need to run it: both addresses, what the parcel is, and each person’s first name. Their phone number appears when you are at that step, and not before.'
+            : 'While a job is only requested, Komtru shows the towns it runs between and how big the parcel is. The addresses and the people appear the moment you accept it.'}
         </p>
+      </Card>
+
+      <SectionLabel>The journey</SectionLabel>
+      <Card className="mb-[14px]">
+        <div className="grid gap-[14px] md:grid-cols-2">
+          <Leg heading="Collect from" place={item.pickup} working={working} />
+          <Leg heading="Deliver to" place={item.delivery} working={working} />
+        </div>
+        <TermList aria-label="The parcel" className="mt-[14px]">
+          <TermRow label="Item size">{item.item.size ?? 'Not given'}</TermRow>
+          {working && <TermRow label="What it is">{item.item.description ?? 'Not given'}</TermRow>}
+        </TermList>
+        {contactStep !== null && !companyDisabled && (
+          <ContactReveal id={item.id} step={contactStep} onNotice={onNotice} />
+        )}
       </Card>
 
       <SectionLabel>Pipeline</SectionLabel>
@@ -192,6 +215,42 @@ function Loaded({
 
       <Timeline heading="History" events={historyEvents(item.history)} empty="Nothing yet." />
     </>
+  );
+}
+
+/**
+ * One end of the journey. On the board it is the town and nothing else, and it says so — a blank
+ * where an address will be is how a courier concludes the portal is broken.
+ */
+function Leg({
+  heading,
+  place,
+  working,
+}: {
+  heading: string;
+  place: LogisticsPackageDetail['pickup'];
+  working: boolean;
+}): React.JSX.Element {
+  const lines = addressLines(place);
+  return (
+    <div>
+      <p className="m-0 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate">{heading}</p>
+      {working ? (
+        <>
+          <p className="m-0 mt-[4px] text-[13px] leading-[1.5] text-midnight-text">
+            {lines.length > 0 ? lines.join(', ') : 'No address on this trade'}
+          </p>
+          <p className="m-0 mt-[2px] text-[12px] text-slate">{place.firstName ?? 'No name given'}</p>
+        </>
+      ) : (
+        <>
+          <p className="m-0 mt-[4px] text-[13px] leading-[1.5] text-midnight-text">
+            {placeSummary(place) ?? 'Not given'}
+          </p>
+          <p className="m-0 mt-[2px] text-[12px] text-slate">Full address on accept</p>
+        </>
+      )}
+    </div>
   );
 }
 

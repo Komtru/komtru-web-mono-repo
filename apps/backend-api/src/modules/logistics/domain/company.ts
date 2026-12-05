@@ -12,6 +12,23 @@ export type CompanyStatus = (typeof COMPANY_STATUSES)[number];
 export const PARK_COMPANY_ID = '7a3c0f00-0000-4000-8000-000000000001';
 export const PARK_COMPANY_NAME = 'Komtru Park';
 
+/**
+ * Whether the console may change this company at all (owner decision, 2026-12-05).
+ *
+ * > The default logistics company cannot be disabled or renamed from the console.
+ *
+ * Park is pinned first on every seller's ship step (design §7.1), so disabling it takes Komtru's
+ * own hub network out of the product for every seller at once — and `requestPackage` already
+ * refuses Park as a company, so the row exists to be *offered*, not to be administered. One
+ * operator with `logistics.manage` could do it in a click, with no reason recorded and no second
+ * approver, which is exactly the shape of change that should not be one click.
+ *
+ * The guard is on the company and not on the direction: a re-enable is refused too, because a
+ * console that can turn it back on is a console somebody will try to turn it off from first.
+ * Whatever Park's row needs is a migration, reviewed, not a PATCH.
+ */
+export const isProtectedCompany = (company: { isDefault: boolean }): boolean => company.isDefault;
+
 /** A company name as staff type it: trimmed, with inner runs of whitespace collapsed. */
 export const normaliseCompanyName = (raw: string): string => raw.trim().replace(/\s+/g, ' ');
 

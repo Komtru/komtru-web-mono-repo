@@ -3,7 +3,8 @@
 import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/index.js';
 import { publish } from '../../../platform/events/publish.js';
-import { normaliseCompanyName, type CompanyStatus } from '../domain/company.js';
+import { ApiError } from '../../../platform/errors.js';
+import { isProtectedCompany, normaliseCompanyName, type CompanyStatus } from '../domain/company.js';
 import type { InviteContact } from '../domain/contact.js';
 import { logisticsCompanyCreated, logisticsCompanyUpdated } from '../domain/events.js';
 import type { MemberStatus } from '../domain/membership.js';
@@ -98,12 +99,30 @@ export async function listCompanies(
   return { items: rows.map(toCompanyView), page: input.page, limit: input.limit, total };
 }
 
+const defaultCompanyProtected = (name: string): ApiError =>
+  new ApiError(
+    409,
+    'DEFAULT_COMPANY_PROTECTED',
+    `${name} cannot be changed from here`,
+    'Park is Komtru’s own hub network and is offered first on every seller’s ship step, so it cannot be renamed or disabled from the console. Changing it is a deliberate platform change, not a console action.',
+    undefined,
+    { reason: 'DEFAULT_COMPANY' },
+  );
+
+/**
+ * Rename a company, or enable or disable it for new packages.
+ *
+ * **The default company is refused outright** (owner decision, 2026-12-05): the guard is the first
+ * thing after the lock, before the UPDATE, the event and the audit row, so a refusal leaves nothing
+ * at all behind. See `isProtectedCompany` for why one click is the wrong amount of ceremony for it.
+ */
 export async function updateCompany(
   db: Db,
   input: { companyId: string; name?: string; status?: CompanyStatus; actor: LogisticsActor },
 ): Promise<CompanyView> {
   return db.transaction(async (tx) => {
     const before = await lockCompany(tx, input.companyId);
+    if (isProtectedCompany(before)) throw defaultCompanyProtected(before.name);
     const previousStatus = (
       await tx
         .select({ status: logisticsCompanies.status })

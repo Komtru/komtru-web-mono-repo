@@ -78,6 +78,10 @@ describe.runIf(infraEnabled)('the package routes (T-087)', () => {
       ['post', `/v1/logistics/packages/${id}/reject`, { reason: 'Not ours' }],
       ['post', `/v1/logistics/packages/${id}/advance`, { to: 'PICKED_UP' }],
       ['post', `/v1/logistics/packages/${id}/deliver`, {}],
+      // F-066's reveal (owner decision, 2026-12-05). It is in this list and not beside it: the
+      // route that answers a phone number is the last one that may be allowed to tell a company
+      // whether another company's package exists.
+      ['post', `/v1/logistics/packages/${id}/contact`, { step: 'PICKUP' }],
     ] as const;
 
   const send = (method: 'get' | 'post', path: string, body: unknown, token?: string) => {

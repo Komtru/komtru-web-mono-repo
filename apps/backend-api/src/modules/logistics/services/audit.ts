@@ -15,6 +15,13 @@ export const LOGISTICS_AUDIT = {
   INVITATION_WITHDRAWN: 'LOGISTICS_INVITATION_WITHDRAWN',
   MEMBER_ROLE_CHANGED: 'LOGISTICS_MEMBER_ROLE_CHANGED',
   MEMBER_REMOVED: 'LOGISTICS_MEMBER_REMOVED',
+  /**
+   * A party's phone number was shown to a courier at the pickup or the delivery step (owner
+   * decision, 2026-12-05). The one audited *read* in this module: a disclosure of somebody's
+   * number is a thing that happened to them, and the Trust Trail should be able to say who saw it.
+   * The number is never in the row — only that it was shown.
+   */
+  CONTACT_REVEALED: 'LOGISTICS_CONTACT_REVEALED',
 } as const;
 export type LogisticsAuditAction = (typeof LOGISTICS_AUDIT)[keyof typeof LOGISTICS_AUDIT];
 
