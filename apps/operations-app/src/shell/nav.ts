@@ -1,5 +1,5 @@
 // The console's navigation, as data: the sections of the OP-01 sidebar, each with the permission that
-// opens it. Twelve from T-140, and "Merchant Applications" from T-154.
+// opens it. Twelve from T-140, "Merchant Applications" from T-154 and "Logistics" from T-149.
 //
 // Hiding an item is a courtesy, not the boundary. The backend checks the permission on every call a
 // section makes; what this table buys is that a KYC analyst is not shown a Payments section they
@@ -18,6 +18,7 @@ export const SECTION_IDS = [
   'risk',
   'hubs',
   'custody',
+  'logistics',
   'payments',
   'trust-graph',
   'audit',
@@ -93,6 +94,15 @@ export const SECTIONS: readonly Section[] = [
     href: '/custody',
     summary: 'Parcels in custody, handovers in progress and shipment exceptions.',
     permissions: ['logistics.manage', 'park.view'],
+  },
+  {
+    // Beside the other two fulfilment sections and before the money ones: shipping through a courier
+    // company is the alternative to a Park handover, not a kind of payment.
+    id: 'logistics',
+    label: 'Logistics',
+    href: '/logistics',
+    summary: 'The courier companies that carry Trades, and every package they are moving.',
+    permissions: ['logistics.manage'],
   },
   {
     id: 'payments',
