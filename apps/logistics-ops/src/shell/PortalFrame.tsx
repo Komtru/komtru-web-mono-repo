@@ -7,12 +7,12 @@ import { useEffect } from 'react';
 import { appSpec } from '../app-config';
 import { destinationFor, parkUrl } from '../auth/park';
 import { companyNotice } from '../team/roster';
-import { SIGN_OUT_ICON, TEAM_ICON } from './icons';
+import { PACKAGES_ICON, SIGN_OUT_ICON, TEAM_ICON } from './icons';
 import { SECTIONS, type SectionId } from './nav';
 import { signOut } from './sign-out';
 import { useLogisticsViewer, type LogisticsViewer } from './viewer';
 
-const ICONS: Record<SectionId, React.ReactNode> = { team: TEAM_ICON };
+const ICONS: Record<SectionId, React.ReactNode> = { packages: PACKAGES_ICON, team: TEAM_ICON };
 
 const FOOTER_ITEM =
   'flex min-h-[36px] w-full items-center justify-center gap-[10px] rounded-[7px] border-none bg-transparent px-0 py-0 text-[10px] whitespace-nowrap text-slate hover:bg-surface-secondary lg:justify-start lg:px-[10px]';

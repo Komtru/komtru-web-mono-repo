@@ -33,6 +33,12 @@ export function Providers({ children }: { children: React.ReactNode }): React.JS
     <KomtruProviders
       config={{ apiUrl: config.apiUrl, socketUrl: config.socketUrl }}
       session={null}
+      // The refresh cookie is not readable to a page, so this layout cannot mint a socket token.
+      // The socket therefore connects as the access token the HTTP client already holds, once the
+      // first call has produced one, and each refreshed one is forwarded to the gateway. Without
+      // this the package board would have no push channel at all and would live on its 30s
+      // fallback read (T-162, `src/packages/live.ts`).
+      socketFollowsSession
       onSessionEnded={onSessionEnded}
     >
       {children}
