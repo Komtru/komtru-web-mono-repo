@@ -7,11 +7,11 @@ behind it is [`BUILD_PLAN.md`](BUILD_PLAN.md). The unit of work is the feature, 
 thing in an app.
 
 ```
-MVP   ██████████████████················  36/67   (54%)
-Total ███████████████···················  36/84   (43%)
+MVP   ████████████████████··············  39/67   (58%)
+Total ████████████████··················  39/84   (46%)
 ```
 
-31 MVP features left, 17 deferred past it.
+28 MVP features left, 17 deferred past it.
 
 ## Backend done, UI outstanding
 
@@ -36,7 +36,7 @@ None.
 | Sell on Komtru                          | 0    | 4     | 0        | 1         |
 | Account, trust & support                | 2    | 5     | 2        | 3         |
 | TrustOps console                        | 3    | 11    | 3        | 7         |
-| Park network                            | 0    | 5     | 0        | 5         |
+| Park network                            | 3    | 5     | 3        | 5         |
 | Logistics partner                       | 0    | 2     | 0        | 2         |
 | Desktop & tablet journeys               | 0    | 8     | 0        | 6         |
 | Launch & assurance (not a user journey) | 5    | 10    | 5        | 8         |
@@ -54,6 +54,8 @@ None.
 | F-052   | Fraud signals and restrictions                                  | TrustOps console                        | yes |
 | F-053   | Settlement operations, chargebacks and reconciliation           | TrustOps console                        | yes |
 | F-054   | Directory, roles, approvals and impersonation                   | TrustOps console                        | yes |
+| F-063   | Park fees, handover log, hub tools and stock count              | Park network                            | yes |
+| F-064   | Park network oversight in TrustOps                              | Park network                            | yes |
 | F-065   | Logistics companies, teams and the partner portal               | Logistics partner                       | yes |
 | F-068   | Desktop: propose, agree and fund                                | Desktop & tablet journeys               | yes |
 | F-069   | Desktop: fulfil, deliver, inspect and complete                  | Desktop & tablet journeys               | yes |
@@ -85,9 +87,6 @@ None.
 | F-053   | Settlement operations, chargebacks and reconciliation           | TrustOps console                        | yes |
 | F-054   | Directory, roles, approvals and impersonation                   | TrustOps console                        | yes |
 | F-055   | Audit, compliance and the trust trail                           | TrustOps console                        | yes |
-| F-060   | Apply to run a Park hub and have it approved                    | Park network                            | yes |
-| F-061   | Log an arrival, inspect and hold an item in custody             | Park network                            | yes |
-| F-062   | Safe handover at the hub                                        | Park network                            | yes |
 | F-063   | Park fees, handover log, hub tools and stock count              | Park network                            | yes |
 | F-064   | Park network oversight in TrustOps                              | Park network                            | yes |
 | F-065   | Logistics companies, teams and the partner portal               | Logistics partner                       | yes |
