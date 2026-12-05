@@ -18,18 +18,53 @@ export function Frame({
   title,
   id,
   wide = false,
+  aside,
+  asideLabel,
   children,
 }: {
   title: string;
   id: string;
   /** Lets the screen use a tablet's and a desktop's width. The sheets are drawn for a phone and stay in its column. */
   wide?: boolean;
+  /**
+   * The second column of a wide screen (DX-24, DX-25; owner direction 2026-11-22): beside the content from tablet up,
+   * sticky, and after it on a phone, so the reading order is the same at every width. Only drawn when `wide`.
+   */
+  aside?: React.ReactNode;
+  /** What the second column is called for assistive technology. */
+  asideLabel?: string;
   children: React.ReactNode;
 }): React.JSX.Element {
   const Column = wide ? TradeColumn : ScreenColumn;
+  const header = <ScreenHeader title={title} backHref={tradeHref(id)} backLabel="Back to the trade" />;
+  if (wide && aside !== undefined) {
+    return (
+      <Column>
+        {header}
+        <div className="md:grid md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:items-start md:gap-[20px] lg:gap-[28px]">
+          <div className="min-w-0">{children}</div>
+          <section
+            {...(asideLabel === undefined ? {} : { 'aria-label': asideLabel })}
+            className="mt-[16px] min-w-0 md:sticky md:top-[16px] md:mt-0"
+          >
+            {aside}
+          </section>
+        </div>
+      </Column>
+    );
+  }
+  if (wide) {
+    // A wide screen with one column reads as a readable centred column, not a bar across a desktop window.
+    return (
+      <Column>
+        {header}
+        <div className="mx-auto md:max-w-[640px]">{children}</div>
+      </Column>
+    );
+  }
   return (
     <Column>
-      <ScreenHeader title={title} backHref={tradeHref(id)} backLabel="Back to the trade" />
+      {header}
       {children}
     </Column>
   );
