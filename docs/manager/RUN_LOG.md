@@ -278,6 +278,28 @@ cost and to find work to resume.
   - Should the trade view return the Buyer Protection Fee rate, so V1 can print "(1.5%)" as drawn? Today it shows
     only the amount.
 
+- **F-068, four questions from the desktop propose-and-fund build (2026-12-05). One is a money rule; none was guessed.**
+  - **Does the amount a buyer funds include a delivery charge?** The reference's own create wizard has the seller
+    set one (DX-10B: "Delivery charge ₦2,500 — you set this. The buyer sees it before accepting") and totals it into
+    "Total due on funding ₦461,280.00", and DX-15's order summary shows "Delivery ₦3,500" above "Total to protect".
+    **`config/fees.yaml` has no delivery charge**, the trade read carries no delivery amount, and the payment
+    intent charges item price + buyer protection fee only. Shipped the documented default — item + protection fee,
+    no delivery line — because inventing a charge the platform never collects would misstate what is protected.
+    If delivery belongs in escrow it is a fees-config entry, a column and a change to the funded amount, and it is
+    yours to say.
+  - **The platform has no funding deadline (open gap O1), so DX-14 cannot draw the reference's countdown.** The
+    reference titles the panel "Fund within 6 hours" and ticks down "Funding window · 05:58:12 remaining". A trade
+    has no `funding_deadline_at` and nothing sweeps `PENDING_PAYMENT` to `EXPIRED`. The panel ships as "Your next
+    step" with no clock. Either the deadline becomes real (a column, a worker sweep, a notification) or the
+    reference drops the countdown; drawing one over a rule nobody enforces is the worse of the three.
+  - **Where should a counter-proposal be answered?** The reference puts DX-13 at `/requests/90428/counter`; it ships
+    at `/trade/:id`, where a party already lands when it is their turn. A second URL for one decision is a second
+    place to keep in step. Say if the reference's route is wanted.
+  - **Two screens need reads the API does not have, and both are the seller's view of a buyer's offer (DX-12).**
+    The reference compares the offer against the seller's own listing, and shows the buyer's reputation (identity,
+    completed trades, fulfilment rate, disputes). Nothing joins a trade to the listing it came from, and there is
+    no counterparty-reputation read. Both are backend features, not drawings; neither was faked.
+
 ## 2026-11-06 13:45 WAT — setup (interactive session, not a manager run)
 
 - Plan: Pro. Usage at setup: 5h 58%, week 32%.
