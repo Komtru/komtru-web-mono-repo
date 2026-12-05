@@ -154,6 +154,29 @@ describe.runIf(infraEnabled)('ship step (T-064)', () => {
       const [park] = (await getShipOptions(deps(), { userId: trade.seller, tradeId: trade.tradeId })).options;
       expect(park).toMatchObject({ available: false, reason: { side: 'SHIPS_FROM' } });
     });
+
+    // The seller has already asked a courier. The trade is still FUNDED and the dispatch guard is
+    // still open — nothing has moved yet — so the options are still computed and still returned.
+    // What changes is that the answer now says a request is outstanding, because a screen that is
+    // only told the options has no way to know and offers the choice over again on a reload.
+    it('reports the live package when a company has already been asked', async () => {
+      world.companies = [{ id: 'c-gig', name: 'GIG Logistics', isDefault: false }];
+      world.livePackage = { packageId: 'pkg-1', companyId: 'c-gig', status: 'REQUESTED' };
+      const trade = await tradeAt(t, 'FUNDED');
+      const result = await getShipOptions(deps(), { userId: trade.seller, tradeId: trade.tradeId });
+      expect(result.requested).toEqual({ packageId: 'pkg-1', companyId: 'c-gig', status: 'REQUESTED' });
+      // Still a full list: a rejection frees the trade, and then these are the ways on offer again.
+      expect(result.options.map((o) => o.kind)).toEqual(['PARK', 'COMPANY', 'SELF_ARRANGED']);
+    });
+
+    it('reports no live package when no courier has been asked', async () => {
+      // `world` is shared across this describe and the test above leaves a package in it; each
+      // test states the world it needs rather than relying on the one before it.
+      world.livePackage = undefined;
+      const trade = await tradeAt(t, 'FUNDED');
+      const result = await getShipOptions(deps(), { userId: trade.seller, tradeId: trade.tradeId });
+      expect(result.requested).toBeNull();
+    });
   });
 
   describe('self-arranged shipping (X2)', () => {

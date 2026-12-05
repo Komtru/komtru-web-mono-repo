@@ -48,6 +48,8 @@ export interface FakeWorld {
     }
   >;
   clock: { now: Date };
+  /** What the logistics port answers when asked whether a courier has already been asked. */
+  livePackage: { packageId: string; companyId: string; status: string } | undefined;
   /** What the park port answers when asked whether this trade already has a parcel. */
   parkParcel: { parcelId: string; status: string; live: boolean } | undefined;
 }
@@ -58,6 +60,7 @@ export const newWorld = (): FakeWorld => ({
   companies: [],
   files: new Map(),
   clock: { now: new Date() },
+  livePackage: undefined,
   parkParcel: undefined,
 });
 
@@ -87,7 +90,7 @@ export const fulfilmentDeps = (t: TestDatabase, world: FakeWorld): FulfilmentDep
   logistics: {
     enabledCompanies: () => Promise.resolve(world.companies),
     requestPackage: () => Promise.reject(new Error('fulfilment-support: no logistics company in this world')),
-    livePackageForTrade: () => Promise.resolve(undefined),
+    livePackageForTrade: () => Promise.resolve(world.livePackage),
   },
   // T-093's port. These suites only ever ask the coverage question; the two write paths are proved
   // against the real park module in test/modules/park, because a stub of them would agree with itself.

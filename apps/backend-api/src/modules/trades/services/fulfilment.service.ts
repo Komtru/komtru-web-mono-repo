@@ -105,6 +105,13 @@ export type ShipOptionsView = {
   tradeId: string;
   tradeCode: string;
   options: ShipOption[];
+  /**
+   * The courier already asked, or null. The dispatch guard is the trade's STATUS, and a requested
+   * package does not change it — the trade stays FUNDED because nothing has moved — so without
+   * this field a screen reloaded after the choice has no way to tell and offers the choice again.
+   * The options stay listed beside it: a rejection frees the trade, and then they are live again.
+   */
+  requested: { packageId: string; companyId: string; status: string } | null;
 };
 
 /**
@@ -126,10 +133,11 @@ export async function getShipOptions(
     const shipsFromCityId = cityOf(terms.shipsFromAddress);
     const cityIds = [...new Set([deliveryCityId, shipsFromCityId].filter((id): id is string => id !== null))];
 
-    const [names, serviceable, companies] = await Promise.all([
+    const [names, serviceable, companies, requested] = await Promise.all([
       cityIds.length ? deps.cities(tx, cityIds) : Promise.resolve([]),
       cityIds.length ? deps.park.serviceableCityIds(tx, cityIds) : Promise.resolve(new Set<string>()),
       deps.logistics.enabledCompanies(tx),
+      deps.logistics.livePackageForTrade(tx, trade.id),
     ]);
     const coverage = (id: string | null): CityCoverage | null =>
       id === null
@@ -143,6 +151,7 @@ export async function getShipOptions(
     return {
       tradeId: trade.id,
       tradeCode: trade.tradeCode,
+      requested: requested ?? null,
       options: buildShipOptions({
         companies,
         coverage: { delivery: coverage(deliveryCityId), shipsFrom: coverage(shipsFromCityId) },

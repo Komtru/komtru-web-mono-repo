@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // F-026: Ship Order (Seller-3), its locked state (X1) and the evidence form (X2). Which options exist is the
-// platform's answer: the Park branch (F-062) and the seller's own arrangement are built, a courier company is not.
+// platform's answer; this screen draws the list it is given and works out nothing itself. All three branches
+// are built: Park (F-062), a logistics company (F-066) and the seller's own arrangement.
 import { ProblemError } from '@komtru/api-client';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -83,6 +84,20 @@ const serve = (trade: unknown, more: Record<string, unknown> = {}) =>
 
 const show = () => renderWithApi(api.call, <ShipOrder id={id(1)} />);
 
+/**
+ * The screen with the seller's own arrangement chosen.
+ *
+ * Since F-066 the ship step opens on the chooser — every way the platform listed, including the
+ * ones it says are unavailable — so a test about the waybill form has to make that choice first,
+ * exactly as a seller does. It used to land on the form directly whenever Park was unavailable.
+ */
+const showForm = async () => {
+  const rendered = show();
+  fireEvent.click(await screen.findByLabelText(/Arrange it myself/));
+  await screen.findByLabelText('Waybill number');
+  return rendered;
+};
+
 const fill = (container: HTMLElement) => {
   fireEvent.change(screen.getByLabelText('Waybill number'), { target: { value: 'KT-883192' } });
   fireEvent.change(screen.getByLabelText('Driver or rider phone'), { target: { value: '08012345678' } });
@@ -113,13 +128,14 @@ describe('X1: dispatch locked until escrow is funded', () => {
 });
 
 describe('Seller-3 and X2: ship it yourself, with proof', () => {
-  it('asks for the four pieces of evidence, offers no Park, and keeps Mark as shipped shut until all are given', async () => {
+  it('asks for the four pieces of evidence, and keeps Mark as shipped shut until all are given', async () => {
     serve(workspaceTrade('FUNDED', 'SELLER'));
-    const { container } = show();
-    expect(await screen.findByLabelText('Waybill number')).toBeTruthy();
+    const { container } = await showForm();
+    expect(screen.getByLabelText('Waybill number')).toBeTruthy();
     expect(screen.getByText('Funds are protected. Ship to release them to you.')).toBeTruthy();
     expect(screen.getByText('Apple iPhone 13 Pro')).toBeTruthy();
-    // Park is not available in this trade's city, so no option is drawn for it and nothing mentions a hub PIN.
+    // The chooser offered Park and said why it was refused; once the seller has picked their own
+    // arrangement the form is about that arrangement only, and nothing here mentions a hub PIN.
     expect(screen.queryByText(/Park/)).toBeNull();
     expect(screen.queryByText(/PIN|handover/i)).toBeNull();
     const submit = screen.getByRole<HTMLButtonElement>('button', { name: 'Mark as shipped' });
@@ -133,8 +149,7 @@ describe('Seller-3 and X2: ship it yourself, with proof', () => {
     serve(workspaceTrade('FUNDED', 'SELLER'), {
       'POST /trades/:id/ship/self-arranged': workspaceTrade('SHIPPED', 'SELLER'),
     });
-    const { container } = show();
-    await screen.findByLabelText('Waybill number');
+    const { container } = await showForm();
     fill(container);
     await waitFor(() => {
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Mark as shipped' }).disabled).toBe(false);
@@ -176,8 +191,7 @@ describe('Seller-3 and X2: ship it yourself, with proof', () => {
         'Attach your own finished photo upload of the waybill receipt, not used anywhere else.',
       ),
     });
-    const { container } = show();
-    await screen.findByLabelText('Waybill number');
+    const { container } = await showForm();
     fill(container);
     await waitFor(() => {
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Mark as shipped' }).disabled).toBe(false);
@@ -191,8 +205,7 @@ describe('Seller-3 and X2: ship it yourself, with proof', () => {
     serve(workspaceTrade('FUNDED', 'SELLER'), {
       'POST /files/upload-url': problem('INTERNAL', 500),
     });
-    const { container } = show();
-    await screen.findByLabelText('Waybill number');
+    const { container } = await showForm();
     fill(container);
     expect(await screen.findByText(/receipt\.jpg didn’t upload/)).toBeTruthy();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Mark as shipped' }).disabled).toBe(true);
@@ -264,8 +277,7 @@ const withErrors = (code: string, httpStatus: number, errors: { path: string; me
 describe('checks the evidence the way the platform does, before sending it', () => {
   it('names a phone number the platform would refuse, and keeps shipping shut', async () => {
     serve(workspaceTrade('FUNDED', 'SELLER'));
-    const { container } = show();
-    await screen.findByLabelText('Waybill number');
+    const { container } = await showForm();
     fill(container);
     const phone = screen.getByLabelText<HTMLInputElement>('Driver or rider phone');
     fireEvent.change(phone, { target: { value: '12345' } });
@@ -286,8 +298,7 @@ describe('checks the evidence the way the platform does, before sending it', () 
 
   it('names a plate the platform would refuse, and a waybill with characters it does not allow', async () => {
     serve(workspaceTrade('FUNDED', 'SELLER'));
-    const { container } = show();
-    await screen.findByLabelText('Waybill number');
+    const { container } = await showForm();
     fill(container);
     const plate = screen.getByLabelText<HTMLInputElement>('Vehicle registration plate');
     fireEvent.change(plate, { target: { value: '#!' } });
@@ -306,8 +317,7 @@ describe('checks the evidence the way the platform does, before sending it', () 
         { path: 'driverPhone', message: 'Enter the driver or rider phone number' },
       ]),
     });
-    const { container } = show();
-    await screen.findByLabelText('Waybill number');
+    const { container } = await showForm();
     fill(container);
     await waitFor(() => {
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Mark as shipped' }).disabled).toBe(false);
@@ -379,16 +389,14 @@ describe('after shipping: report delivery', () => {
 describe('the receipt picker', () => {
   it('names the file it would remove, and announces an upload in progress', async () => {
     serve(workspaceTrade('FUNDED', 'SELLER'));
-    const { container } = show();
-    await screen.findByLabelText('Waybill number');
+    const { container } = await showForm();
     fill(container);
     expect(await screen.findByRole('button', { name: /^Remove\s*receipt\.jpg$/ })).toBeTruthy();
   });
 
   it('reports a failed upload as an alert', async () => {
     serve(workspaceTrade('FUNDED', 'SELLER'), { 'POST /files/upload-url': problem('INTERNAL', 500) });
-    const { container } = show();
-    await screen.findByLabelText('Waybill number');
+    const { container } = await showForm();
     fill(container);
     expect((await screen.findByRole('alert')).textContent).toContain('receipt.jpg');
   });
@@ -508,5 +516,104 @@ describe('X2: shipping through a Park hub', () => {
     expect(await screen.findByText('How will you send it?')).toBeTruthy();
     fireEvent.click(screen.getByLabelText(/Arrange it myself/));
     expect(await screen.findByLabelText('Waybill number')).toBeTruthy();
+  });
+});
+
+// ------------------------------------------------------------------------------------------------
+// F-066: the seller's half of ship-to-company, and the chooser that leads to it.
+//
+// The defect these hold: a seller whose cities no Park hub covers was shown the self-arranged form
+// and nothing else — no Park row, no courier row — because the chooser only rendered when Park was
+// available and a COMPANY option was dropped on the floor. The server has always sent all three.
+// ------------------------------------------------------------------------------------------------
+
+const GIG = { kind: 'COMPANY', companyId: id(31), name: 'GIG Logistics', available: true };
+
+/** Park refused for this trade's cities, one courier on offer, and the seller's own arrangement. */
+const WITH_COMPANY = { ...OPTIONS, options: [OPTIONS.options[0], GIG, OPTIONS.options[1]] };
+
+const serveCompany = (more: Record<string, unknown> = {}, options: unknown = WITH_COMPANY) =>
+  serve(workspaceTrade('FUNDED', 'SELLER'), { 'GET /trades/:id/ship-options': options, ...more });
+
+describe('F-066: every way to ship is shown, available or not', () => {
+  it('draws Park disabled with the platform’s reason instead of hiding it, and lists the courier', async () => {
+    serveCompany();
+    const { container } = show();
+    expect(await screen.findByText('How will you send it?')).toBeTruthy();
+    const park = screen.getByLabelText<HTMLInputElement>(/Through a Park hub/);
+    expect(park.disabled).toBe(true);
+    expect(screen.getByText("Park isn't available in Ikeja yet")).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(/GIG Logistics/).disabled).toBe(false);
+    expect(screen.getByLabelText<HTMLInputElement>(/Arrange it myself/).disabled).toBe(false);
+    // The form is behind the choice now, not in front of it.
+    expect(screen.queryByLabelText('Waybill number')).toBeNull();
+    await expectNoAxeViolations(container, SHELL_RULES);
+  });
+
+  it('cannot be talked into Park when the platform refused it: clicking sends nothing', async () => {
+    serveCompany();
+    show();
+    fireEvent.click(await screen.findByLabelText(/Through a Park hub/));
+    // Still the chooser, and no hub list was ever asked for.
+    expect(screen.getByText('How will you send it?')).toBeTruthy();
+    expect(callsTo(api.call, 'GET', '/park/coverage/cities/:cityId/hubs')).toHaveLength(0);
+  });
+
+  it('asks the company the seller picked, by id, and says the trade has not shipped', async () => {
+    serveCompany({
+      'POST /trades/:id/ship/company': {
+        ...workspaceTrade('FUNDED', 'SELLER'),
+        package: { id: id(41), status: 'REQUESTED', companyId: id(31), companyName: 'GIG Logistics' },
+      },
+    });
+    const { container } = show();
+    fireEvent.click(await screen.findByLabelText(/GIG Logistics/));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask GIG Logistics to collect it' }));
+
+    expect(await screen.findByText('Waiting for GIG Logistics')).toBeTruthy();
+    expect(callsTo(api.call, 'POST', '/trades/:id/ship/company')[0]?.body).toEqual({ companyId: id(31) });
+    // Asking is not shipping: the item is still with the seller until a courier has it.
+    expect(screen.queryByText(/Marked as shipped/)).toBeNull();
+    await expectNoAxeViolations(container, SHELL_RULES);
+  });
+
+  it('shows the wait on a reload, rather than offering the choice all over again', async () => {
+    serveCompany(
+      {},
+      {
+        ...WITH_COMPANY,
+        requested: { packageId: id(41), companyId: id(31), status: 'REQUESTED' },
+      },
+    );
+    show();
+    expect(await screen.findByText('Waiting for GIG Logistics')).toBeTruthy();
+    expect(screen.queryByText('How will you send it?')).toBeNull();
+    expect(screen.queryByLabelText('Waybill number')).toBeNull();
+  });
+
+  it('uses the platform’s words when it refuses the company, and keeps the seller on the choice', async () => {
+    serveCompany({
+      'POST /trades/:id/ship/company': problem(
+        'COMPANY_UNAVAILABLE',
+        409,
+        'GIG Logistics is not taking shipments right now. Choose another company, or arrange your own shipping.',
+      ),
+    });
+    show();
+    fireEvent.click(await screen.findByLabelText(/GIG Logistics/));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask GIG Logistics to collect it' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('not taking shipments right now');
+    expect(screen.queryByText('Waiting for GIG Logistics')).toBeNull();
+  });
+
+  it('lets the seller change their mind before asking anyone', async () => {
+    serveCompany();
+    show();
+    fireEvent.click(await screen.findByLabelText(/GIG Logistics/));
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose another way' }));
+    expect(await screen.findByText('How will you send it?')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/Arrange it myself/));
+    expect(await screen.findByLabelText('Waybill number')).toBeTruthy();
+    expect(callsTo(api.call, 'POST', '/trades/:id/ship/company')).toHaveLength(0);
   });
 });

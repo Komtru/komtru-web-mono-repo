@@ -17,6 +17,7 @@ import {
   useReportDelivered,
   useShipOptions,
   useShipSelfArranged,
+  useShipViaCompany,
   useShipViaPark,
   useTrade,
 } from '@komtru/api-client/react';
@@ -47,6 +48,7 @@ import { ItemSummary } from '../parts';
 import { waybillHref, trackHref } from '../workspace-state';
 import { Deadline } from '../workspace/shared';
 import { checkPhone, checkPlate, checkWaybill, normalisePlate } from './evidence';
+import { ShipMethodChoice, type ShipMethod } from './ShipMethodChoice';
 import { useViewportTier, type ViewportTier } from './viewport';
 
 /** Before the escrow is funded the seller is told to wait (X1); the platform's dispatch guard says the same. */
@@ -250,9 +252,11 @@ function ShipForm({ trade }: { trade: TradeView }): React.JSX.Element {
   const [uploading, setUploading] = useState(false);
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [problem, setProblem] = useState<string | undefined>(undefined);
-  // Which way the seller is shipping. Undefined until they choose, and only ever asked when Park is on offer:
-  // with one way available there is nothing to choose between.
-  const [method, setMethod] = useState<'PARK' | 'SELF_ARRANGED' | undefined>(undefined);
+  // Which way the seller is shipping. Undefined until they choose, and the choice is ALWAYS asked:
+  // the options the platform refuses are part of the answer to "how can I send this?", so they are
+  // shown and disabled rather than left out. Before F-066 this was only asked when Park happened to
+  // be available, which is why an unserved city went straight to the self-arranged form.
+  const [method, setMethod] = useState<ShipMethod | undefined>(undefined);
   const tier = useContext(Tier);
   // The checklist's ticks live here, above the wide and phone layouts, so a resize does not clear them.
   const [ticked, setTicked] = useState<readonly string[]>([]);
@@ -285,12 +289,34 @@ function ShipForm({ trade }: { trade: TradeView }): React.JSX.Element {
       </Frame>
     );
   }
-  // The platform lists Park first, with the reason when it is not available; a courier company has no screen
-  // yet, so it is not acted on.
-  const park = options.data.options.find((option) => option.kind === 'PARK');
-  const parkAvailable = park?.kind === 'PARK' && park.available;
   const own = options.data.options.find((option) => option.kind === 'SELF_ARRANGED' && option.available);
-  if (parkAvailable && method === undefined) {
+  const { requested } = options.data;
+  /** The courier's name as the platform spells it, matched on the id the request carries. */
+  const nameOf = (companyId: string): string => {
+    const listed = options.data.options.find(
+      (option) => option.kind === 'COMPANY' && option.companyId === companyId,
+    );
+    return listed?.kind === 'COMPANY' ? listed.name : 'the courier';
+  };
+
+  // A courier has already been asked. The trade is STILL FUNDED — asking is not shipping — so the
+  // dispatch guard lets this screen load exactly as before and the options are still computed.
+  // Without this the screen would offer the choice over again on every reload, and a seller who
+  // picked a second company would meet a refusal from the platform instead of the truth.
+  if (requested !== null) {
+    return <AwaitingCourier trade={trade} name={nameOf(requested.companyId)} />;
+  }
+  // Not one way to ship is on offer. The chooser here would be a page of dead rows with no way out.
+  if (!options.data.options.some((option) => option.available)) {
+    return (
+      <Nothing
+        id={trade.id}
+        code={trade.tradeCode}
+        why="Shipping with your own arrangement isn’t available for this trade. Contact support if you need to ship it."
+      />
+    );
+  }
+  if (method === undefined) {
     return (
       <Frame title={`Ship ${trade.tradeCode}`} id={trade.id}>
         <ReadyBanner title="Logistics: ready to ship">
@@ -298,28 +324,7 @@ function ShipForm({ trade }: { trade: TradeView }): React.JSX.Element {
         </ReadyBanner>
         <ItemSummary trade={trade} />
         <SectionLabel>How will you send it?</SectionLabel>
-        <OptionCard
-          name="ship-method"
-          value="PARK"
-          checked={false}
-          onChange={() => {
-            setMethod('PARK');
-          }}
-        >
-          Through a Park hub — the buyer collects it with a PIN, and Komtru holds the custody trail
-        </OptionCard>
-        {own !== undefined && (
-          <OptionCard
-            name="ship-method"
-            value="SELF_ARRANGED"
-            checked={false}
-            onChange={() => {
-              setMethod('SELF_ARRANGED');
-            }}
-          >
-            Arrange it myself — you send it and keep the waybill as proof
-          </OptionCard>
-        )}
+        <ShipMethodChoice options={options.data.options} chosen={method} onChoose={setMethod} />
         <ActionStack className="mt-[16px]">
           <Button asChild variant="secondary">
             <a href={tradeHref(trade.id)}>Back to the trade</a>
@@ -328,7 +333,7 @@ function ShipForm({ trade }: { trade: TradeView }): React.JSX.Element {
       </Frame>
     );
   }
-  if (method === 'PARK') {
+  if (method.kind === 'PARK') {
     return (
       <ParkShipping
         trade={trade}
@@ -339,6 +344,18 @@ function ShipForm({ trade }: { trade: TradeView }): React.JSX.Element {
                 setMethod(undefined);
               },
             })}
+      />
+    );
+  }
+  if (method.kind === 'COMPANY') {
+    return (
+      <CompanyShipping
+        trade={trade}
+        companyId={method.companyId}
+        name={method.name}
+        onBack={() => {
+          setMethod(undefined);
+        }}
       />
     );
   }
@@ -669,6 +686,101 @@ function Frame({
       )}
       {children}
     </div>
+  );
+}
+
+/**
+ * X3 (F-066): the seller hands the trade to one of the listed logistics companies.
+ *
+ * Nothing is sent until the button is pressed, because asking a courier is a real request on their
+ * board — `POST /trades/:id/ship/company` creates a package they have to accept or refuse — and one
+ * company at a time: the platform refuses a second while the first is live, so the confirmation
+ * step is what keeps a mis-tap from becoming a refusal the seller has to read their way out of.
+ *
+ * No price and no quote. What a company charges is not part of this contract (m2 §11), so there is
+ * no amount on this screen to be wrong about.
+ */
+function CompanyShipping({
+  trade,
+  companyId,
+  name,
+  onBack,
+}: {
+  trade: TradeView;
+  companyId: string;
+  name: string;
+  onBack: () => void;
+}): React.JSX.Element {
+  const ask = useShipViaCompany();
+  const [asked, setAsked] = useState(false);
+  const [problem, setProblem] = useState<string | undefined>(undefined);
+
+  if (asked) return <AwaitingCourier trade={trade} name={name} />;
+
+  const onAsk = (): void => {
+    setProblem(undefined);
+    ask.mutate(
+      { id: trade.id, companyId },
+      {
+        onSuccess: () => {
+          setAsked(true);
+        },
+        onError: (error) => {
+          setProblem(platformWords(error, `We couldn’t ask ${name}. Try again.`));
+        },
+      },
+    );
+  };
+
+  return (
+    <Frame title={`Ship ${trade.tradeCode}`} id={trade.id}>
+      <ReadyBanner title="Logistics: ready to ship">
+        Funds are protected. Ship to release them to you.
+      </ReadyBanner>
+      <ItemSummary trade={trade} />
+      <SectionLabel>Hand it to a courier</SectionLabel>
+      <p className="mb-[14px] text-[12.5px] leading-[1.5] text-slate">
+        {name} will be asked to collect the item from you. They accept the job first, then come for it — so
+        the item is still yours, and the trade still funded, until a courier actually has it. What they charge
+        is between you and them; Komtru does not hold or collect it.
+      </p>
+      {problem !== undefined && <Alert>{problem}</Alert>}
+      <ActionStack className="mt-[16px]">
+        <Button type="button" onClick={onAsk} disabled={ask.isPending}>
+          {ask.isPending ? 'Asking…' : `Ask ${name} to collect it`}
+        </Button>
+        <Button type="button" variant="secondary" onClick={onBack}>
+          Choose another way
+        </Button>
+      </ActionStack>
+    </Frame>
+  );
+}
+
+/**
+ * The wait between asking a courier and a courier accepting.
+ *
+ * Reached two ways and they must read the same: straight after the ask, and on any later visit,
+ * from the `requested` package on the ship options. The trade is FUNDED throughout — nothing has
+ * shipped — so this screen never says "shipped" and never offers the choice again.
+ */
+function AwaitingCourier({ trade, name }: { trade: TradeView; name: string }): React.JSX.Element {
+  return (
+    <Frame title={`Ship ${trade.tradeCode}`} id={trade.id}>
+      <StatusHero tone="info" as="h2" title={`Waiting for ${name}`}>
+        {name} has been asked to collect this item. They accept the job first and then come for it; until a
+        courier has it, the item is still yours and the funds stay protected.
+      </StatusHero>
+      <ItemSummary trade={trade} />
+      <NoteBanner>
+        If they turn the job down you can choose another way to ship — this screen will say so.
+      </NoteBanner>
+      <ActionStack className="mt-[16px]">
+        <Button asChild variant="secondary">
+          <a href={tradeHref(trade.id)}>Back to the trade</a>
+        </Button>
+      </ActionStack>
+    </Frame>
   );
 }
 
