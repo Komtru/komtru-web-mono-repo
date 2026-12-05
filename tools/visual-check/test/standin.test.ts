@@ -6,6 +6,7 @@ import { RISK_CASE_IDS } from '../src/standin/riskOps.ts';
 import { createSessionSealer, subjectDigest } from '@komtru/app-kit';
 import { tradeListResponseSchema, viewerFactsSchema } from '@komtru/shared-types';
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 
 import { checkFixtures } from '../src/standin/contracts.ts';
 import {
@@ -27,6 +28,7 @@ import {
   merchantApplicationFor,
   paymentStatusFor,
   TRADE_IDS,
+  tradeFor,
   tradesFor,
 } from '../src/standin/fixtures.ts';
 import {
@@ -46,6 +48,21 @@ import { sessionCookiesFor, STANDIN_NOW_MS, STANDIN_SESSION_SECRET } from '../sr
 describe('the fixtures', () => {
   it('match the shared contracts the apps parse against', () => {
     expect(() => checkFixtures()).not.toThrow();
+  });
+
+  it('charge the buyer protection fee config/fees.yaml sets, on the trades the funding screens draw', () => {
+    // A screen is only checked against the reference honestly if the money on it is money the platform
+    // could produce. These three are DX-15, DX-16 and DX-17; their totals are read straight off the
+    // documented rate, never invented, and never borrowed from the reference's delivery line.
+    const yaml = readFileSync(new URL('../../../config/fees.yaml', import.meta.url), 'utf8');
+    const bps = BigInt(/buyer_protection_fee:[\s\S]*?rate_bps:\s*(\d+)/.exec(yaml)?.[1] ?? '-1');
+    expect(bps).toBeGreaterThan(0n);
+    for (const id of [TRADE_IDS.buyerPending, TRADE_IDS.buyerVerifying, TRADE_IDS.buyerFunded]) {
+      const fees = tradeFor('buyer', 'with-trades', id)?.fees;
+      const item = BigInt(fees?.itemAmountMinor ?? '0');
+      expect(fees?.buyerProtectionFeeMinor).toBe(((item * bps) / 10_000n).toString());
+      expect(fees?.buyerTotalMinor).toBe((item + (item * bps) / 10_000n).toString());
+    }
   });
 });
 

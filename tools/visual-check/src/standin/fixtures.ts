@@ -135,7 +135,7 @@ const BUYER_TRADES: TradeListItem[] = [
     item: { title: 'Samsung Galaxy A34 128GB', categoryCode: 'PHONES', categoryName: 'Phones' },
     currency: 'NGN',
     itemAmountMinor: '18500000',
-    buyerTotalMinor: '19250000',
+    buyerTotalMinor: '18777500',
     sentAt: '2026-11-14T09:12:00.000Z',
     createdAt: '2026-11-14T08:50:00.000Z',
     updatedAt: '2026-11-15T10:04:00.000Z',
@@ -153,7 +153,7 @@ const BUYER_TRADES: TradeListItem[] = [
     item: { title: 'Mesh office chair', categoryCode: 'FURNITURE', categoryName: 'Furniture' },
     currency: 'NGN',
     itemAmountMinor: '4500000',
-    buyerTotalMinor: '4680000',
+    buyerTotalMinor: '4567500',
     sentAt: '2026-11-17T16:30:00.000Z',
     createdAt: '2026-11-17T16:20:00.000Z',
     updatedAt: '2026-11-17T16:30:00.000Z',
@@ -191,7 +191,7 @@ const BUYER_TRADES: TradeListItem[] = [
     item: { title: 'Apple iPhone 13 Pro 256GB', categoryCode: 'PHONES', categoryName: 'Phones' },
     currency: 'NGN',
     itemAmountMinor: '46000000',
-    buyerTotalMinor: '46350000',
+    buyerTotalMinor: '46690000',
     sentAt: '2026-11-18T12:00:00.000Z',
     createdAt: '2026-11-18T11:50:00.000Z',
     updatedAt: '2026-11-18T12:30:00.000Z',
@@ -544,7 +544,15 @@ const TRADE_FACTS: Readonly<Record<string, TradeFacts>> = {
 const BUYER_ADDRESS = { street: '12 Admiralty Way, Lekki Phase 1', landmark: 'Opposite the filling station' };
 const SELLER_ADDRESS = { street: '4 Allen Avenue, Ikeja', landmark: 'Next to the pharmacy' };
 
-/** The buyer total less the item price is the buyer's protection fee; commission is five per cent of the item. */
+/**
+ * The buyer total less the item price is the buyer's protection fee; commission is five per cent of the item.
+ *
+ * The total is set per fixture, so it is the fixture's job to be a total the platform could actually produce.
+ * The three the funding screens are checked against (`buyerPending`, `buyerVerifying`, `buyerFunded`) carry
+ * `config/fees.yaml`'s 150 bps exactly, and `test/standin.test.ts` reads the rate out of that file and pins
+ * them to it. The rest still carry older round numbers, and this commission is still a flat 5% where the file
+ * says 0 bps — both predate the check and neither is read by a scored screen.
+ */
 function feesFor(itemAmountMinor: string, buyerTotalMinor: string): NonNullable<TradeView['fees']> {
   const item = BigInt(itemAmountMinor);
   const total = BigInt(buyerTotalMinor);
