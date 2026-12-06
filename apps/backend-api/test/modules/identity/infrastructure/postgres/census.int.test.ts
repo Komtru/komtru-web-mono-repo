@@ -160,6 +160,7 @@ const FOREIGN_KEYS = [
   'role_permissions_permission_code_permissions_code_fk',
   'role_permissions_role_code_roles_code_fk',
   'sessions_device_id_devices_id_fk',
+  'sessions_impersonated_by_user_id_users_id_fk',
   'sessions_parent_session_id_sessions_id_fk',
   'sessions_user_id_users_id_fk',
   'social_identities_user_id_users_id_fk',
