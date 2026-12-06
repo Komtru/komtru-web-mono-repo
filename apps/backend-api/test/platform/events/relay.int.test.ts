@@ -307,8 +307,16 @@ describe.runIf(infraEnabled)('outbox relay', () => {
     }
 
     const running = relay;
+    // Wait for both events, not merely for a tick that published something. The contract under
+    // test is the ORDER — the newer event must not overtake the older one that committed late —
+    // and nothing promises one tick drains both: a tick that publishes only step 1 satisfies
+    // `> 0` and left the assertion below reading a half-drained queue. That is a race in the test,
+    // not in the relay, and it is why this failed intermittently on a loaded runner.
     await eventually(
-      async () => (await running.tick()) > 0,
+      async () => {
+        await running.tick();
+        return queues.enqueued.length === 2;
+      },
       15_000,
       async () =>
         `enqueued=${JSON.stringify(queues.enqueued.map((e) => e.envelope.payload.step))} unpublished=${String(await unpublished())}`,
