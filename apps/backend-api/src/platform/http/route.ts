@@ -165,15 +165,6 @@ export interface RouteDefinition {
   /** Required on every STAFF route (T-103). See `AdminActionSpec`. */
   adminAction?: AdminActionSpec;
   /**
-   * Lets this route run while the caller is impersonating, despite being mutating (T-103).
-   *
-   * Exactly one route needs it — `DELETE /admin/impersonation`, the way out of the mode — and
-   * that is the point of the flag being here rather than a path the mount special-cases: a
-   * read-only rule with no door is a staff member stuck inside it, and the door has to be
-   * visible at the route it opens.
-   */
-  allowedWhileImpersonating?: boolean;
-  /**
    * Required on every mutating route: `true` adds the idempotency middleware, `false` is a
    * deliberate statement that a repeat is harmless (or impossible) and needs no key.
    */

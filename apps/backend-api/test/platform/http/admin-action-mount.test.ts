@@ -5,6 +5,7 @@
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { rowFor } from '../../../src/modules/admin/services/actionLog.service.js';
 import { createApp } from '../../../src/app.js';
 import { loadConfig } from '../../../src/config/env.js';
 import type { AdminActionRecord } from '../../../src/platform/http/mount.js';
@@ -244,50 +245,94 @@ describe('the admin action log, through the mount', () => {
   });
 });
 
-describe('impersonation is read-only, and the mount is where that is true', () => {
-  const impersonating = staff({ impersonatedUserId: SUBJECT_ID });
-
-  it('refuses every mutating route while impersonating, with its own code', async () => {
-    const handler = vi.fn(() => Promise.resolve({ ok: true }));
-    const { app } = appWith([suspend({ handler })], impersonating);
-    const response = await request(app)
-      .post(`/v1/admin/users/${SUBJECT_ID}/suspend`)
-      .send({ reason: 'a good one' })
-      .expect(403);
-
-    expect((response.body as { code?: string }).code).toBe('IMPERSONATION_READ_ONLY');
-    expect(handler).not.toHaveBeenCalled();
+describe('an impersonated session acts as the subject, and every request of it is logged', () => {
+  // The subject's own principal — their id, their roles — carrying the staff member driving it.
+  // This is the shape resolvePrincipal builds from the session row, and the inverse of the mode
+  // the first revision shipped.
+  const driven = (over: Partial<Principal> = {}): Actor => ({
+    key: `user:${SUBJECT_ID}`,
+    principal: {
+      userId: SUBJECT_ID,
+      publicId: 'KMT-U-SUBJ01',
+      sessionId: '0199a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a05',
+      familyId: '0199a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a06',
+      scope: 'CONSUMER',
+      status: 'ACTIVE',
+      sessionsEpoch: 1,
+      amr: ['pwd'],
+      roles: [],
+      permissions: new Set<string>(),
+      companyMembership: null,
+      impersonatedByUserId: STAFF_ID,
+      impersonationId: '0199a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a07',
+      ...over,
+    },
   });
 
-  // The bug this test exists for: DELETE /admin/impersonation is mutating, so the guard above
-  // would refuse the one request that ends the mode, and a staff member would be stuck in it
-  // until the window ran out.
-  it('allows the one route that ends the mode, which is mutating', async () => {
-    const stop = defineRoute({
-      method: 'delete',
-      path: '/admin/impersonation',
-      scope: 'STAFF',
-      summary: 'Stop',
-      adminAction: { name: 'ADMIN_IMPERSONATION_ENDED', reason: 'NONE', because: 'the way out' },
+  // An ordinary consumer route: no adminAction, no permission, nothing that knows this log exists.
+  // Almost every route an impersonated session touches looks like this.
+  const fund = (over = {}) =>
+    defineRoute({
+      method: 'post',
+      path: '/trades/:id/fund',
+      scope: 'CONSUMER',
+      summary: 'Fund a trade',
+      // false only so the fixture needs no idempotency gate; what matters here is that the route
+      // declares no adminAction, as a real consumer route does not.
       retryable: false,
-      allowedWhileImpersonating: true,
-      schema: { response: z.object({ ok: z.boolean() }) },
+      schema: {
+        params: z.object({ id: z.uuid() }),
+        body: z.object({}),
+        response: z.object({ ok: z.boolean() }),
+      },
       handler: () => Promise.resolve({ ok: true }),
+      ...over,
     });
-    const { app } = appWith([stop], impersonating);
-    await request(app).delete('/v1/admin/impersonation').expect(200);
+
+  it('lets a mutation through, because the owner chose access over refusal', async () => {
+    const handler = vi.fn(() => Promise.resolve({ ok: true }));
+    const { app } = appWith([fund({ handler })], driven());
+    await request(app).post(`/v1/trades/${SUBJECT_ID}/fund`).send({}).expect(200);
+    expect(handler).toHaveBeenCalled();
   });
 
-  it('still allows a read, which is the whole point of being in the mode', async () => {
-    const { app } = appWith([read()], impersonating);
-    await request(app).get(`/v1/admin/users/${SUBJECT_ID}`).expect(200);
+  // The guarantee that replaced the read-only guard. A consumer route declares no adminAction and
+  // never will, so if the log depended on the declaration this request would vanish.
+  it('writes a row for a route that declares no admin action at all', async () => {
+    const { app, onAdminAction } = appWith([fund()], driven());
+    await request(app).post(`/v1/trades/${SUBJECT_ID}/fund`).send({}).expect(200);
+    expect(onAdminAction).toHaveBeenCalledTimes(1);
+    // The route label, because there is no declared name to use.
+    expect(recordOf(onAdminAction).action).toBe('POST /trades/:id/fund');
   });
 
-  // The row has to name both people, or the log says a staff member did something and cannot say
-  // they were acting as somebody at the time.
-  it('names the impersonated person on every row written in the mode', async () => {
-    const { app, onAdminAction } = appWith([read()], impersonating);
-    await request(app).get(`/v1/admin/users/${SUBJECT_ID}`).expect(200);
-    expect(recordOf(onAdminAction).actor.principal?.impersonatedUserId).toBe(SUBJECT_ID);
+  it('names the staff member as the actor and the subject as who it happened to', async () => {
+    const { app, onAdminAction } = appWith([fund()], driven());
+    await request(app).post(`/v1/trades/${SUBJECT_ID}/fund`).send({}).expect(200);
+    const row = rowFor(recordOf(onAdminAction), {
+      ip: null,
+      userAgent: null,
+      correlationId: null,
+    });
+    // Filing this under the customer is exactly the failure the log exists to prevent.
+    expect(row?.actorUserId).toBe(STAFF_ID);
+    expect(row?.impersonatedUserId).toBe(SUBJECT_ID);
+  });
+
+  it('leaves an ordinary consumer request unlogged, and un-impersonated rows unchanged', async () => {
+    const ordinary = driven({ impersonatedByUserId: null, impersonationId: null });
+    const { app, onAdminAction } = appWith([fund()], ordinary);
+    await request(app).post(`/v1/trades/${SUBJECT_ID}/fund`).send({}).expect(200);
+    expect(onAdminAction).not.toHaveBeenCalled();
+  });
+
+  it('still records a refusal, so a denied impersonated request is not a silent one', async () => {
+    // The subject has no staff permission, which is the point: their own session cannot reach this.
+    const { app, onAdminAction } = appWith([suspend()], driven());
+    await request(app)
+      .post(`/v1/admin/users/${SUBJECT_ID}/suspend`)
+      .send({ reason: 'trying it on' })
+      .expect(403);
+    expect(recordOf(onAdminAction)).toMatchObject({ outcome: 'DENIED' });
   });
 });

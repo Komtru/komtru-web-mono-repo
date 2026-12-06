@@ -110,7 +110,6 @@ export function adminRoutes(deps: () => ImpersonationDeps): RouteDefinition[] {
       retryable: false,
       // The one door out of a read-only mode. Without this the guard would refuse the DELETE that
       // ends impersonation, and a staff member would be stuck in the mode until it timed out.
-      allowedWhileImpersonating: true,
       rateLimit: WRITE_BUDGET,
       schema: { response: sessionResponse },
       handler: async (ctx) => {

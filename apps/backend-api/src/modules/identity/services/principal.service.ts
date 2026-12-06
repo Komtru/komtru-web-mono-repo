@@ -30,14 +30,6 @@ export interface PrincipalDeps {
    * for everything that does not require one.
    */
   companyMembership?: (db: Db, userId: string) => Promise<CompanyMembership | null>;
-  /**
-   * The person this STAFF session is currently viewing the product as, or null (T-103).
-   *
-   * A port rather than a query here, for the same reason `companyMembership` is one: the roster is
-   * identity's and the impersonation session is the admin module's, and neither imports the other.
-   * A registry with no admin module leaves every session un-impersonated, which is correct.
-   */
-  impersonating?: (db: Db, staffUserId: string) => Promise<string | null>;
 }
 
 interface SessionRow extends Record<string, unknown> {
@@ -53,6 +45,8 @@ interface SessionRow extends Record<string, unknown> {
   sessions_epoch: number;
   roles: string[] | null;
   permissions: string[] | null;
+  impersonated_by_user_id: string | null;
+  impersonation_id: string | null;
 }
 
 /**
@@ -66,6 +60,8 @@ const principalQuery = (sessionId: string, userId: string) => sql`
          s.family_id,
          s.scope::text     AS scope,
          s.amr,
+         s.impersonated_by_user_id,
+         s.impersonation_id,
          s.revoked_at,
          (s.idle_expires_at <= now() OR s.absolute_expires_at <= now()) AS expired,
          u.public_id,
@@ -141,9 +137,12 @@ export async function resolvePrincipal(deps: PrincipalDeps, token: string): Prom
     // not a company member, and asking for its membership would be a query per request for nothing.
     companyMembership:
       claims.scp === 'LOGISTICS' ? ((await deps.companyMembership?.(deps.db, row.user_id)) ?? null) : null,
-    // Only a STAFF session can be impersonating: the mode belongs to the staff member, not to the
-    // account being looked at, and the subject's own sessions are untouched by any of this.
-    impersonatedUserId:
-      claims.scp === 'STAFF' ? ((await deps.impersonating?.(deps.db, row.user_id)) ?? null) : null,
+    // Read off the session row rather than looked up (revised 2026-12-06). This session belongs to
+    // the SUBJECT — `user_id` is theirs, and so are the roles and permissions above — and these
+    // name the staff member driving it. A lookup keyed by the caller would answer a different
+    // question ("is this person impersonating anyone right now"), and would wrongly mark the staff
+    // member's own console session as impersonated while leaving this one looking ordinary.
+    impersonatedByUserId: row.impersonated_by_user_id,
+    impersonationId: row.impersonation_id,
   });
 }

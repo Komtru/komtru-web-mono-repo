@@ -30,6 +30,15 @@ export const impersonationSessions = admin.table(
     endedAt: timestamp('ended_at', { withTimezone: true }),
     /** `ENDED_BY_STAFF` | `EXPIRED`. Null while live. */
     endedReason: text('ended_reason'),
+    /**
+     * The consumer session this start minted for the subject (revised 2026-12-06). Ending the
+     * impersonation revokes it, so the admin's tab stops working at once rather than lingering
+     * until the window lapses.
+     *
+     * Soft: `identity.sessions` is another schema. Nullable because a row written before the
+     * session exists, or by a future start that mints none, is still a valid record of the act.
+     */
+    sessionId: uuid('session_id'),
     ip: inet('ip'),
     userAgent: text('user_agent'),
   },

@@ -324,6 +324,11 @@
       "tag": "0064_admin_schema",
       "when": 1796497258229,
       "sha256": "e9b1b75c6438fc88c60a5e196a2f04cc222b53b5303b7d61c6d65cbe1c6833c5"
+    },
+    {
+      "tag": "0065_session_impersonation",
+      "when": 1796573221137,
+      "sha256": "6a19a50cf62255764c3eccff07c453b752c5ca51d7d64052c13dd2320b9c6f26"
     }
   ]
 }

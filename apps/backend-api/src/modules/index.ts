@@ -10,7 +10,7 @@ import type { AppConfig } from '../config/env.js';
 import type { Db } from '../db/index.js';
 import type { Logger } from '../platform/logger.js';
 import type { KomtruModule, SeedableModule } from '../platform/module.js';
-import { createAdminModule, createImpersonationPort } from './admin/index.js';
+import { createAdminModule } from './admin/index.js';
 import { casesModule } from './cases/index.js';
 import { createDisputesModule, hasOpenDispute } from './disputes/index.js';
 import { configModule, createConfigAccessor } from './config/index.js';
@@ -123,7 +123,6 @@ export const createModules: ModuleBuilder = (deps) => {
     // T-103: a STAFF principal carries who it is viewing the product as, so the mount can refuse
     // a mutation and the admin log can name both people. A port, because identity must not know
     // the admin module exists — it is the admin module that imports identity.
-    impersonating: createImpersonationPort(),
     logisticsAccess: { eligible: hasLogisticsAccess, accept: acceptOnLogin },
     cities: getCitiesByIds,
     avatar: avatarPorts,

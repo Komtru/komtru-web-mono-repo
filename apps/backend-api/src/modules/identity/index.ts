@@ -279,12 +279,6 @@ export interface IdentityAuthOptions {
   logger: Logger;
   /** T-086's `logistics_company_members` lookup. Absent means nobody has a membership yet. */
   companyMembership?: (db: Db, userId: string) => Promise<CompanyMembership | null>;
-  /**
-   * T-103: who this STAFF session is viewing the product as, wired by the registry from the admin
-   * module (identity cannot import admin: admin imports identity). Absent means no session is
-   * ever impersonating, which is right for a process with no admin module.
-   */
-  impersonating?: (db: Db, staffUserId: string) => Promise<string | null>;
   /** T-086: eligibility and login-is-acceptance for `/auth/logistics/*`. Absent means nobody may. */
   logisticsAccess?: LogisticsAccessPort;
   /**
@@ -358,7 +352,6 @@ export function createIdentityAuth(options: IdentityAuthOptions): IdentityAuth {
     epochs,
     logger,
     ...(options.companyMembership ? { companyMembership: options.companyMembership } : {}),
-    ...(options.impersonating ? { impersonating: options.impersonating } : {}),
   };
 
   // §S6 and §S9's pepper. Fails here, naming the variable, rather than at the first registration:

@@ -456,6 +456,13 @@
       "when": 1796497258229,
       "tag": "0064_admin_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1796573221137,
+      "tag": "0065_session_impersonation",
+      "breakpoints": true
     }
   ]
 }

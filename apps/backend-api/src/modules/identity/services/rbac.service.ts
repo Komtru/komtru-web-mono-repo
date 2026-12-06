@@ -425,8 +425,7 @@ export async function recordRouteDenial(
     actor: StaffActor;
     route: string;
     permission: string | undefined;
-    /** T-103 added the third: a staff member tried to act while impersonating. */
-    reason: 'SCOPE' | 'PERMISSION' | 'IMPERSONATION_READ_ONLY';
+    reason: 'SCOPE' | 'PERMISSION';
     stated: string | undefined;
   },
 ): Promise<void> {
@@ -441,7 +440,6 @@ export async function recordRouteDenial(
         denied: {
           SCOPE: 'ROUTE_SCOPE',
           PERMISSION: 'ROUTE_PERMISSION',
-          IMPERSONATION_READ_ONLY: 'IMPERSONATION_READ_ONLY',
         }[input.reason],
       },
     }),
