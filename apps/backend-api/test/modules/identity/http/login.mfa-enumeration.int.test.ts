@@ -35,9 +35,8 @@ import { createRateLimitGate } from '../../../../src/platform/http/rateLimit.js'
 import { infraEnabled } from '../../../support/db-urls.js';
 import { useTestDatabase } from '../../../support/db.js';
 import {
-  awaitRoomInStep,
-  countingHasher,
   countStatements,
+  countingHasher,
   createTestRedis,
   mfaDeps,
   redisReady,
@@ -118,7 +117,6 @@ describe.runIf(infraEnabled)('the mfaRequired branch is not an enumeration signa
     const userId = await seedAccount(MFA_USER, deps);
     const enrolled = await enrolTotp(t.db(), deps, { userId, accountName: null });
     if (enrolled.outcome !== 'ENROLLED') throw new Error('expected ENROLLED');
-    await awaitRoomInStep();
     const activated = await activateTotp(t.db(), deps, {
       userId,
       factorId: enrolled.factorId,

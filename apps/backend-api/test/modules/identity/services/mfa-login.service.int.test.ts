@@ -26,7 +26,6 @@ import { users } from '../../../../src/modules/identity/infrastructure/postgres/
 import { infraEnabled } from '../../../support/db-urls.js';
 import { useTestDatabase } from '../../../support/db.js';
 import {
-  awaitRoomInStep,
   createTestRedis,
   identityInfrastructure,
   mfaDeps,
@@ -50,11 +49,7 @@ const codeNow = (secret: string): string => totpCodeAt(secret, totpStep(Date.now
  * guard. Every assertion after an activation would then depend on a 30-second boundary happening to
  * fall between the two calls. Spending the previous step leaves the current one free.
  */
-const codeToActivate = async (secret: string): Promise<string> => {
-  // Minting a code for the previous step is only safe with room left in this one.
-  await awaitRoomInStep();
-  return totpCodeAt(secret, totpStep(Date.now()) - 1);
-};
+const codeToActivate = (secret: string): string => totpCodeAt(secret, totpStep(Date.now()) - 1);
 
 describe.runIf(infraEnabled)('the mfaRequired login branch (M1 §10.1)', () => {
   const t = useTestDatabase();
@@ -85,7 +80,7 @@ describe.runIf(infraEnabled)('the mfaRequired login branch (M1 §10.1)', () => {
     const activated = await activateTotp(t.db(), d, {
       userId,
       factorId: enrolled.factorId,
-      code: await codeToActivate(enrolled.secret),
+      code: codeToActivate(enrolled.secret),
     });
     if (activated.outcome !== 'ACTIVATED') throw new Error('expected ACTIVATED');
     return { userId, secret: enrolled.secret, deps: d };
@@ -208,7 +203,7 @@ describe.runIf(infraEnabled)('completeMfaLogin (POST /auth/mfa/verify)', () => {
     await activateTotp(t.db(), d, {
       userId,
       factorId: enrolled.factorId,
-      code: await codeToActivate(enrolled.secret),
+      code: codeToActivate(enrolled.secret),
     });
 
     const result = await login(t.db(), d, {

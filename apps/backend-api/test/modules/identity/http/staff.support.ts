@@ -19,7 +19,7 @@ import { createIdempotencyGate } from '../../../../src/platform/http/idempotency
 import { mountRoutes } from '../../../../src/platform/http/mount.js';
 import { createRateLimitGate } from '../../../../src/platform/http/rateLimit.js';
 import type { TestDatabase } from '../../../support/db.js';
-import { awaitRoomInStep, mfaDeps, seedUser, testConfig, testLogger } from '../support.js';
+import { mfaDeps, seedUser, testConfig, testLogger } from '../support.js';
 
 export const PASSWORD = 'a sturdy passphrase 1';
 
@@ -132,11 +132,20 @@ export async function seedMember(
       .set('Authorization', `Bearer ${token}`);
     expect(enrolled.status).toBe(200);
     const { factorId, secret } = bodyOf<{ factorId: string; secret: string }>(enrolled);
-    await awaitRoomInStep();
-    const activated = await request(app)
-      .post('/v1/me/mfa/totp/activate')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ factorId, code: totpCodeAt(secret, totpStep(Date.now()) - 1) });
+    // Spending the PREVIOUS step leaves the current one free for the sign-ins that follow, but a
+    // code for `step - 1` only verifies while the server still reads the clock as `step`: the
+    // window is `current ± 1`. When the 30-second boundary falls between minting the code here and
+    // verifying it there, it is two steps back and the route answers 422 OTP_INVALID — a failure a
+    // handful of milliseconds wide, which is why it struck one test inside one CI shard and never
+    // reproduced locally. Minting again is immediate and cannot loop: the retry starts inside the
+    // new step, with a whole step of room. Sleeping instead would spend the caller's test timeout.
+    const activate = () =>
+      request(app)
+        .post('/v1/me/mfa/totp/activate')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ factorId, code: totpCodeAt(secret, totpStep(Date.now()) - 1) });
+    let activated = await activate();
+    if (activated.status === 422) activated = await activate();
     expect(activated.status).toBe(200);
     member.secret = secret;
     member.factorId = factorId;
