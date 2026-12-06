@@ -19,7 +19,15 @@ import { mountRoutes } from '../../../../src/platform/http/mount.js';
 import { createRateLimitGate } from '../../../../src/platform/http/rateLimit.js';
 import { infraEnabled } from '../../../support/db-urls.js';
 import { useTestDatabase } from '../../../support/db.js';
-import { createTestRedis, mfaDeps, redisReady, seedUser, testConfig, testLogger } from '../support.js';
+import {
+  awaitRoomInStep,
+  createTestRedis,
+  mfaDeps,
+  redisReady,
+  seedUser,
+  testConfig,
+  testLogger,
+} from '../support.js';
 
 const PASSWORD = 'a sturdy passphrase 1';
 const EMAIL = 'jane@example.com';
@@ -143,6 +151,7 @@ describe.runIf(infraEnabled)('the two-factor journey (screens TF1, TF2)', () => 
     // last one spent (the replay guard) AND inside `verifyTotp`'s ±1 window, so this journey walks
     // step-1 → step → step+1. Activating on the current step leaves only step+1 for the two
     // presentations that follow, and step+2 is outside the window.
+    await awaitRoomInStep();
     const activated = await auth(
       request(app)
         .post('/v1/me/mfa/totp/activate')

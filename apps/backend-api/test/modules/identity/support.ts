@@ -23,6 +23,7 @@ import { createLogger } from '../../../src/platform/logger.js';
 import { createRedis } from '../../../src/platform/redis/connections.js';
 import { generatePublicId } from '../../../src/platform/identifiers.js';
 import { testKeyPrefix, testRedisEnv, testRedisUrl } from '../../support/db-urls.js';
+import { TOTP_STEP_SECONDS } from '../../../src/modules/identity/domain/mfa/totp.js';
 
 export const testConfig = (overrides: Record<string, string> = {}): AppConfig =>
   loadConfig({
@@ -311,3 +312,24 @@ export async function countStatements(pool: pg.Pool, run: () => Promise<unknown>
   }
   return count;
 }
+
+/**
+ * Waits out the tail of a TOTP step before a caller mints a code for the step *before* this one.
+ *
+ * Activation deliberately spends the previous step so the current one stays free for the sign-in
+ * that follows (see `codeToActivate` in mfa-verify.int.test.ts). The server accepts `current ± 1`,
+ * so a code for `step - 1` is only valid while the server still reads the clock as `step`: when the
+ * boundary falls between minting it and verifying it, the code is two steps back and the route
+ * answers 422 OTP_INVALID. Near the end of a step that window is milliseconds wide, which is why it
+ * surfaced as a single test failing inside one CI shard rather than anywhere reproducible.
+ *
+ * Every activation that reaches back a step needs this; an activation on the current step does not.
+ */
+export const awaitRoomInStep = async (): Promise<void> => {
+  const stepMs = TOTP_STEP_SECONDS * 1000;
+  const msLeft = stepMs - (Date.now() % stepMs);
+  // Generous beside a call that normally takes milliseconds, and only ever paid in the slice of a
+  // step where the code would otherwise be minted on the wrong side of the boundary.
+  if (msLeft > 5_000) return;
+  await new Promise((resolve) => setTimeout(resolve, msLeft + 50));
+};

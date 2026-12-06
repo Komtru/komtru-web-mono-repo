@@ -15,7 +15,7 @@ import { totpCodeAt, totpStep } from '../../../../src/modules/identity/domain/mf
 import { mfaFactors } from '../../../../src/modules/identity/infrastructure/postgres/schema/sessions.js';
 import { infraEnabled } from '../../../support/db-urls.js';
 import { useTestDatabase } from '../../../support/db.js';
-import { grantRole, mfaDeps, seedUser } from '../support.js';
+import { awaitRoomInStep, grantRole, mfaDeps, seedUser } from '../support.js';
 
 const codeNow = (secret: string): string => totpCodeAt(secret, totpStep(Date.now()));
 
@@ -27,7 +27,11 @@ const codeNow = (secret: string): string => totpCodeAt(secret, totpStep(Date.now
  * guard. Every assertion after an activation would then depend on a 30-second boundary happening to
  * fall between the two calls. Spending the previous step leaves the current one free.
  */
-const codeToActivate = (secret: string): string => totpCodeAt(secret, totpStep(Date.now()) - 1);
+const codeToActivate = async (secret: string): Promise<string> => {
+  // Minting a code for the previous step is only safe with room left in this one.
+  await awaitRoomInStep();
+  return totpCodeAt(secret, totpStep(Date.now()) - 1);
+};
 
 describe.runIf(infraEnabled)('verifyFactor', () => {
   const t = useTestDatabase();
@@ -41,7 +45,7 @@ describe.runIf(infraEnabled)('verifyFactor', () => {
     await activateTotp(t.db(), deps, {
       userId,
       factorId: enrolled.factorId,
-      code: codeToActivate(enrolled.secret),
+      code: await codeToActivate(enrolled.secret),
     });
     const factor = await t
       .db()
@@ -119,7 +123,7 @@ describe.runIf(infraEnabled)('removeFactor (§S7, D2 C4)', () => {
     const activated = await activateTotp(t.db(), deps, {
       userId,
       factorId: enrolled.factorId,
-      code: codeToActivate(enrolled.secret),
+      code: await codeToActivate(enrolled.secret),
     });
     if (activated.outcome !== 'ACTIVATED') throw new Error('expected ACTIVATED');
     return { userId, factorId: enrolled.factorId };
@@ -233,6 +237,7 @@ describe.runIf(infraEnabled)('the TOTP replay guard under concurrency', () => {
     const { userId } = await seedUser(t.app());
     const enrolled = await enrolTotp(t.db(), deps, { userId, accountName: null });
     if (enrolled.outcome !== 'ENROLLED') throw new Error('expected ENROLLED');
+    await awaitRoomInStep();
     await activateTotp(t.db(), deps, {
       userId,
       factorId: enrolled.factorId,

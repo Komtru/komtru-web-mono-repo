@@ -19,7 +19,7 @@ import { createIdempotencyGate } from '../../../../src/platform/http/idempotency
 import { mountRoutes } from '../../../../src/platform/http/mount.js';
 import { createRateLimitGate } from '../../../../src/platform/http/rateLimit.js';
 import type { TestDatabase } from '../../../support/db.js';
-import { mfaDeps, seedUser, testConfig, testLogger } from '../support.js';
+import { awaitRoomInStep, mfaDeps, seedUser, testConfig, testLogger } from '../support.js';
 
 export const PASSWORD = 'a sturdy passphrase 1';
 
@@ -132,6 +132,7 @@ export async function seedMember(
       .set('Authorization', `Bearer ${token}`);
     expect(enrolled.status).toBe(200);
     const { factorId, secret } = bodyOf<{ factorId: string; secret: string }>(enrolled);
+    await awaitRoomInStep();
     const activated = await request(app)
       .post('/v1/me/mfa/totp/activate')
       .set('Authorization', `Bearer ${token}`)
