@@ -46,16 +46,22 @@ export interface Principal {
   permissions: ReadonlySet<string>;
   companyMembership: CompanyMembership | null;
   /**
-   * Set while a staff member is impersonating (T-103). The principal stays the STAFF one — the
-   * session, the roles and the permissions are all still theirs — and this names the person they
-   * are looking at the product as.
+   * Set on a session a staff member opened to act as somebody (T-103, revised 2026-12-06).
    *
-   * Deliberately NOT "become the subject". A principal swapped for the subject's would make every
-   * check downstream read as the subject, and then a read-only guarantee would rest on each
-   * handler remembering. Keeping the staff principal means the mount can refuse the mutation and
-   * the log can name both people in one row.
+   * This principal **is the subject's**: `userId`, `roles` and `permissions` are all theirs, and
+   * every check downstream reads as them — which is the point, because the owner's product lets an
+   * admin do anything the account holder can. This field names the staff member driving it.
+   *
+   * The earlier revision kept the staff principal and refused mutations at the mount, so that a
+   * read-only guarantee did not depend on each handler remembering it. Full access removes that
+   * rationale: there is nothing left to refuse, and prevention is replaced by attribution. What
+   * carries the guarantee now is that `mount.ts` logs **every** request on a session with this set,
+   * whatever the route's scope and whether or not it declares an `adminAction` — a route cannot
+   * forget, because it never opts in.
    */
-  impersonatedUserId?: string | null;
+  impersonatedByUserId?: string | null;
+  /** The `admin.impersonation_sessions` row, so a log row can name it without a join. */
+  impersonationId?: string | null;
 }
 
 export interface Actor {

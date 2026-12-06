@@ -8,7 +8,6 @@ import { callerAgent, callerIp } from '../identity/index.js';
 import { defineModule, type KomtruModule, type ModuleContext } from '../../platform/module.js';
 import type { AdminActionRecord } from '../../platform/http/mount.js';
 import { adminRoutes } from './http/routes.js';
-import { liveSessionFor } from './services/impersonation.service.js';
 import { recordAdminAction, type RequestFacts } from './services/actionLog.service.js';
 import type { ImpersonationDeps } from './services/impersonation.service.js';
 
@@ -71,14 +70,3 @@ export function createAdminModule(options: AdminModuleOptions): KomtruModule {
     },
   });
 }
-
-/**
- * The port identity's principal resolver asks (T-103): who is this staff session viewing as?
- *
- * Built here and handed to identity rather than imported by it — identity must not know this
- * module exists, or the two would be a cycle.
- */
-export const createImpersonationPort =
-  (now: () => Date = () => new Date()) =>
-  async (db: Db, staffUserId: string): Promise<string | null> =>
-    (await liveSessionFor(db, staffUserId, now()))?.subjectUserId ?? null;

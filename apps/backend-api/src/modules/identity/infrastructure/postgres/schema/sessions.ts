@@ -80,6 +80,33 @@ export const sessions = identity.table(
     consumedAt: timestamp('consumed_at', { withTimezone: true }),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     revokeReason: text('revoke_reason'),
+    /**
+     * Set when a staff member is driving this session (T-103, revised 2026-12-06): the session
+     * belongs to `user_id`, the subject, and this names who opened it.
+     *
+     * It lives on the session rather than being looked up per request by staff id, so a session
+     * carries its own truth. A lookup would have to answer "is this person impersonating right
+     * now", which is a question about the staff member and not about the credential in hand — and
+     * it would make the staff member's *own* console session read as impersonated too.
+     *
+     * A real FK: `users` is in this schema, and an admin whose account is deleted should take
+     * these sessions with them.
+     */
+    impersonatedByUserId: uuid('impersonated_by_user_id').references(() => users.id, {
+      onDelete: 'cascade',
+    }),
+    /**
+     * The `admin.impersonation_sessions` row this came from. A plain uuid with no REFERENCES: that
+     * table is in another schema, and the convention is that references across a schema boundary
+     * are soft.
+     *
+     * Deliberately NOT indexed. Ending an impersonation has to revoke the session it opened, but
+     * that lookup goes the other way — `admin.impersonation_sessions.session_id`, a primary-key
+     * read on a small table — because an index on `sessions` is built under a lock that blocks
+     * every write to a hot table. This column is here so a log row can name the impersonation
+     * without a join, which needs no index.
+     */
+    impersonationId: uuid('impersonation_id'),
   },
   (table) => [
     uniqueIndex('sessions_refresh_hash').on(table.refreshTokenHash),

@@ -135,15 +135,6 @@ export const PROBLEM_CODES = [
   'ALREADY_VERIFIED',
   'CONTACT_TAKEN',
   'CONTACT_REQUIRED',
-  /**
-   * T-103: a mutating route was called while impersonating.
-   *
-   * Its own code rather than a bare `FORBIDDEN` because the fix is unlike every other 403's: the
-   * staff member has the permission and the session for this, and the only thing in the way is
-   * the mode they are in. A console can draw "stop impersonating" from this; it cannot from
-   * `FORBIDDEN`.
-   */
-  'IMPERSONATION_READ_ONLY',
   // Deliberately NOT added: `TOO_MANY_REQUESTS`. `RATE_LIMITED` above is already this platform's
   // 429, used by the route limiter, by identity's party-lookup budget and by the OTP resend
   // throttle, and it already carries `retryAfter` as an extension member. The social-proof

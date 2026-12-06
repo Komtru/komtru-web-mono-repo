@@ -53,8 +53,16 @@ export function rowFor(record: AdminActionRecord, facts: RequestFacts): AdminAct
   // No principal means no admin action: an anonymous caller is answered 401 before the route runs,
   // and a row with no actor would say an administrator did something when none was present.
   if (!principal) return null;
+  // Who answers for this, and whose account it happened to.
+  //
+  // On an impersonated session the principal IS the subject, so reading `userId` as the actor would
+  // file the staff member's work under the customer's name — the precise thing this log exists to
+  // make impossible. The staff member is the actor; the subject is who it was done to. Off
+  // impersonation the two collapse and `impersonated_user_id` stays null, which is why every
+  // pre-existing admin row keeps its meaning.
+  const staffDriving = principal.impersonatedByUserId ?? null;
   return {
-    actorUserId: principal.userId,
+    actorUserId: staffDriving ?? principal.userId,
     actorSessionId: principal.sessionId,
     action: record.action,
     route: routeLabel(record.route),
@@ -62,9 +70,10 @@ export function rowFor(record: AdminActionRecord, facts: RequestFacts): AdminAct
     reason: record.reason,
     subjectType: record.subject?.type ?? null,
     subjectId: record.subject?.id ?? null,
-    // Set when the staff member is acting as somebody. Reading it from the principal rather than
-    // from the handler means an impersonated request cannot be written as an ordinary one.
-    impersonatedUserId: principal.impersonatedUserId ?? null,
+    // Set when the staff member is acting as somebody: the subject is this session's own user.
+    // Reading it from the principal rather than from the handler means an impersonated request
+    // cannot be written as an ordinary one.
+    impersonatedUserId: staffDriving === null ? null : principal.userId,
     ip: facts.ip,
     userAgent: facts.userAgent,
     correlationId: facts.correlationId,

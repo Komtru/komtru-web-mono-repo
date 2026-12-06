@@ -41,7 +41,7 @@ export interface AccessDenial {
   route: RouteDefinition;
   actor: Actor;
   req: Request;
-  reason: 'SCOPE' | 'PERMISSION' | 'IMPERSONATION_READ_ONLY';
+  reason: 'SCOPE' | 'PERMISSION';
 }
 
 export interface MountDeps {
@@ -197,21 +197,11 @@ function enforceAccess(
   }
   if (principal.scope !== route.scope) return { denied: 'SCOPE' };
   if (route.permission && !principal.permissions.has(route.permission)) return { denied: 'PERMISSION' };
-  // T-103: impersonation is read-only, and it is read-only HERE rather than in each handler.
-  // A route added next year is covered by this line; a convention asking handlers to check is
-  // covered by whoever remembers. The method is the test because it is the one property every
-  // route already has to declare honestly — a POST that changes nothing is still a POST.
-  if (
-    principal.impersonatedUserId &&
-    MUTATING_METHODS.includes(route.method) &&
-    !route.allowedWhileImpersonating
-  ) {
-    return { denied: 'IMPERSONATION_READ_ONLY' };
-  }
+  // No impersonation guard here. The earlier revision refused every mutation on an impersonated
+  // session; the owner's product allows them, so prevention is replaced by attribution and the
+  // guarantee moved to the logging below — which no route can opt out of.
   return undefined;
 }
-
-const MUTATING_METHODS: readonly string[] = ['post', 'put', 'patch', 'delete'];
 
 const deniedError = (route: RouteDefinition, denied: AccessDenial['reason']): ApiError => {
   if (denied === 'SCOPE') {
@@ -220,14 +210,6 @@ const deniedError = (route: RouteDefinition, denied: AccessDenial['reason']): Ap
       'FORBIDDEN',
       'This session cannot call this endpoint',
       `Sign in with a ${route.scope.toLowerCase()} session`,
-    );
-  }
-  if (denied === 'IMPERSONATION_READ_ONLY') {
-    return new ApiError(
-      403,
-      'IMPERSONATION_READ_ONLY',
-      'You are viewing this account, not using it',
-      'Impersonation is read-only: it shows you what the person sees and never acts for them. Stop impersonating to do something yourself.',
     );
   }
   return new ApiError(403, 'FORBIDDEN', 'You do not have permission to do that');
@@ -275,17 +257,25 @@ export function mountRoutes(routes: RouteDefinition[], deps: MountDeps): (router
         const actor = await resolveActor(req);
         // Before the rate limiter: a caller who may not be here at all should not be able to spend
         // another caller's budget, and refusing costs nothing to meter.
-        const admin = route.adminAction ? adminContext() : undefined;
+        // Two things make a request loggable, and the second is why impersonation is safe to allow
+        // at all: the route declared an adminAction, OR a staff member is driving this session. The
+        // second needs no declaration and admits no opt-out — an impersonated session spends its
+        // life on CONSUMER routes, which know nothing about admin actions and never will.
+        const impersonated = (actor.principal?.impersonatedByUserId ?? null) !== null;
+        const loggable = route.adminAction !== undefined || impersonated;
+        const admin = loggable ? adminContext() : undefined;
         const logAdmin = async (
           outcome: AdminActionRecord['outcome'],
           reason: string | null,
         ): Promise<void> => {
-          if (!route.adminAction || !deps.onAdminAction) return;
+          if (!loggable || !deps.onAdminAction) return;
           await deps.onAdminAction({
             route,
             actor,
             req,
-            action: route.adminAction.name,
+            // An impersonated consumer route has no declared name, so the route label is the
+            // honest one: `POST /trades/:id/fund` says what happened better than any constant.
+            action: route.adminAction?.name ?? routeLabel(route),
             outcome,
             reason,
             ...(admin?.read() ?? { subject: null, metadata: null }),
