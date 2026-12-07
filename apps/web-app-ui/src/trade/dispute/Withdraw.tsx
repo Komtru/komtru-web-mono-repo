@@ -38,9 +38,9 @@ const TITLE = 'Withdraw';
 
 export function Withdraw({ id, disputeId }: { id: string; disputeId?: string }): React.JSX.Element {
   return (
-    <TradeGate id={id} title={TITLE}>
+    <TradeGate id={id} title={TITLE} wide>
       {() => (
-        <DisputeGate id={id} disputeId={disputeId} title={TITLE}>
+        <DisputeGate id={id} disputeId={disputeId} title={TITLE} wide>
           {(dispute) => {
             const mine = dispute.yourRole === 'BUYER' ? dispute.buyerUserId : dispute.sellerUserId;
             return canWithdraw(dispute, mine) ? (

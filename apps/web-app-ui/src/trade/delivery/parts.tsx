@@ -5,7 +5,16 @@
 // side of the trade has no business on the screen (permission denied).
 import type { TradeView } from '@komtru/api-client';
 import { useTrade } from '@komtru/api-client/react';
-import { ActionStack, Button, LoadFailed, LoadingScreen, ScreenColumn, ScreenHeader } from '@komtru/ui-kit';
+import {
+  ActionStack,
+  Button,
+  LoadFailed,
+  LoadingRail,
+  LoadingScreen,
+  SPLIT_COLUMNS,
+  ScreenColumn,
+  ScreenHeader,
+} from '@komtru/ui-kit';
 import { TradeColumn } from '../workspace/layout';
 import { useOnline } from '../../shell/OfflineStatus';
 import { LinkNotFound } from '../../system/LinkNotFound';
@@ -41,7 +50,7 @@ export function Frame({
     return (
       <Column>
         {header}
-        <div className="md:grid md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:items-start md:gap-[20px] lg:gap-[28px]">
+        <div className={SPLIT_COLUMNS}>
           <div className="min-w-0">{children}</div>
           <section
             {...(asideLabel === undefined ? {} : { 'aria-label': asideLabel })}
@@ -67,6 +76,50 @@ export function Frame({
       {header}
       {children}
     </Column>
+  );
+}
+
+/**
+ * A `Frame` waiting for the read that fills it.
+ *
+ * Why this exists rather than `<Frame wide><LoadingScreen shape="split" /></Frame>`: a wide frame
+ * with NO `aside` deliberately clamps its single column to 640px, and that clamp is right — a wide
+ * screen of one column should read as a column, not a bar across the window. But it is applied to
+ * whatever the frame is given, so a skeleton handed in as ordinary children drew its two columns
+ * inside the 640px clamp and then jumped to the full width the loaded screen uses. Measured at
+ * 1280px before this existed: skeleton 638px, loaded screen 1052px.
+ *
+ * So the skeleton is passed through the frame's own `aside` slot instead. The grid, the gap and the
+ * sticky rail are then literally the ones the content will arrive in, which is a stronger guarantee
+ * than two places agreeing to use `SPLIT_COLUMNS`: there is only one place.
+ *
+ * The rail is not given an `asideLabel`. It has nothing to name yet, and `LoadingScreen` already
+ * announces the wait once — a second landmark would have a screen reader hear an empty region.
+ */
+export function LoadingFrame({
+  title,
+  id,
+  label,
+  rail,
+}: {
+  title: string;
+  id: string;
+  /** What is being waited for, announced once. */
+  label: string;
+  /** Whether the screen this is standing in for draws a second column. */
+  rail: boolean;
+}): React.JSX.Element {
+  if (!rail) {
+    return (
+      <Frame title={title} id={id} wide>
+        <LoadingScreen label={label} shape="wide" />
+      </Frame>
+    );
+  }
+  return (
+    <Frame title={title} id={id} wide aside={<LoadingRail />}>
+      <LoadingScreen label={label} shape="wide" />
+    </Frame>
   );
 }
 
@@ -161,9 +214,16 @@ export function TradeGate({
   const trade = useTrade(id);
   if (trade.isPending) {
     return (
-      <Frame title={title} id={id} wide={wide}>
-        <LoadingScreen label="Loading the trade" />
-      </Frame>
+      /* The skeleton takes the measure the frame just made, rather than clamping itself back to a
+         phone column and then jumping wide when the trade lands. Every screen that asks this gate
+         for `wide` draws a rail beside its content once loaded, so a wide gate predicts both. */
+      wide ? (
+        <LoadingFrame title={title} id={id} label="Loading the trade" rail />
+      ) : (
+        <Frame title={title} id={id}>
+          <LoadingScreen label="Loading the trade" shape="column" />
+        </Frame>
+      )
     );
   }
   // SP-M19: a trade that is not there (or not this person's) is a dead link, and said so as one.

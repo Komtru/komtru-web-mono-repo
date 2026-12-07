@@ -29,7 +29,7 @@ export function IssueReview({ id, disputeId }: { id: string; disputeId?: string 
   return (
     <TradeGate id={id} title={TITLE} wide role="BUYER">
       {(trade) => (
-        <DisputeGate id={id} disputeId={disputeId} title={TITLE}>
+        <DisputeGate id={id} disputeId={disputeId} title={TITLE} wide>
           {(dispute) => <Body id={id} trade={trade} dispute={dispute} />}
         </DisputeGate>
       )}

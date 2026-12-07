@@ -12,8 +12,7 @@
 //     buyer's report form.
 import { useTradeDispute } from '@komtru/api-client/react';
 import { useTrade } from '@komtru/api-client/react';
-import { LoadingScreen } from '@komtru/ui-kit';
-import { Frame, ReadFailed, Refusal } from '../delivery/parts';
+import { Frame, LoadingFrame, ReadFailed, Refusal } from '../delivery/parts';
 import { isProblem } from '../format';
 import { Appeal } from './Appeal';
 import { CaseStatus } from './CaseStatus';
@@ -34,11 +33,10 @@ export function DisputeScreen({ id }: { id: string }): React.JSX.Element {
   const title = 'Dispute';
 
   if (trade.isPending || dispute.isPending) {
-    return (
-      <Frame title={title} id={id}>
-        <LoadingScreen label="Loading the trade" />
-      </Frame>
-    );
+    // Every screen this resolves to — the buyer's report form, the seller's notice, the case status —
+    // is content with a rail beside it from `md` up, so the skeleton is drawn in that shape rather than
+    // as a phone column that jumps wide a moment later.
+    return <LoadingFrame title={title} id={id} label="Loading the trade" rail />;
   }
   if (trade.isError) {
     if (isProblem(trade.error, 'NOT_FOUND')) {
@@ -107,11 +105,9 @@ export function WithDispute({ id, screen }: { id: string; screen: CaseScreen }):
   const dispute = useTradeDispute(id);
 
   if (dispute.isPending) {
-    return (
-      <Frame title={title} id={id}>
-        <LoadingScreen label="Loading the case" />
-      </Frame>
-    );
+    // All six case screens draw content with a rail beside it from `md` up, so there is one shape to
+    // promise here and no need to ask which screen is coming.
+    return <LoadingFrame title={title} id={id} label="Loading the case" rail />;
   }
   if (dispute.isError) {
     return (

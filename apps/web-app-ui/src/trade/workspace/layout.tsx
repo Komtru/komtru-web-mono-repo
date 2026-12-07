@@ -1,4 +1,6 @@
 // What the tablet and desktop drawings of the deliver-and-inspect screens share (F-069, F-073).
+import { LoadingRail, Skeleton } from '@komtru/ui-kit';
+import type { Viewport } from './viewport';
 
 /**
  * The column a trade screen sits in: the phone's 480px, a 760px column on a tablet, and the whole content area on a
@@ -38,6 +40,52 @@ export function Panel({
         {action}
       </div>
       {children}
+    </div>
+  );
+}
+
+/**
+ * How the workspace divides its width, by viewport.
+ *
+ * One string per width, in one place, because two things have to agree on it: `Workspace`, which
+ * lays out the loaded trade, and `WorkspaceSkeleton`, which stands in for it while the trade is
+ * read. A skeleton whose columns fall in different places from the content's is still a jump —
+ * only a subtler one than a narrow column snapping wide — so the two cannot be allowed to drift.
+ */
+export function workspaceGrid(viewport: Viewport): string {
+  return viewport === 'desktop'
+    ? 'grid grid-cols-[260px_minmax(0,1fr)_300px] items-start gap-[20px]'
+    : viewport === 'tablet'
+      ? 'grid grid-cols-[240px_minmax(0,1fr)] items-start gap-[16px]'
+      : 'mx-auto w-full max-w-[480px]';
+}
+
+/**
+ * The workspace, before the trade it shows has been read.
+ *
+ * The viewport is not data — it is readable before any request lands — so unlike the shape of the
+ * trade itself, the number of columns is knowable here, and the skeleton draws the real ones: the
+ * trade list, the trade, and on a desktop the proof rail beside it.
+ *
+ * It cannot know everything. `/trade/:id` resolves to this workspace for a trade being carried out
+ * and to `ProposeWorkspace` for one still being agreed, and which of the two is coming is in the
+ * read. The workspace is the common case and the one whose columns are fixed, so it is what the
+ * skeleton promises.
+ */
+export function WorkspaceSkeleton({ viewport }: { viewport: Viewport }): React.JSX.Element {
+  const wide = viewport !== 'mobile';
+  return (
+    <div role="status" aria-label="Loading the trade" aria-busy="true" className={workspaceGrid(viewport)}>
+      {wide && (
+        <div className="min-w-0 rounded-md border border-solid border-border-hairline bg-surface-primary p-[16px]">
+          <Skeleton width="w60" className="mb-[12px]" />
+          <Skeleton width="full" lines={3} />
+        </div>
+      )}
+      <div className="min-w-0">
+        <Skeleton width="full" lines={4} />
+      </div>
+      {viewport === 'desktop' && <LoadingRail />}
     </div>
   );
 }

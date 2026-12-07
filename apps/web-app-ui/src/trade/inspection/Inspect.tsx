@@ -67,11 +67,16 @@ const BackLink = ({ id }: { id: string }): React.JSX.Element => (
 export function Inspect({ id }: { id: string }): React.JSX.Element {
   const trade = useTrade(id);
   const inspection = useInspection(id, trade.data !== undefined);
+  // A skeleton cannot read the trade it is waiting for, but it can read the window — and the window is
+  // half of what decides this screen's shape below. The other half is the role, which is in the trade.
+  const viewport = useViewport();
 
   if (trade.isPending) {
+    // Which side this is decides whether two panels or one arrive, and the side is in the read that
+    // hasn't landed. One wide block fills the frame without promising a rail that may never come.
     return (
       <Frame title="Inspect & Confirm" id={id}>
-        <LoadingScreen label="Loading the trade" />
+        <LoadingScreen label="Loading the trade" shape="wide" />
       </Frame>
     );
   }
@@ -119,9 +124,15 @@ export function Inspect({ id }: { id: string }): React.JSX.Element {
     );
   }
   if (inspection.isPending) {
+    // The trade is in hand now, so the shape is known: the buyer compares two panels from a tablet up
+    // (TX-14, DX-23) and the seller reads one column at every width. The skeleton picks the same way
+    // the screen below does — from the role and the viewport — so nothing jumps when the read lands.
     return (
       <Frame title={title} id={id}>
-        <LoadingScreen label="Loading the inspection" />
+        <LoadingScreen
+          label="Loading the inspection"
+          shape={buyer && viewport !== 'mobile' ? 'split' : 'wide'}
+        />
       </Frame>
     );
   }

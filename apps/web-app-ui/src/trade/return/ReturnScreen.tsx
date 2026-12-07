@@ -21,7 +21,6 @@ import { useTradeDispute } from '@komtru/api-client/react';
 import {
   ActionStack,
   Button,
-  LoadingScreen,
   NoteBanner,
   OptionCard,
   SectionLabel,
@@ -29,7 +28,7 @@ import {
   TermRow,
   TradeRow,
 } from '@komtru/ui-kit';
-import { Frame, ReadFailed, Refusal, TradeGate } from '../delivery/parts';
+import { Frame, LoadingFrame, ReadFailed, Refusal, TradeGate } from '../delivery/parts';
 import { naira, partyName } from '../format';
 import { DisputeGate } from '../dispute/parts';
 import { CaseRail, RailBlock } from '../dispute/rail';
@@ -86,11 +85,9 @@ function CaseFor({
 }): React.JSX.Element {
   const open = useTradeDispute(id);
   if (open.isPending) {
-    return (
-      <Frame title={title} id={id} wide>
-        <LoadingScreen label="Loading the case" />
-      </Frame>
-    );
+    // The trade is already read here, so the side is known: the seller's screen puts the parcel's
+    // travel in a rail beside the case, and the buyer's takes the wider column with no rail at all.
+    return <LoadingFrame title={title} id={id} label="Loading the case" rail={trade.yourRole === 'SELLER'} />;
   }
   if (open.isError) {
     return (
@@ -101,7 +98,7 @@ function CaseFor({
   }
   if (open.data === null) return <Refusal id={id} title={title} why={NO_RETURN} wide />;
   return (
-    <DisputeGate id={id} disputeId={open.data.id} title={title}>
+    <DisputeGate id={id} disputeId={open.data.id} title={title} wide>
       {(dispute) => {
         const decision = returnDecision(dispute);
         return decision === undefined ? (

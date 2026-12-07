@@ -15,7 +15,6 @@ import {
   Button,
   CodeCard,
   LoadFailed,
-  LoadingScreen,
   NoteBanner,
   RiskBanner,
   ScreenColumn,
@@ -43,6 +42,8 @@ import { CounterComparison, useComparison } from './terms/CounterComparison';
 import { TradeExpired } from './terms/TradeExpired';
 import { TradeCancelled } from './cancel/TradeCancelled';
 import { WithdrawalRecorded } from './lifecycle/WithdrawalRecorded';
+import { TradeColumn, WorkspaceSkeleton } from './workspace/layout';
+import { useViewport } from './workspace/viewport';
 import { Workspace } from './workspace/Workspace';
 import { isWorkspaceStatus, type WorkspaceTab } from './workspace-state';
 
@@ -57,16 +58,21 @@ import { isWorkspaceStatus, type WorkspaceTab } from './workspace-state';
  */
 export function TradeScreen({ id, tab = 'overview' }: { id: string; tab?: WorkspaceTab }): React.JSX.Element {
   const trade = useTrade(id);
+  const viewport = useViewport();
   // Every stage listens, not only the workspace: a proposer waiting on an answer is the person who most needs
   // to see it arrive (AWAITING_ACCEPTANCE to PENDING_PAYMENT), and a held one is waiting on review.
   useTradeLive(trade.data === undefined ? [] : [{ id: trade.data.id, code: trade.data.tradeCode }]);
 
   if (trade.isPending) {
+    // The wait is drawn in the workspace's own columns, not in a 480px one that jumps wide the moment
+    // the read lands (F-070) — and not in a generic two-column split either, which put its divide in
+    // a different place from the three the workspace actually arrives in. `workspaceGrid` is the
+    // single definition both use, so they cannot fall out of step.
     return (
-      <ScreenColumn>
+      <TradeColumn>
         <ScreenHeader title="Trade" backHref="/trades" />
-        <LoadingScreen label="Loading the trade" />
-      </ScreenColumn>
+        <WorkspaceSkeleton viewport={viewport} />
+      </TradeColumn>
     );
   }
   // SP-M19: a trade that is not there (or not this person's) is a dead link, and said so as one.

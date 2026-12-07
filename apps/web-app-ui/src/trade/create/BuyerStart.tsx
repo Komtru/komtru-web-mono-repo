@@ -35,6 +35,7 @@ import { About, ItemAndDelivery, Sent, Terms } from './BuyerStages';
 import { ContractPreview } from './ContractPreview';
 import { ProposeWorkspace } from './ProposeWorkspace';
 import { Agreement, BUYER_STAGES, StageHeader } from './parts';
+import { TradeColumn } from '../workspace/layout';
 import { detectCategory, parkAvailable, requestSpec, type DeliveryMode, type ParkOption } from './request';
 
 export interface BuyerStartProps {
@@ -136,11 +137,15 @@ export function BuyerStart({
 
   if (sent !== undefined) return <Sent trade={sent} sellerName={sellerName} />;
   if (standards.isPending) {
+    // What is coming is `ProposeWorkspace`, not a phone column: the frame's own width, with the stage rail above
+    // the stage on a tablet and down its left on a desktop. Stage 0 — the stage this load lands on — has no
+    // contract preview beside it, so the arriving stage is a single column at the frame's width, and the
+    // skeleton fills that rather than clamping itself back to 480px inside it.
     return (
-      <ScreenColumn>
+      <TradeColumn>
         <ScreenHeader title="Start a Trade" backHref="/trades" />
-        <LoadingScreen label="Loading the categories" />
-      </ScreenColumn>
+        <LoadingScreen label="Loading the categories" shape="wide" />
+      </TradeColumn>
     );
   }
   if (standards.isError) {

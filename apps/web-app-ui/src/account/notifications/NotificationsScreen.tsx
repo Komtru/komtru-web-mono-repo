@@ -26,7 +26,6 @@ import { useNotificationPreferences, useSetNotificationPreferences } from '@komt
 import {
   ActionStack,
   Button,
-  LoadingScreen,
   NoteBanner,
   ReadyBanner,
   RiskBanner,
@@ -70,11 +69,7 @@ export function NotificationsScreen(): React.JSX.Element {
   const [justSaved, setJustSaved] = useState(false);
 
   if (saved.isPending) {
-    return (
-      <AccountPage header={<Header />}>
-        <LoadingScreen label="Loading your notification settings" />
-      </AccountPage>
-    );
+    return <AccountPage header={<Header />} loading="Loading your notification settings" />;
   }
   if (saved.isError) {
     return (

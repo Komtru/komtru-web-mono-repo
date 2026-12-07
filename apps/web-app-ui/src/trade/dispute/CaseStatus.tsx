@@ -43,9 +43,9 @@ const TITLE = 'Dispute';
 
 export function CaseStatus({ id, disputeId }: { id: string; disputeId?: string }): React.JSX.Element {
   return (
-    <TradeGate id={id} title={TITLE}>
+    <TradeGate id={id} title={TITLE} wide>
       {(trade) => (
-        <DisputeGate id={id} disputeId={disputeId} title={TITLE}>
+        <DisputeGate id={id} disputeId={disputeId} title={TITLE} wide>
           {(dispute) => <Body id={id} trade={trade} dispute={dispute} />}
         </DisputeGate>
       )}
