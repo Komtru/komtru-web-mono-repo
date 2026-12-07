@@ -502,6 +502,70 @@ describe('reading a persona’s email', () => {
     });
   });
 
+  describe('a screen laid out for the window it is in (F-070)', () => {
+    /**
+     * A page that reports one measurement. Narrow on purpose: these tests are about whether the
+     * runner believes what it measured, not about Playwright or about CSS.
+     */
+    const pageShowing = (seen: unknown): never => ({ evaluate: () => Promise.resolve(seen) }) as never;
+
+    const ask = (seen: unknown) =>
+      runWalk([{ expectDesktop: true }], {
+        actors: { buyer: { id: 'buyer', origin: 'http://localhost:3001', page: pageShowing(seen) } },
+        primary: 'buyer',
+        shoot: () => Promise.resolve(''),
+      });
+
+    it('passes a screen that uses the width it was given', async () => {
+      const outcome = await ask({
+        mainWidth: 1212,
+        content: 1212,
+        widest: { label: 'Compare the evidence', width: 220 },
+      });
+      expect(outcome.steps[0]?.ok).toBe(true);
+    });
+
+    it('FAILS the phone column marooned in a desktop window, which is the common case', async () => {
+      // 79 of the app's 108 routes were in exactly this state in December 2026, under a green check.
+      const outcome = await ask({ mainWidth: 1260, content: 480, widest: { label: 'Continue', width: 480 } });
+      expect(outcome.steps[0]?.ok).toBe(false);
+      expect(outcome.steps[0]?.detail).toMatch(/this is the phone layout, centred/);
+    });
+
+    it('FAILS an action drawn as a bar across the window', async () => {
+      const outcome = await ask({
+        mainWidth: 1212,
+        content: 1212,
+        widest: { label: 'Start a Trade', width: 1212 },
+      });
+      expect(outcome.steps[0]?.ok).toBe(false);
+      expect(outcome.steps[0]?.detail).toMatch(/not a button/);
+    });
+
+    it('refuses rather than passes when there is no content area to measure', async () => {
+      const outcome = await ask(null);
+      expect(outcome.steps[0]?.ok).toBe(false);
+      expect(outcome.steps[0]?.detail).toMatch(/no <main>/);
+    });
+
+    it('refuses rather than passes when the window is not a desktop', async () => {
+      // Measuring a phone and reporting "desktop: pass" is the one outcome this step must not have.
+      const outcome = await ask({ mainWidth: 390, content: 390, widest: null });
+      expect(outcome.steps[0]?.ok).toBe(false);
+      expect(outcome.steps[0]?.detail).toMatch(/is not a desktop/);
+    });
+
+    it('is an assertion, so it can never be made `optional`', () => {
+      expect(isAssertion({ expectDesktop: true })).toBe(true);
+    });
+
+    it('reads in the record as a person would say it', () => {
+      expect(describeStep({ expectDesktop: true })).toBe(
+        'see a screen laid out for this window, not a phone screen stretched',
+      );
+    });
+  });
+
   it('REFUSES `optional` on an assertion at run time, rather than trusting the rule to be read', () => {
     // The runner, not the registry: a walk written tomorrow must not be able to buy a pass with it.
     const actor: Actor = { id: 'buyer', origin: 'https://staging.komtru.com', page: {} as never };
