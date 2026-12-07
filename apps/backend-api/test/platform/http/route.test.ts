@@ -191,3 +191,86 @@ describe('per-key rate-limit windows', () => {
     ).toThrow(/overrides the budget for "device", which it does not count/);
   });
 });
+
+/**
+ * The pairing that shipped broken on `/admin/disputes/:id/decide`: a route demanded a reason in a
+ * field its own body schema refused to carry, so the middleware answered 400 to every client that
+ * could ever call it. The route and the schema live in different files, nothing read both, and the
+ * integration tests never went through the mount — so the first thing to notice was a reviewer
+ * pressing "Record decision" in F-035's local walk.
+ */
+describe('a reason the body can actually carry', () => {
+  const staffWrite = (overrides = {}) =>
+    defineRoute({
+      method: 'post',
+      path: '/admin/disputes/:id/decide',
+      scope: 'STAFF',
+      adminAction: { name: 'ADMIN_DISPUTES_DECIDE_SET', reason: 'REQUIRED' },
+      retryable: true,
+      summary: 'Decide a dispute',
+      schema: {
+        params: z.object({ id: z.uuid() }),
+        body: z.strictObject({ rationale: z.string() }),
+        response: item,
+      },
+      handler: () => Promise.resolve({ id: '0199a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b' }),
+      ...overrides,
+    });
+
+  it('refuses a route whose strict body has no field for the reason it demands', () => {
+    expect(() => assertRouteInvariants([staffWrite()])).toThrow(/no such field/s);
+    expect(() => assertRouteInvariants([staffWrite()])).toThrow(/adminAction\.member/s);
+  });
+
+  it('accepts it once the route names the field that carries the justification', () => {
+    const named = staffWrite({
+      adminAction: { name: 'ADMIN_DISPUTES_DECIDE_SET', reason: 'REQUIRED', member: 'rationale' },
+    });
+    expect(() => assertRouteInvariants([named])).not.toThrow();
+  });
+
+  it('accepts the ordinary case, where the body simply has a `reason`', () => {
+    const plain = staffWrite({
+      schema: {
+        params: z.object({ id: z.uuid() }),
+        body: z.strictObject({ reason: z.string() }),
+        response: item,
+      },
+    });
+    expect(() => assertRouteInvariants([plain])).not.toThrow();
+  });
+
+  it('refuses a PLAIN object too, because it strips the field before the middleware reads it', () => {
+    // The subtle half. `z.object` does not reject an unknown `reason`, it silently drops it, so the
+    // parsed body the middleware inspects has none and the 400 is identical.
+    const stripping = staffWrite({
+      schema: {
+        params: z.object({ id: z.uuid() }),
+        body: z.object({ rationale: z.string() }),
+        response: item,
+      },
+    });
+    expect(() => assertRouteInvariants([stripping])).toThrow(/no such field/s);
+  });
+
+  it('allows a loose body, which keeps what it was not told about', () => {
+    const loose = staffWrite({
+      schema: {
+        params: z.object({ id: z.uuid() }),
+        body: z.looseObject({ rationale: z.string() }),
+        response: item,
+      },
+    });
+    expect(() => assertRouteInvariants([loose])).not.toThrow();
+  });
+
+  it('says nothing about a route that collects no reason', () => {
+    const none = staffWrite({
+      method: 'get',
+      adminAction: { name: 'ADMIN_DISPUTES_READ', reason: 'NONE' },
+      retryable: false,
+      schema: { params: z.object({ id: z.uuid() }), response: item },
+    });
+    expect(() => assertRouteInvariants([none])).not.toThrow();
+  });
+});

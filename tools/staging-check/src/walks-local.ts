@@ -1925,6 +1925,212 @@ const claimAHandleLocally = (): Walk => ({
   findings: [],
 });
 
+/**
+ * F-035, and the reason it has never been walked anywhere.
+ *
+ * A dispute reaches a TrustOps reviewer only after BOTH of its clocks run out: C13's mediation
+ * window, in which the two parties may still settle it themselves, and then M3 D2's evidence
+ * window. The reviewer queue selects `UNDER_REVIEW` and nothing earlier (`queueWhere` in
+ * `disputes/services/read.service.ts`), which is why the console's empty state says "A dispute
+ * appears here when its evidence window closes" and why every attempt at this check has found an
+ * empty queue. The windows cannot be configured short enough to walk: `mediationDeadline` takes
+ * whole HOURS and `evidenceDeadline` whole DAYS, both with `min: 1`.
+ *
+ * So the walk runs the clocks out, with the `elapse` step, and nothing else about it is simulated.
+ * See `clock.ts`: the dispute is opened by the buyer through the intake screen, the deadlines are
+ * the platform's own arithmetic, the case is moved by the platform's own sweeps running in the
+ * real worker, and the decision is a reviewer's in the real console. What `elapse` fakes is a
+ * calendar.
+ *
+ * The assertions are built so the clocks are load-bearing rather than decorative: the console is
+ * shown this case's code is NOT in the queue first, and the same code IS in it after. A walk that
+ * only looked at the end state would pass just as happily against a sweep that never ran.
+ */
+const DECIDE_WAS_UNCALLABLE =
+  'THE DECISION ROUTE WAS DEAD, AND THIS WALK IS WHAT FOUND IT. `POST /admin/disputes/:id/decide` ' +
+  "declared `adminAction: { reason: 'REQUIRED' }`, which makes the mount look for a justification in " +
+  '`body.reason`, `query.reason` or `X-Admin-Reason`. The console sends none of those — it sends ' +
+  '`rationale`, the field the reviewer actually types — and `decideBody` is a `z.strictObject` that ' +
+  'would have REFUSED a `reason` member if anyone had added one. So there was no request any client ' +
+  'could construct that the route would accept: every decision came back 400 "A reason is required", ' +
+  'with the form cleared and the case still waiting. The whole of F-035 — the one thing the feature ' +
+  'is — had never worked in any environment. Nothing caught it because the two halves live in ' +
+  'different files and the integration tests call the service rather than going through the mount. ' +
+  "FIXED by naming the field (`adminAction.member: 'rationale'`), so the reviewer’s own words reach " +
+  'the admin action log instead of a second box asking the same question. GUARDED by a new boot ' +
+  'invariant: a route that demands a reason its body cannot carry now refuses to start the process, ' +
+  'and the API was restarted against all 25 such routes to confirm this was the only one.';
+
+const DECIDE_A_DISPUTE: readonly Step[] = Object.freeze([
+  ...handoverAndArrival('F-035'),
+
+  // ---- the buyer reports what went wrong (F-032's intake, Customer-7 / CWT-S14) --------------
+  { go: '/trade/{{TRADE_ID}}/dispute', as: 'the buyer opens Report an Issue on this run’s trade' },
+  { expectText: 'Report an Issue' },
+  {
+    expectText: 'Protected',
+    as: 'the screen states the money is held before it asks what went wrong — which is the thing a dispute is about',
+  },
+  { click: 'radio:Not as described', as: 'pick a reason; nothing is pre-selected on purpose' },
+  {
+    fill: 'label:Tell us what happened',
+    value: 'Local check: the item that arrived does not match the agreed description.',
+  },
+  { shot: 'F-035-report-an-issue' },
+  { click: 'button:Continue to issue review' },
+
+  // DI-01. The case now exists, and this is the first screen that names it.
+  { expectText: 'What you reported', as: 'the platform repeats the report back as a case' },
+  {
+    capture: 'dl[aria-label="What you reported"] div:has(dt:text-is("Case")) dd',
+    into: 'CASE',
+    as: 'remember the case code, so the console is asked about THIS dispute and not a leftover',
+  },
+  { shot: 'F-035-DI-01-issue-review' },
+
+  // C8. Where the case stands, from the buyer's side, before anybody official has seen it.
+  { click: 'link:See where the case stands' },
+  { expectText: 'Awaiting a response', as: 'C13: the case opens in MEDIATION, not in a reviewer’s queue' },
+  { expectText: 'Funds', as: 'and the financial state is stated on the case, not only on the trade' },
+  { shot: 'F-035-C8-case-mediation' },
+
+  // ---- the console, BEFORE the clocks: this case is not a reviewer's yet ----------------------
+  {
+    go: '/disputes',
+    actor: 'trustops',
+    as: 'a dispute reviewer opens the queue (TrustOps · 07)',
+  },
+  { expectText: 'Disputes', actor: 'trustops' },
+  {
+    expectText: 'Disputes and appeals that need a decision, oldest first, with the money held on each.',
+    actor: 'trustops',
+  },
+  {
+    expectNoText: '{{CASE}}',
+    actor: 'trustops',
+    as: 'and this case is NOT there — it is still the parties’ own to settle. This is the assertion the clocks have to move.',
+  },
+  { shot: 'F-035-queue-before', actor: 'trustops' },
+
+  // ---- clock one: the parties' own window runs out --------------------------------------------
+  {
+    elapse: 'mediation',
+    onTrade: '{{TRADE_ID}}',
+    reaches: 'OPEN_EVIDENCE_COLLECTION',
+    as: 'the 48 hours the parties had to settle it between themselves run out, and the platform’s own sweep sends the case to evidence',
+  },
+
+  // The buyer is told, on the case's own screen, that it moved. Read from the app, not the database.
+  { go: '/trade/{{TRADE_ID}}/dispute/status', as: 'the buyer looks again' },
+  {
+    expectText: 'Evidence',
+    as: 'the stage the platform moved the case to is the stage the buyer is shown',
+  },
+  { shot: 'F-035-C8-case-evidence' },
+
+  // ---- clock two: the evidence window runs out, and only now is it a reviewer's ---------------
+  {
+    elapse: 'evidence',
+    onTrade: '{{TRADE_ID}}',
+    reaches: 'UNDER_REVIEW',
+    as: 'the evidence window closes, which is the event the console’s empty state names',
+  },
+
+  // ---- the console, AFTER: the decision, which is what F-035 is ------------------------------
+  { go: '/disputes', actor: 'trustops', as: 'the reviewer opens the queue again' },
+  {
+    expectText: '{{CASE}}',
+    actor: 'trustops',
+    as: 'and the case is now waiting for a decision — the same code, in a queue that was without it',
+  },
+  { shot: 'F-035-queue-after', actor: 'trustops' },
+
+  { click: 'link:Open {{CASE}}', actor: 'trustops', as: 'open this case, by its code' },
+  { expectText: 'Your decision', actor: 'trustops', as: 'OP-20–OP-22: the decision panel is offered' },
+  {
+    expectText: 'A person decides, always',
+    actor: 'trustops',
+    as: 'under the console’s standing promise that no decision here is automatic',
+  },
+  {
+    expectText: 'Applied per Disputes §D4 — four outcomes, and the amounts always add up to the money held',
+    actor: 'trustops',
+    as: 'and the rule the reviewer is deciding under, cited on the panel itself',
+  },
+  { expectText: 'The money held is settled at once', actor: 'trustops', as: 'and what the press will do' },
+  { expectText: 'Either side may appeal once', actor: 'trustops' },
+  { shot: 'F-035-OP-20-decision-panel', actor: 'trustops' },
+
+  {
+    click: 'radio:Full refund to the buyer',
+    actor: 'trustops',
+    as: 'D4’s first outcome — the whole item amount goes back',
+  },
+  {
+    fill: 'label:Reason (saved to the case record)',
+    value: 'Local check: the item did not match the agreed description and the seller did not answer.',
+    actor: 'trustops',
+  },
+  { shot: 'F-035-OP-20-decision-made', actor: 'trustops' },
+  { click: 'button:Record decision', actor: 'trustops' },
+
+  // The money, as the console reports it. This is the half that T-143 added and nothing had run.
+  {
+    expectText: 'What the money did',
+    actor: 'trustops',
+    as: 'the decision settled escrow in the same transaction, and the console says what moved',
+  },
+  { expectText: 'To the buyer', actor: 'trustops' },
+  { expectText: 'To the seller', actor: 'trustops' },
+  { shot: 'F-035-OP-22-money-settled', actor: 'trustops' },
+
+  // ---- and the people whose money it is ------------------------------------------------------
+  { go: '/trade/{{TRADE_ID}}/dispute/status', as: 'the buyer opens the case' },
+  { expectText: '{{CASE}}', as: 'the same case' },
+  { shot: 'F-035-buyer-outcome' },
+
+  { go: '/trade/{{TRADE_ID}}/dispute/status', actor: 'seller', as: 'and so does the seller' },
+  { expectText: '{{CASE}}', actor: 'seller' },
+  { shot: 'F-035-seller-outcome', actor: 'seller' },
+] as Step[]);
+
+const decideADisputeLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk => {
+  const fund = fundEscrowLocally(stagingWalks);
+  return {
+    feature: 'F-035',
+    title: 'Decide a dispute in TrustOps (OP-20–OP-22)',
+    target: 'app',
+    persona: 'buyer',
+    alsoAs: ['seller', 'trustops'],
+    proves:
+      'A dispute on a trade whose money is really held reaches a TrustOps reviewer and is decided, and the ' +
+      'decision moves the money — FEATURE_MAP’s wording of Done for F-035. The walk funds a trade (the whole of ' +
+      'F-024), ships it, receives it, and the buyer reports an issue from the inspection window, which is one of ' +
+      'the three trade states §M3 allows a dispute to be opened from. It then proves the thing that made this ' +
+      'feature uncheckable: the case is NOT in the reviewer’s queue while the parties still have C13’s window to ' +
+      'settle it, and IS in it once both that window and M3 D2’s evidence window have closed. The reviewer then ' +
+      'records a full refund to the buyer behind the console’s own “a human decides, always” divider, and the ' +
+      'console reports what the money did. ' +
+      'It does NOT prove the appeal track (AC6, OP-21’s overturn), which the platform refuses with a 409 pending ' +
+      'the owner, and it does not prove a decision taken on evidence either party submitted — no evidence is ' +
+      'filed in this run.',
+    sideEffects: [
+      ...fund.sideEffects,
+      'Writes, and NONE of it can be undone through any screen: a real dispute on a real funded trade, and a real ' +
+        'decision on it. A decision settles escrow in its own transaction (a DISPUTE_SPLIT journal, a buyer refund ' +
+        'row and RESOLVE_DISPUTE on the trade), and the platform offers no way back.',
+      'Money: the full item amount is refunded to the buyer out of escrow. Paystack’s test mode, on this laptop.',
+      'Moves two clocks on THIS run’s dispute and nothing else: the mediation and evidence deadlines are set a ' +
+        'minute into the past so the platform’s own sweeps can act on them. See `clock.ts` — the case, the ' +
+        'transitions and the decision are all the platform’s.',
+      'Messages: decision notices to both parties, and a staff audit entry naming the TrustOps persona.',
+    ],
+    status: 'implemented',
+    steps: [...fund.steps, ...DECIDE_A_DISPUTE],
+    findings: [DECIDE_WAS_UNCALLABLE, RECEIPT_RACE],
+  };
+};
+
 export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readonly<Record<string, Walk>> =>
   Object.freeze({
     'F-016': claimAHandleLocally(),
@@ -1932,6 +2138,8 @@ export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readon
     'F-024': fundEscrowLocally(stagingWalks),
 
     'F-031': inspectionExtensionLocally(stagingWalks),
+
+    'F-035': decideADisputeLocally(stagingWalks),
 
     'F-038': leaveAReviewLocally(stagingWalks),
 

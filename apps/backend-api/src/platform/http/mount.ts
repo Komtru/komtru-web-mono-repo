@@ -129,9 +129,9 @@ const reasonMissing = (): ApiError =>
     { path: 'reason', message: 'Required' },
   ]);
 
-const member = (source: unknown): string | undefined => {
+const member = (source: unknown, field: string): string | undefined => {
   if (typeof source !== 'object' || source === null) return undefined;
-  const value = (source as { reason?: unknown }).reason;
+  const value = (source as Record<string, unknown>)[field];
   return typeof value === 'string' ? value : undefined;
 };
 
@@ -143,8 +143,13 @@ const member = (source: unknown): string | undefined => {
  * covers were written against that rule, and reading only the body would refuse a request the
  * handler behind it would have accepted.
  */
-const reasonFrom = (parsed: ParsedRequest, req: Request): string | null => {
-  const found = (member(parsed.body) ?? member(parsed.query) ?? req.get('x-admin-reason') ?? '').trim();
+const reasonFrom = (parsed: ParsedRequest, req: Request, field = 'reason'): string | null => {
+  const found = (
+    member(parsed.body, field) ??
+    member(parsed.query, field) ??
+    req.get('x-admin-reason') ??
+    ''
+  ).trim();
   return found.length === 0 ? null : found;
 };
 
@@ -315,7 +320,9 @@ export function mountRoutes(routes: RouteDefinition[], deps: MountDeps): (router
         // 'NONE' does not read one at all; 'OPTIONAL' records what it is given; 'REQUIRED' also
         // refuses without it. Only the last of the three can fail the request.
         const collects = route.adminAction && route.adminAction.reason !== 'NONE';
-        const reason = collects ? reasonFrom(parsed, req) : null;
+        const reasonField =
+          route.adminAction && route.adminAction.reason !== 'NONE' ? route.adminAction.member : undefined;
+        const reason = collects ? reasonFrom(parsed, req, reasonField) : null;
         if (route.adminAction?.reason === 'REQUIRED' && reason === null) throw reasonMissing();
 
         // Decoded here rather than in each handler: a tampered cursor is then a 422 by construction.

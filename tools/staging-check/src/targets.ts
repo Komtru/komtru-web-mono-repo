@@ -63,9 +63,10 @@ export const TARGETS: readonly Target[] = Object.freeze([
  * to `docs/local-check/`, not `docs/staging-check/` — but it is the same harness, the same walk DSL
  * and the same money guard. The API is here for the record only, exactly as it is for staging.
  *
- * `logistics` has no row: `apps/logistics-ops` still has no dev server (README), so there is nothing
- * on this machine to drive, and an id that resolved to a dead port would fail as "sign-in timed out"
- * rather than "that app does not run here".
+ * `logistics` HAS a row since F-065's local check: `apps/logistics-ops` builds and serves on 3003
+ * like every other app, and the note that used to stand here — that there was nothing on this
+ * machine to drive — was only ever true of `next dev`, which the EMFILE ceiling made unusable as a
+ * fourth server. `next build` + `next start` watches no files (docs/runbooks/local-check.md).
  */
 export const LOCAL_TARGETS: readonly Target[] = Object.freeze([
   {
@@ -85,6 +86,12 @@ export const LOCAL_TARGETS: readonly Target[] = Object.freeze([
     app: 'http://localhost:3004',
     api: 'http://localhost:7813',
     label: 'Park Agent custody app (park-agent-app), local',
+  },
+  {
+    id: 'logistics',
+    app: 'http://localhost:3003',
+    api: 'http://localhost:7813',
+    label: 'Logistics partner portal (logistics-ops), local',
   },
 ]);
 
@@ -113,7 +120,24 @@ export const PRODUCTION_HOSTS: readonly string[] = Object.freeze([
 ]);
 
 const ALLOWED_HOSTS = new Set(TARGETS.flatMap((target) => [hostOf(target.app), hostOf(target.api)]));
-const LOCAL_HOSTS = new Set(LOCAL_TARGETS.flatMap((target) => [hostOf(target.app), hostOf(target.api)]));
+/**
+ * Extra loopback ports a local run may be pointed at with `--app`.
+ *
+ * This laptop runs several worktrees at once, and the first one to start takes 3001–3005 — so the
+ * app answering on 3001 is often a DIFFERENT CHECKOUT on a different branch. A walk that must prove
+ * the code in this worktree therefore serves it on a port of its own and overrides the origin,
+ * because that is the only way its record can honestly name the commit it ran at. (F-016's run hit
+ * exactly this and edited the table by hand; this is that edit, made once and explained.)
+ *
+ * It widens nothing: `LOOPBACK_HOSTNAMES` below still has to pass, so these are this machine or
+ * nothing, and the staging allowlist is untouched.
+ */
+const LOCAL_ALTERNATE_PORTS: readonly number[] = Object.freeze([3011, 3012, 3013, 3014, 3015]);
+
+const LOCAL_HOSTS = new Set([
+  ...LOCAL_TARGETS.flatMap((target) => [hostOf(target.app), hostOf(target.api)]),
+  ...LOCAL_ALTERNATE_PORTS.flatMap((port) => [`localhost:${String(port)}`, `127.0.0.1:${String(port)}`]),
+]);
 
 const allowedHostsFor = (env: Environment): ReadonlySet<string> =>
   env === 'local' ? LOCAL_HOSTS : ALLOWED_HOSTS;

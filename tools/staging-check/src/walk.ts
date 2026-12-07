@@ -19,6 +19,7 @@ import { linkMatching, readMessage } from './inbox.ts';
 import { TEST_CARD, testCardExpiry } from './payments.ts';
 import { emailOf, assertSafeRecipient } from './personas.ts';
 import { nameMatcher, textMatcher } from './text.ts';
+import type { Clock } from './clock.ts';
 import { assertSafeUrl, type Environment } from './targets.ts';
 
 /**
@@ -122,6 +123,26 @@ type Action =
    * for the wrong thing, and `expectText` already waits twenty seconds for the screen.
    */
   | { pause: number }
+  /**
+   * LOCAL ONLY. Runs one of a dispute's clocks out, then lets the PLATFORM move the case.
+   *
+   * The one gate in Komtru that cannot be walked in a single run. A dispute reaches a reviewer only
+   * when C13's mediation window and M3 D2's evidence window have both closed, and the shortest the
+   * two can be configured to is about twenty-five hours — which is why F-035 had an empty queue and
+   * no check. See `clock.ts` for what this fakes (a calendar) and what it refuses to fake (the
+   * dispute, the sweep, the transition, the decision).
+   *
+   * It is an ASSERTION as much as an action: it resolves only when the platform's own sweep has
+   * genuinely moved the case to `reaches`, and a timeout is a failure.
+   */
+  | {
+      /** Which clock to run out. */
+      elapse: 'mediation' | 'evidence';
+      /** The trade whose dispute it is, normally a `{{TRADE_ID}}` captured off the workspace URL. */
+      onTrade: string;
+      /** The status the platform's own sweep must produce. */
+      reaches: string;
+    }
   /**
    * Resizes this actor's window.
    *
@@ -297,7 +318,15 @@ export { nameMatcher, textMatcher } from './text.ts';
  * email is an assertion that the platform sent it.
  */
 export function isAssertion(step: Step): boolean {
-  return 'expectText' in step || 'expectNoText' in step || 'expectUrl' in step || 'inbox' in step;
+  return (
+    'expectText' in step ||
+    'expectNoText' in step ||
+    'expectUrl' in step ||
+    'inbox' in step ||
+    // `elapse` claims the platform's own sweep moved the case. Letting it be `optional` would turn
+    // "the sweep never ran" into a pass, which is the single thing F-035 exists to prove.
+    'elapse' in step
+  );
 }
 
 export function describeStep(step: Step): string {
@@ -313,6 +342,9 @@ export function describeStep(step: Step): string {
   if ('capture' in step) return `read ${step.capture} off the screen as {{${step.into}}}`;
   if ('captureUrl' in step) return `read the page's own address as {{${step.into}}}`;
   if ('pause' in step) return `wait ${String(step.pause)}ms`;
+  if ('elapse' in step) {
+    return `let the ${step.elapse} window run out, and the platform move the case to ${step.reaches}`;
+  }
   // The subject and the inbox's OWNER, never the address: the local part is the only thing keeping
   // a world-readable inbox private, and a record is a file anybody may read.
   if ('inbox' in step) {
@@ -504,6 +536,14 @@ export interface RunDeps {
    * rather than quietly doing nothing.
    */
   inboxPage?: () => Promise<Page>;
+  /**
+   * LOCAL ONLY. Runs a dispute's clock out so the platform's own sweep can move the case.
+   *
+   * Built by `run.ts` on the `local` environment and nowhere else, which is what makes an `elapse`
+   * step physically unable to reach a deployment: on staging there is no clock here, and the step
+   * fails rather than quietly doing nothing. Omitted by every caller that has no `elapse` step.
+   */
+  clock?: Clock;
 }
 
 export class UnknownActor extends Error {}
@@ -662,6 +702,19 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
   }
   if ('pause' in step) {
     await page.waitForTimeout(step.pause);
+    return;
+  }
+  if ('elapse' in step) {
+    // No clock means this is not a local run. Fail loudly: the alternative is a staging walk that
+    // silently skips the step it was written for and still reports a pass.
+    if (deps.clock === undefined) {
+      throw new Error(
+        'This step runs a dispute clock out, which only the local environment can do. ' +
+          'Run the check with `--target local`.',
+      );
+    }
+    const tradeId = said(step.onTrade);
+    await deps.clock.elapseDispute({ tradeId, clock: step.elapse, reaches: step.reaches });
     return;
   }
   if ('captureUrl' in step) {

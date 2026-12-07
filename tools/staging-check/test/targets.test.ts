@@ -110,8 +110,27 @@ describe('the local environment', () => {
     }
   });
 
+  it('allows the alternate loopback ports a second worktree forces a run onto', () => {
+    // The reason they exist: 3001 is often another checkout's branch, so a walk that must prove
+    // THIS worktree's code serves it elsewhere and overrides the origin.
+    expect(assertSafeUrl('http://localhost:3011/', 'local').host).toBe('localhost:3011');
+    expect(assertSafeUrl('http://127.0.0.1:3015/', 'local').host).toBe('127.0.0.1:3015');
+  });
+
+  it('does not let the alternate ports into a staging run', () => {
+    expect(() => assertSafeUrl('http://localhost:3011/', 'staging')).toThrow(/not a known staging host/);
+    expect(() => assertSafeUrl('https://localhost:3011/', 'staging')).toThrow(/not a known staging host/);
+  });
+
+  it('still refuses an alternate port that is not on this machine', () => {
+    expect(() => assertSafeUrl('http://192.168.1.10:3011/', 'local')).toThrow(/not a known local host/);
+  });
+
   it('names the local targets when asked for one that is not there', () => {
-    expect(() => targetFor('logistics', 'local')).toThrow(/on the local stack/);
+    // `logistics` IS a local target since F-065's check; `web-site` has never been one, because no
+    // walk drives the marketing site.
+    expect(() => targetFor('web-site', 'local')).toThrow(/on the local stack/);
     expect(targetFor('app', 'local')).toMatchObject({ app: 'http://localhost:3001' });
+    expect(targetFor('logistics', 'local')).toMatchObject({ app: 'http://localhost:3003' });
   });
 });

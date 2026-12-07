@@ -330,6 +330,40 @@ describe('the local walk table', () => {
     }
   });
 
+  it('keeps `elapse` out of every staging walk, because only a local run has a clock', () => {
+    // `run.ts` builds the clock on the local environment alone, so an `elapse` step in a staging
+    // walk would throw mid-run. Caught here instead, where it reads as the rule it is.
+    for (const walk of Object.values(WALKS)) {
+      expect(
+        walk.steps.some((step) => 'elapse' in step),
+        walk.feature,
+      ).toBe(false);
+    }
+  });
+
+  it('moves a clock only on a trade an earlier step captured, never on a literal id', () => {
+    // An `elapse` pointed at a hard-coded uuid would age whatever row that happens to be on this
+    // laptop — which is the shape of the mistake the whole `{{TRADE_ID}}` convention exists to stop.
+    let seen = 0;
+    for (const walk of Object.values(LOCAL_WALKS)) {
+      for (const step of walk.steps) {
+        if (!('elapse' in step)) continue;
+        seen += 1;
+        expect(step.onTrade, walk.feature).toMatch(/^\{\{[A-Z_]+\}\}$/);
+        // The slot has to be one an earlier step in the SAME walk actually fills, or the run dies
+        // on `MissingCapture` rather than here.
+        const slot = step.onTrade.slice(2, -2);
+        const captured = walk.steps.some(
+          (earlier) => ('capture' in earlier || 'captureUrl' in earlier) && earlier.into === slot,
+        );
+        expect(captured, `${walk.feature} elapses on {{${slot}}}, which nothing captures`).toBe(true);
+      }
+    }
+    // Not vacuous: if the local table ever loses its `elapse` steps, this test must fail rather
+    // than quietly guard nothing.
+    expect(seen).toBeGreaterThan(0);
+  });
+
   it('asserts, and does not merely click, in every local walk', () => {
     for (const walk of Object.values(LOCAL_WALKS)) {
       const asserts = walk.steps.filter(

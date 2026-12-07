@@ -154,6 +154,52 @@ describe('the admin action log, through the mount', () => {
   // 'OPTIONAL' is the third rule, for a handler that has always taken the reason optionally
   // (two T-046 geo routes). It must not refuse a caller who gives none — that would reject work
   // that used to succeed — and must still record one who does, or declaring it would be 'NONE'.
+  describe('a route whose justification arrives under its own name', () => {
+    // `/admin/disputes/:id/decide` collects a `rationale` — the reviewer's reasoning, kept on the
+    // case record — and declared `reason: 'REQUIRED'` without saying so. The middleware looked for
+    // `reason`, the strict body refused to carry one, and so every decision any client sent came
+    // back 400. The route was uncallable from the day it shipped; F-035's walk pressed the button.
+    const decide = (over = {}) =>
+      defineRoute({
+        method: 'post',
+        path: '/admin/disputes/:id/decide',
+        scope: 'STAFF',
+        summary: 'Decide a dispute',
+        adminAction: { name: 'ADMIN_DISPUTES_DECIDE_SET', reason: 'REQUIRED', member: 'rationale' },
+        retryable: false,
+        schema: {
+          params: z.object({ id: z.uuid() }),
+          body: z.strictObject({ rationale: z.string() }),
+          response: z.object({ ok: z.boolean() }),
+        },
+        handler: (ctx) => {
+          ctx.admin?.subject('USER', ctx.params.id);
+          return Promise.resolve({ ok: true });
+        },
+        ...over,
+      });
+
+    it('accepts the decision and logs the reviewer’s own words as the reason', async () => {
+      const { app, onAdminAction } = appWith([decide()], staff());
+      await request(app)
+        .post(`/v1/admin/disputes/${SUBJECT_ID}/decide`)
+        .send({ rationale: '  the photos do not match the agreed description  ' })
+        .expect(200);
+
+      expect(recordOf(onAdminAction).reason).toBe('the photos do not match the agreed description');
+    });
+
+    it('still refuses the decision when that field is blank', async () => {
+      const handler = vi.fn(() => Promise.resolve({ ok: true }));
+      const { app } = appWith([decide({ handler })], staff());
+      await request(app)
+        .post(`/v1/admin/disputes/${SUBJECT_ID}/decide`)
+        .send({ rationale: '   ' })
+        .expect(400);
+      expect(handler).not.toHaveBeenCalled();
+    });
+  });
+
   describe('a route that collects a reason without demanding one', () => {
     const optional = () =>
       suspend({
