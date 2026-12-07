@@ -7,11 +7,11 @@ behind it is [`BUILD_PLAN.md`](BUILD_PLAN.md). The unit of work is the feature, 
 thing in an app.
 
 ```
-MVP   ██████████████████████············  43/67   (64%)
-Total █████████████████·················  43/84   (51%)
+MVP   ██████████████████████············  44/67   (66%)
+Total ██████████████████················  44/84   (52%)
 ```
 
-24 MVP features left, 17 deferred past it.
+23 MVP features left, 17 deferred past it.
 
 ## Backend done, UI outstanding
 
@@ -34,7 +34,7 @@ None.
 | Issues & resolution                     | 3    | 7     | 3        | 7         |
 | Complete & grow                         | 2    | 3     | 2        | 2         |
 | Sell on Komtru                          | 0    | 4     | 0        | 1         |
-| Account, trust & support                | 2    | 5     | 2        | 3         |
+| Account, trust & support                | 3    | 5     | 3        | 3         |
 | TrustOps console                        | 3    | 11    | 3        | 7         |
 | Park network                            | 3    | 5     | 3        | 5         |
 | Logistics partner                       | 1    | 2     | 1        | 2         |
@@ -49,7 +49,6 @@ None.
 | F-031   | Lifecycle exceptions: expiry, withdrawal and inspection updates | Issues & resolution                     | yes |
 | F-033   | Resolution execution: the return track                          | Issues & resolution                     | yes |
 | F-040   | Apply for merchant certification and have it reviewed           | Sell on Komtru                          | yes |
-| F-046   | Trust history, account and notification settings                | Account, trust & support                | yes |
 | F-052   | Fraud signals and restrictions                                  | TrustOps console                        | yes |
 | F-053   | Settlement operations, chargebacks and reconciliation           | TrustOps console                        | yes |
 | F-054   | Directory, roles, approvals and impersonation                   | TrustOps console                        | yes |
@@ -79,7 +78,6 @@ None.
 | F-034   | Resolution execution: replacement and mutual settlement         | Issues & resolution                     | yes |
 | F-036   | Return custody at a Park hub                                    | Issues & resolution                     | yes |
 | F-040   | Apply for merchant certification and have it reviewed           | Sell on Komtru                          | yes |
-| F-046   | Trust history, account and notification settings                | Account, trust & support                | yes |
 | F-052   | Fraud signals and restrictions                                  | TrustOps console                        | yes |
 | F-053   | Settlement operations, chargebacks and reconciliation           | TrustOps console                        | yes |
 | F-054   | Directory, roles, approvals and impersonation                   | TrustOps console                        | yes |
