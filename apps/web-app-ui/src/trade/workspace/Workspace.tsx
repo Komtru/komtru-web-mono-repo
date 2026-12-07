@@ -11,6 +11,7 @@ import {
   type WorkspaceStatus,
   type WorkspaceTab,
 } from '../workspace-state';
+import { workspaceGrid } from './layout';
 import { RailShowsMoney, RailShowsNextStep } from './shared';
 import { TAB_CONTENT } from './tabs';
 import { useViewport } from './viewport';
@@ -50,16 +51,7 @@ export function Workspace({
   // sheet, what was typed and the queries behind each body all survive. Only the trade list and the panels beside the
   // detail come and go, and they sit in fixed slots around it.
   return (
-    <div
-      data-workspace={viewport}
-      className={
-        desktop
-          ? 'grid grid-cols-[260px_minmax(0,1fr)_300px] items-start gap-[20px]'
-          : tablet
-            ? 'grid grid-cols-[240px_minmax(0,1fr)] items-start gap-[16px]'
-            : 'mx-auto w-full max-w-[480px]'
-      }
-    >
+    <div data-workspace={viewport} className={workspaceGrid(viewport)}>
       {wide && <TradePane key={trade.id} currentId={trade.id} currentClosed={standing.closed} />}
       <div className="min-w-0">
         <RailShowsMoney.Provider value={wide}>

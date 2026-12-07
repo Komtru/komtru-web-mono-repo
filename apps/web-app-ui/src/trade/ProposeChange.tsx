@@ -21,6 +21,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { AddressPicker } from './AddressPicker';
 import { ProposeWorkspace } from './create/ProposeWorkspace';
+import { TradeColumn } from './workspace/layout';
 import { addressLine, isProblem, naira, problemMessage } from './format';
 
 const asNairaText = (minor: string): string => {
@@ -56,11 +57,14 @@ export function ProposeChange({ id }: { id: string }): React.JSX.Element {
   const [problem, setProblem] = useState<string | undefined>(undefined);
 
   if (trade.isPending) {
+    // This screen arrives as `ProposeWorkspace`: the terms being changed in a 760px column on a tablet
+    // and the content area on a desktop, with the counter beside them from `md` up. The wait is drawn
+    // in the same column and the same two parts, so nothing moves when the trade lands (F-070).
     return (
-      <ScreenColumn>
+      <TradeColumn>
         <ScreenHeader title="Propose a Change" backHref={`/trade/${id}`} />
-        <LoadingScreen label="Loading the trade" />
-      </ScreenColumn>
+        <LoadingScreen label="Loading the trade" shape="split" />
+      </TradeColumn>
     );
   }
   if (trade.isError) {
