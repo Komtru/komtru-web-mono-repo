@@ -178,4 +178,54 @@ describe('StickyFooter', () => {
       'bg-[linear-gradient(to_top,var(--surface-primary)_70%,transparent)]',
     );
   });
+
+  describe('width', () => {
+    // The reference's `width:100%` is full width of a 390px phone. On a desktop the same rule, in a
+    // container with no measure, draws a midnight bar across the window — which is what every screen
+    // without a desktop layout was doing. The cap is the reference's own bound, restated.
+    it('fills its container up to the reading column, which is the default', () => {
+      render(<Button>Start a Trade</Button>);
+      const classes = screen.getByRole('button').className.split(' ');
+      expect(classes).toContain('w-full');
+      expect(classes).toContain('max-w-[480px]');
+    });
+
+    it('sizes to its label when asked, for an action that sits beside others', () => {
+      render(<Button width="auto">Filter</Button>);
+      const classes = screen.getByRole('button').className.split(' ');
+      expect(classes).toContain('w-auto');
+      expect(classes).not.toContain('max-w-[480px]');
+    });
+
+    it('spans an uncapped container when the caller has measured it themselves', () => {
+      render(<Button width="full">Confirm</Button>);
+      const classes = screen.getByRole('button').className.split(' ');
+      expect(classes).toContain('w-full');
+      expect(classes).not.toContain('max-w-[480px]');
+    });
+
+    it('leaves the ghost treatment alone, because it is inline text in a sentence', () => {
+      for (const width of ['column', 'auto', 'full'] as const) {
+        const { unmount } = render(
+          <Button variant="ghost" width={width}>
+            Forgot password?
+          </Button>,
+        );
+        const classes = screen.getByRole('button').className.split(' ');
+        expect(classes).not.toContain('w-full');
+        expect(classes).not.toContain('w-auto');
+        expect(classes).not.toContain('max-w-[480px]');
+        unmount();
+      }
+    });
+
+    it('carries the width to a link, so a navigation action is drawn the same', () => {
+      render(
+        <Button asChild width="auto">
+          <a href="/trades">Go to Trades</a>
+        </Button>,
+      );
+      expect(screen.getByRole('link').className.split(' ')).toContain('w-auto');
+    });
+  });
 });
