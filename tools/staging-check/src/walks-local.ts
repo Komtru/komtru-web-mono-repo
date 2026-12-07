@@ -502,6 +502,125 @@ const LOG_ARRIVAL: readonly Step[] = Object.freeze([
 ] as Step[]);
 
 /**
+ * Getting a funded trade into the buyer's hands: the seller hands it over, the buyer confirms it
+ * arrived, and the inspection window opens.
+ *
+ * Shared, because two walks need the same journey and a second copy of it would drift. F-031 asks
+ * for more time once the window is open; F-038 accepts the item and rates the trade. Everything
+ * up to the open window is identical, and is asserted here once.
+ *
+ * `tag` names this run's screenshots and its waybill, so the two records stay distinguishable in
+ * `docs/local-check/<feature>/` without the steps differing by anything that is asserted.
+ */
+/**
+ * The defect `handoverAndArrival` has to wait out, carried into the record of every walk that uses
+ * it. A step the harness works around silently is a step nobody ever fixes.
+ */
+const RECEIPT_RACE =
+  'Hand Over says the waybill receipt photo is attached before the platform can use it. The upload is ' +
+  'finalized with a 202 and a worker finishes it about a second and a half later, but `ShipOrder` flips the ' +
+  'box to “Replace the receipt photo” the moment that 202 lands. `checkReceipt` ' +
+  '(`trades/services/fulfilment.service.ts`) requires the file to be READY, so a handover confirmed inside ' +
+  'that gap is refused 422 — “Not a usable photo upload. Add the receipt photo again.” — and the screen then ' +
+  'CLEARS the photo, so a seller who did everything right is looking at an empty upload box and an error ' +
+  'blaming their photo. Reproduced on this machine: the first F-038 run failed here at step 118 of 118. It is ' +
+  'the same 202-and-a-worker race F-061’s findings record for proof capture, found again on a second screen. ' +
+  'The walk now waits six seconds after the upload; the screen should wait for the file instead of the 202.';
+
+const handoverAndArrival = (tag: string): readonly Step[] =>
+  Object.freeze([
+    // WHICH TRADE. The buyer is still standing on the screen the money landed on, and its URL is
+    // the only thing on this laptop that names the trade this run just paid for. Every leftover
+    // from an interrupted run wears the same labels — "Ship it", "In transit" — so picking a row
+    // by its label is a coin toss that gets worse with every run, and a walk that silently drove
+    // last week's trade would still print a pass.
+    {
+      captureUrl: '/trade/([0-9a-f-]{36})',
+      into: 'TRADE_ID',
+      as: 'remember which trade this run paid for, so every later screen is about that one',
+    },
+
+    // The seller hands the item over (F-028's self-arranged path, CWT-S08 → CWT-S09).
+    { go: '/home', actor: 'seller', as: 'the seller opens the app' },
+    { click: 'button:Sell', actor: 'seller', as: 'switch to the selling side' },
+    { go: '/trades', actor: 'seller', as: 'open the trades they are selling' },
+    {
+      expectText: 'Ship it',
+      actor: 'seller',
+      as: 'the funded trade is now waiting on the seller — which is itself proof the money arrived',
+    },
+    {
+      go: '/trade/{{TRADE_ID}}',
+      actor: 'seller',
+      as: 'open the trade to dispatch — by its id, so it is this run’s and not an earlier one’s',
+    },
+    {
+      expectText: 'Prepare and dispatch',
+      actor: 'seller',
+      as: 'and the seller is told the buyer’s funds are protected',
+    },
+    { click: 'link:Ship this order', actor: 'seller' },
+    { expectText: 'Ready to Dispatch', actor: 'seller' },
+    {
+      expectText: 'Payment is protected',
+      actor: 'seller',
+      as: 'dispatch is open because the payment really is held, not because a screen said so',
+    },
+    { expectNoText: 'Dispatch locked', actor: 'seller' },
+    { click: 'link:Add waybill details', actor: 'seller' },
+    { expectText: 'Hand Over', actor: 'seller' },
+    { fill: 'label:Waybill number', value: `LOCALCHECK-${tag}`, actor: 'seller' },
+    {
+      upload: 'input[type="file"]',
+      file: 'staging-check-item-1.png',
+      actor: 'seller',
+      as: 'the photo of the courier’s receipt the platform requires',
+    },
+    {
+      waitFor: 'text=Replace the receipt photo',
+      actor: 'seller',
+      as: 'the screen says the photo is attached',
+    },
+    // …and then wait, because the screen says it sooner than the platform means it. The upload is
+    // finalized with a 202 and a worker finishes it about a second and a half later, while
+    // `ShipOrder` flips the box to "Replace the receipt photo" as soon as that 202 lands.
+    // `checkReceipt` in `fulfilment.service.ts` wants the file READY, so a handover confirmed in
+    // the gap is refused 422 — "Not a usable photo upload" — and the screen then CLEARS the photo,
+    // leaving a seller who did everything right looking at an empty upload box.
+    //
+    // This is the same 202-and-a-worker race F-061's findings record for proof capture, found
+    // again on a second screen. A person never notices; this harness fills three fields in under a
+    // second. It is a real defect in the screen, not in the walk, and it is in the findings below.
+    {
+      pause: 6_000,
+      actor: 'seller',
+      as: 'let the upload the platform accepted actually finish (see the findings)',
+    },
+    // The seller persona's own number. A walk may only type an address or a number the registry
+    // knows (`assertSafeRecipient`), and a driver's phone is still a phone somebody could be rung on.
+    { fill: 'label:Driver or rider phone', value: '+442079460102', actor: 'seller' },
+    { fill: 'label:Vehicle registration plate', value: 'LCK123AA', actor: 'seller' },
+    { click: 'label:The courier has collected the parcel', actor: 'seller' },
+    { click: 'button:Confirm handover', actor: 'seller' },
+    { expectText: 'Handover confirmed', actor: 'seller', as: 'the trade is shipped' },
+    { shot: `${tag}-handover-confirmed`, actor: 'seller' },
+
+    // The buyer receives it, which is what starts the inspection window.
+    { go: '/trades', as: 'the buyer opens their trades' },
+    { expectText: 'In transit', as: 'the platform tells the buyer the item has been dispatched' },
+    { go: '/trade/{{TRADE_ID}}', as: 'open the shipped trade — this run’s, by id' },
+    { expectText: 'Your item is in transit' },
+    { expectText: 'Confirm only once the item is in your hands.', as: 'and what confirming means' },
+    { click: 'button:Confirm you have it', as: 'the buyer says it arrived' },
+    { expectText: 'Inspect the item', as: 'which opened the inspection window (INSPECTION)' },
+    {
+      expectText: 'You can accept the item, report an issue or ask for more time.',
+      as: 'and the three things the buyer may now do',
+    },
+    { shot: `${tag}-inspection-open` },
+  ] as Step[]);
+
+/**
  * IE-03, from the funded trade onwards: ship it, receive it, and ask for more time to inspect it.
  *
  * Everything here is downstream of a payment, which is why the feature has sat unproved: there has
@@ -509,67 +628,16 @@ const LOG_ARRIVAL: readonly Step[] = Object.freeze([
  * the walk below hands them the whole of F-024 first, so the trade this inspects is one this run
  * paid for — not a row found lying about.
  *
- * Rows are addressed by what the platform says the trade is asking of THIS person (`attentionFor`
- * in `trades/domain/tradeList.ts`, drawn by `describeTrade`): "Ship it", "Inspect it", "Extension
- * request". Between shipping and confirming there is no such label — a shipment in transit asks
- * nothing of the buyer — so that one row is found by its standing, "In transit", which on a laptop
- * is the trade this run just shipped unless an earlier run was interrupted between those two steps.
+ * The LIST is still asserted by what the platform says the trade is asking of this person
+ * (`attentionFor` in `trades/domain/tradeList.ts`, drawn by `describeTrade`): "Ship it", "Inspect
+ * it", "Extension request". That assertion is the point — it is how the platform tells someone
+ * their turn has come. But the trade is then OPENED by the id `handoverAndArrival` captured, not
+ * by clicking the row, because every leftover from an interrupted run wears those same labels and
+ * a laptop accumulates them. Asserting the label and following the id are different claims, and
+ * the walk now makes both instead of resting the second on the first.
  */
 const IE_03: readonly Step[] = Object.freeze([
-  // The seller hands the item over (F-028's self-arranged path, CWT-S08 → CWT-S09).
-  { go: '/home', actor: 'seller', as: 'the seller opens the app' },
-  { click: 'button:Sell', actor: 'seller', as: 'switch to the selling side' },
-  { go: '/trades', actor: 'seller', as: 'open the trades they are selling' },
-  {
-    expectText: 'Ship it',
-    actor: 'seller',
-    as: 'the funded trade is now waiting on the seller — which is itself proof the money arrived',
-  },
-  { click: 'a[href^="/trade/"]:has-text("Ship it")', actor: 'seller', as: 'open the trade to dispatch' },
-  {
-    expectText: 'Prepare and dispatch',
-    actor: 'seller',
-    as: 'and the seller is told the buyer’s funds are protected',
-  },
-  { click: 'link:Ship this order', actor: 'seller' },
-  { expectText: 'Ready to Dispatch', actor: 'seller' },
-  {
-    expectText: 'Payment is protected',
-    actor: 'seller',
-    as: 'dispatch is open because the payment really is held, not because a screen said so',
-  },
-  { expectNoText: 'Dispatch locked', actor: 'seller' },
-  { click: 'link:Add waybill details', actor: 'seller' },
-  { expectText: 'Hand Over', actor: 'seller' },
-  { fill: 'label:Waybill number', value: 'LOCALCHECK-IE03', actor: 'seller' },
-  {
-    upload: 'input[type="file"]',
-    file: 'staging-check-item-1.png',
-    actor: 'seller',
-    as: 'the photo of the courier’s receipt the platform requires',
-  },
-  // The seller persona's own number. A walk may only type an address or a number the registry
-  // knows (`assertSafeRecipient`), and a driver's phone is still a phone somebody could be rung on.
-  { fill: 'label:Driver or rider phone', value: '+442079460102', actor: 'seller' },
-  { fill: 'label:Vehicle registration plate', value: 'LCK123AA', actor: 'seller' },
-  { click: 'label:The courier has collected the parcel', actor: 'seller' },
-  { click: 'button:Confirm handover', actor: 'seller' },
-  { expectText: 'Handover confirmed', actor: 'seller', as: 'the trade is shipped' },
-  { shot: 'IE-03-handover-confirmed', actor: 'seller' },
-
-  // The buyer receives it, which is what starts the inspection window.
-  { go: '/trades', as: 'the buyer opens their trades' },
-  { expectText: 'In transit', as: 'the platform tells the buyer the item has been dispatched' },
-  { click: 'a[href^="/trade/"]:has-text("In transit")', as: 'open the shipped trade' },
-  { expectText: 'Your item is in transit' },
-  { expectText: 'Confirm only once the item is in your hands.', as: 'and what confirming means' },
-  { click: 'button:Confirm you have it', as: 'the buyer says it arrived' },
-  { expectText: 'Inspect the item', as: 'which opened the inspection window (INSPECTION)' },
-  {
-    expectText: 'You can accept the item, report an issue or ask for more time.',
-    as: 'and the three things the buyer may now do',
-  },
-  { shot: 'IE-03-inspection-open' },
+  ...handoverAndArrival('IE-03'),
 
   // IE-03 proper (BEI1).
   { click: 'link:Inspect & confirm' },
@@ -605,7 +673,7 @@ const IE_03: readonly Step[] = Object.freeze([
     actor: 'seller',
     as: 'the platform tells the seller their answer is needed',
   },
-  { click: 'a[href^="/trade/"]:has-text("Extension request")', actor: 'seller' },
+  { go: '/trade/{{TRADE_ID}}', actor: 'seller', as: 'open it — this run’s trade, by id' },
   {
     expectText: 'The buyer asked for more inspection time. Your answer is needed.',
     actor: 'seller',
@@ -637,7 +705,7 @@ const IE_03: readonly Step[] = Object.freeze([
   // And the buyer is told, on the screen they asked from.
   { go: '/trades' },
   { expectText: 'Inspect it', as: 'the trade is still the buyer’s to inspect' },
-  { click: 'a[href^="/trade/"]:has-text("Inspect it")' },
+  { go: '/trade/{{TRADE_ID}}', as: 'open it — this run’s trade, by id' },
   { click: 'link:Inspect & confirm' },
   { expectText: 'More time was agreed', as: 'IE-03 end to end' },
   {
@@ -684,7 +752,7 @@ const inspectionExtensionLocally = (stagingWalks: Readonly<Record<string, Walk>>
     ],
     status: 'implemented',
     steps: [...fund.steps, ...IE_03],
-    findings: [],
+    findings: [RECEIPT_RACE],
   };
 };
 
@@ -1491,11 +1559,235 @@ const parkHandoverLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk
  * selectors changed, and the only way to keep ninety identical steps from drifting is to take them
  * from the one place they are written.
  */
+/**
+ * F-038, from the open inspection window onwards: accept the item, be asked to rate, and rate.
+ *
+ * This is the half of the feature nothing has ever executed. The screens were built and merged on
+ * 2026-12-04 and checked against the reference, and the routes have integration tests, but no run
+ * anywhere has watched a real trade complete, fire a real invitation, and be rated from it — which
+ * is precisely what the feature claims. So the walk does not start at the review form. It funds a
+ * trade (the whole of F-024), ships it, receives it and RELEASES THE MONEY, because `canRate` is
+ * the server's answer about a trade that finished, and a trade that finished is the only honest way
+ * to obtain one.
+ *
+ * What it proves, in the order the user meets it:
+ *
+ *  1. Releasing the payment completes the trade (Z5's acknowledgement, then AC1).
+ *  2. The platform ASKS. `trades.rating.invited` is IN_APP, so it is on `/alerts` — and the feature
+ *     note is explicit that "nobody is ever asked" was the gap that kept F-038 open.
+ *  3. DX-31 offers the review, drawn from `reviewInvite()` and therefore from the server's `canRate`.
+ *  4. AC5 posts it, and says afterwards that it cannot be changed.
+ *  5. The offer is GONE on the trade the buyer just rated — the entry point disappears because the
+ *     server now says no, which is the design `ReviewOffer.tsx` documents at length.
+ *  6. The seller is offered the other two halves: rating the buyer, and SR2, one public response.
+ *
+ * The seller's response is the step that makes this a feature rather than an endpoint: "a buyer who
+ * has just completed a trade is asked to rate the seller and can do it from the trade itself, and
+ * the seller can answer" is the owner's own wording of Done, in FEATURE_MAP.
+ */
+const RATE_AND_RESPOND: readonly Step[] = Object.freeze([
+  // Z5 — the irreversible step. The buyer is standing on the open inspection window.
+  { click: 'link:Inspect & confirm', as: 'the buyer opens the inspection screen' },
+  { expectText: 'Inspect & Confirm' },
+  {
+    expectText:
+      'Check the item against the agreed terms before confirming. Confirming releases the payment and can',
+    as: 'and is told what confirming does before being offered it',
+  },
+  { click: 'button:Confirm & Release Payment', as: 'accept the item' },
+  { expectText: 'Release', as: 'Z5 asks again, naming the seller it is about to pay' },
+  {
+    expectText: 'This can’t be undone once confirmed. The payment is released to the seller.',
+    as: 'and says so in the sheet, not only on the screen behind it',
+  },
+  {
+    expectText: 'I’ve compared the item to the seller’s proof and confirm it matches what was agreed.',
+    as: 'the acknowledgement the platform stores with the release',
+  },
+  { shot: 'F-038-release-acknowledgement' },
+  // By its label, not by `input[type="checkbox"]`. Inspect & Confirm's own "Does it match?"
+  // checklist sits on the page BEHIND the sheet, so the first visible checkbox in the document is
+  // one of those — and the sheet's overlay covers it, so the click waits out its timeout on a
+  // control the person pressing it cannot even see.
+  {
+    click: 'label:I’ve compared the item to the seller’s proof and confirm it matches what was agreed.',
+    as: 'tick it — nothing is sent until it is ticked',
+  },
+  { click: 'button:Confirm & Release' },
+  {
+    expectText: 'You released the payment',
+    as: 'the money left escrow, which is what completes the trade',
+  },
+  {
+    expectText: 'The item is confirmed. Komtru is paying the seller from the funds it held.',
+  },
+  { expectNoText: 'We couldn’t release the payment. Nothing was sent. Try again.' },
+  { shot: 'F-038-payment-released' },
+
+  // THE PLATFORM ASKS. The gap the feature note names first: "no notify template mentions a
+  // rating, so nobody is ever asked". `trades.rating.invited` is IN_APP and PUSH, never email,
+  // so `/alerts` is where a person meets it and the only place a walk can.
+  { go: '/alerts', as: 'the buyer opens their notifications (SP-M24)' },
+  {
+    expectText: 'is complete.',
+    as: 'the platform told the buyer the trade finished, unprompted',
+  },
+  {
+    expectText: 'Leave a review',
+    as: 'and asked for the review — the invitation, not a button the buyer went looking for',
+  },
+  { shot: 'F-038-invited-on-alerts' },
+
+  // DX-31. Reached by the trade this run paid for, by id, so it cannot be another run's.
+  { go: '/trade/{{TRADE_ID}}/completed', as: 'the Trade Completed screen the notification links to' },
+  { expectText: 'Trade completed' },
+  { expectText: 'Your completed trade has been added to your record.' },
+  {
+    expectText: 'A review builds the seller',
+    as: 'DX-31 offers the review, drawn from the server’s own canRate',
+  },
+  { waitFor: 'link:Leave a review' },
+  { shot: 'F-038-dx31-offer' },
+
+  // AC5.
+  { click: 'link:Leave a review' },
+  { expectText: 'Leave a Review' },
+  {
+    expectText: 'Reviewing a completed trade with',
+    as: 'the screen names the trade it is about, so it cannot be a rating floating free of one',
+  },
+  { expectText: 'How did this go?' },
+  { expectText: 'Anyone reading their Trust Passport can see this.' },
+  {
+    expectText: 'It can’t be changed once it is posted',
+    as: 'and the one-shot rule is stated before the press, not after it',
+  },
+  { click: 'radio:5 out of 5 stars' },
+  {
+    fill: 'label:Tell other buyers what happened (optional)',
+    value: 'Local check: the item matched the agreed terms and the handover was on time.',
+  },
+  { shot: 'F-038-ac5-filled' },
+  { click: 'button:Submit review' },
+  { expectText: 'Review posted', as: 'AC5 — the review is in' },
+  { expectNoText: 'We couldn’t post that. Try again.' },
+  { expectNoText: 'Your review is already in. Each side rates a trade once.' },
+  { shot: 'F-038-review-posted' },
+
+  // The entry point disappears, and it disappears because the SERVER said no — the whole design
+  // of `reviewInvite()`. A screen that kept the button would be offering something the platform
+  // refuses, and that is the defect this step is here to catch.
+  { go: '/trade/{{TRADE_ID}}/completed' },
+  { expectText: 'Trade completed', as: 'the same screen as before' },
+  {
+    expectNoText: 'Leave a review',
+    as: 'and the offer is gone, because the server now answers canRate: false',
+  },
+  { shot: 'F-038-offer-spent' },
+
+  // The seller's half. Two different things are owed: a rating of the buyer, and one response to
+  // the review just received.
+  { go: '/trade/{{TRADE_ID}}/completed', actor: 'seller', as: 'the seller opens the finished trade' },
+  { expectText: 'Trade completed', actor: 'seller' },
+  {
+    expectText: 'How was this buyer to deal with?',
+    actor: 'seller',
+    as: 'the seller is asked for their own rating, in their own words',
+  },
+  { click: 'link:Rate this buyer', actor: 'seller' },
+  { expectText: 'Rate This Buyer', actor: 'seller' },
+  {
+    expectText: 'this builds their Trust Profile the same way a buyer',
+    actor: 'seller',
+    as: 'and told what it is for',
+  },
+  { click: 'radio:5 out of 5 stars', actor: 'seller' },
+  {
+    fill: 'label:Anything else? (optional)',
+    value: 'Local check: paid promptly and confirmed on arrival.',
+    actor: 'seller',
+  },
+  { click: 'button:Submit rating', actor: 'seller' },
+  { expectText: 'Rating posted', actor: 'seller' },
+  { shot: 'F-038-seller-rated-buyer', actor: 'seller' },
+
+  // SR2 — the answer. This is the step FEATURE_MAP names in its definition of Done.
+  { go: '/trade/{{TRADE_ID}}/completed', actor: 'seller' },
+  {
+    expectText: 'The other party reviewed you on this trade. You can post one public response to it.',
+    actor: 'seller',
+    as: 'the seller is offered the response, and told it is one',
+  },
+  { click: 'link:Respond to the review', actor: 'seller' },
+  { expectText: 'Respond to Review', actor: 'seller' },
+  {
+    expectText: 'Local check: the item matched the agreed terms and the handover was on time.',
+    actor: 'seller',
+    as: 'the buyer’s words reached the seller — the review is a real row, not a screen state',
+  },
+  {
+    fill: 'label:Your public response',
+    value: 'Local check: thank you, it was a pleasure dealing with you.',
+    actor: 'seller',
+  },
+  { shot: 'F-038-sr2-filled', actor: 'seller' },
+  { click: 'button:Post response', actor: 'seller' },
+  { expectText: 'Response posted', actor: 'seller' },
+  { expectNoText: 'We couldn’t post your response. Try again.', actor: 'seller' },
+  { expectNoText: 'Your response is already posted. A review gets one response.', actor: 'seller' },
+  { shot: 'F-038-response-posted', actor: 'seller' },
+] as Step[]);
+
+/**
+ * F-038 end to end on this laptop: a trade that is funded, shipped, received, released, and rated.
+ *
+ * There is no staging row for F-038 and there cannot be one: nothing on the deployment can fund a
+ * trade, so nothing there can complete one, so `canRate` is false for every account on it and the
+ * review screens are unreachable by design. This walk is the feature's only possible proof.
+ */
+const leaveAReviewLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk => {
+  const fund = fundEscrowLocally(stagingWalks);
+  return {
+    feature: 'F-038',
+    title: 'Leave a review, and answer one (AC5, SR1, SR2)',
+    target: 'app',
+    persona: 'buyer',
+    alsoAs: ['seller'],
+    proves:
+      'A buyer who has just completed a trade is asked to rate the seller, can do it from the trade itself, and ' +
+      'the seller can answer — FEATURE_MAP’s own wording of Done for F-038. The walk funds a trade (the whole of ' +
+      'F-024), the seller hands it over, the buyer confirms arrival and then RELEASES the payment behind Z5’s ' +
+      'acknowledgement, which is what completes the trade and is the only honest way to obtain a `canRate` of ' +
+      'true. The platform then asks, unprompted, on the buyer’s notifications — `trades.rating.invited`, IN_APP ' +
+      'and never email. DX-31 offers the review, AC5 posts it with five stars and a comment, and the offer is ' +
+      'GONE when the same screen is opened again, because `reviewInvite()` draws from the server’s answer and ' +
+      'the server now says no. The seller is then offered the two things they are owed: a rating of the buyer ' +
+      '(SR1’s other side) and SR2, one public response, which carries the buyer’s own words on it. ' +
+      'It does NOT prove the three deviations parked in the run log — the five-star control against a reference ' +
+      'that draws three buckets, SR1’s absent “what went well” tags, and the reference’s “can’t be edited after ' +
+      '24 hours” promise that no route in the platform can keep.',
+    sideEffects: [
+      ...fund.sideEffects,
+      'Writes, and most of it cannot be undone through any screen: the trade is carried all the way to COMPLETED ' +
+        'and the escrowed money is RELEASED to the seller, which is the one step in this harness that moves money ' +
+        'out of escrow on purpose. Both ratings and the seller’s response are permanent — the platform allows each ' +
+        'exactly once and offers no edit — and both ratings are now on the counterparty’s Trust Passport.',
+      'Local only: the trade, the release, both ratings and the response are rows in this laptop’s Postgres, and ' +
+        'the money is Paystack’s own test mode.',
+    ],
+    status: 'implemented',
+    steps: [...fund.steps, ...handoverAndArrival('F-038'), ...RATE_AND_RESPOND],
+    findings: [RECEIPT_RACE],
+  };
+};
+
 export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readonly<Record<string, Walk>> =>
   Object.freeze({
     'F-024': fundEscrowLocally(stagingWalks),
 
     'F-031': inspectionExtensionLocally(stagingWalks),
+
+    'F-038': leaveAReviewLocally(stagingWalks),
 
     'F-060': parkHubApprovedLocally(),
 

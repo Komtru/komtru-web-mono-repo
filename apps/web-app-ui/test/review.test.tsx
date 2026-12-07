@@ -172,6 +172,55 @@ describe('Leave a Review (AC5)', () => {
     expect(screen.getByRole('link', { name: 'See their Trust Passport' })).toBeTruthy();
     await expectNoAxeViolations(container, SHELL_RULES);
   });
+
+  /**
+   * The read the post invalidates comes back saying the rating is no longer on offer — which is exactly what
+   * the server does, and what every fixture here used to hide by answering the same thing twice.
+   *
+   * It is a regression test for a bug F-038's local walk found on 2026-12-07 and no unit test could: `posted`
+   * lived inside the form, `Offer` swapped the form for the already-rated screen when `canRate` flipped, and
+   * the state holding "this person just posted" was unmounted with it. A buyer who had written a review was
+   * shown "You have already reviewed this trade" — a refusal — in place of their confirmation.
+   */
+  it('still confirms the post when the read it invalidates comes back already-rated', async () => {
+    let posted = false;
+    answerWith(api.call, {
+      'GET /trades/:id': workspaceTrade('SETTLED', 'BUYER'),
+      'GET /trades/:id/rating': () =>
+        posted
+          ? ratingRead({
+              canRate: false,
+              refusal: 'ALREADY_RATED',
+              given: {
+                id: id(300),
+                stars: 5,
+                comment: 'Shipped same day.',
+                createdAt: '2026-12-04T09:00:00.000Z',
+              },
+            })
+          : ratingRead(),
+      'POST /trades/:id/rate': () => {
+        posted = true;
+        return {
+          id: id(300),
+          stars: 5,
+          createdAt: '2026-12-04T09:00:00.000Z',
+          windowClosesAt: '2026-12-13T09:00:00.000Z',
+        };
+      },
+    });
+    renderWithApi(api.call, <LeaveReview id={TRADE} />);
+    fireEvent.click(await screen.findByLabelText('5 out of 5 stars'));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit review' }));
+
+    expect(await screen.findByText('Review posted')).toBeTruthy();
+    // And it STAYS. The refetch lands after the confirmation, and must not replace it.
+    await waitFor(() => {
+      expect(callsTo(api.call, 'GET', '/trades/:id/rating').length).toBeGreaterThan(1);
+    });
+    expect(screen.getByText('Review posted')).toBeTruthy();
+    expect(screen.queryByText(/You have already reviewed this trade/)).toBeNull();
+  });
 });
 
 describe('Rate This Buyer (SR1)', () => {
@@ -269,6 +318,40 @@ describe('Respond to a Review (SR2)', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).not.toMatch(/terms changed/i);
     expect(alert.textContent).toMatch(/already/i);
+  });
+
+  /** The same regression as AC5's, on the screen whose read gains a response rather than losing an offer. */
+  it('still confirms the response when the read it invalidates comes back answered', async () => {
+    let answered = false;
+    answerWith(api.call, {
+      'GET /trades/:id': workspaceTrade('SETTLED', 'SELLER'),
+      'GET /trades/:id/rating': () =>
+        ratingRead({
+          yourRole: 'SELLER',
+          canRate: false,
+          refusal: 'ALREADY_RATED',
+          received: ratingReceived(
+            answered
+              ? { response: { body: 'Thanks for the patience', createdAt: '2026-12-04T09:00:00.000Z' } }
+              : {},
+          ),
+        }),
+      'POST /ratings/:id/respond': () => {
+        answered = true;
+        return { ratingId: id(300), body: 'Thanks for the patience', createdAt: '2026-12-04T09:00:00.000Z' };
+      },
+    });
+    renderWithApi(api.call, <RespondToReview id={TRADE} />);
+    fireEvent.change(await screen.findByLabelText('Your public response'), {
+      target: { value: 'Thanks for the patience' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Post response' }));
+
+    expect(await screen.findByText('Response posted')).toBeTruthy();
+    await waitFor(() => {
+      expect(callsTo(api.call, 'GET', '/trades/:id/rating').length).toBeGreaterThan(1);
+    });
+    expect(screen.getByText('Response posted')).toBeTruthy();
   });
 });
 
