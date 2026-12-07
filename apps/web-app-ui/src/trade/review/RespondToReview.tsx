@@ -27,8 +27,19 @@ export function RespondToReview({ id }: { id: string }): React.JSX.Element {
   );
 }
 
+/**
+ * Which branch is drawn, and — before any of them — whether this reader has just answered.
+ *
+ * `posted` lives HERE rather than in `Form` for the reason F-038's local walk found on AC5:
+ * posting invalidates `GET /trades/:id/rating`, `received.response` stops being null, and this
+ * component swaps `Form` out for `Answered`. With the flag inside `Form`, that swap unmounted the
+ * state holding it and "Response posted" was never shown — the seller saw the already-answered
+ * screen instead of a confirmation of what they had just done.
+ */
 function Offer({ id }: { id: string }): React.JSX.Element {
   const offer = useTradeRating(id);
+  const [posted, setPosted] = useState(false);
+  if (posted) return <ResponsePosted id={id} />;
   if (offer.isPending) {
     return (
       <Frame title={TITLE} id={id}>
@@ -52,38 +63,48 @@ function Offer({ id }: { id: string }): React.JSX.Element {
   if (received.response !== null) {
     return <Answered id={id} state={offer.data} />;
   }
-  return <Form id={id} received={received} />;
+  return (
+    <Form
+      id={id}
+      received={received}
+      onPosted={() => {
+        setPosted(true);
+      }}
+    />
+  );
+}
+
+/** The confirmation, drawn by `Offer` so that invalidating the read cannot take it away. */
+function ResponsePosted({ id }: { id: string }): React.JSX.Element {
+  return (
+    <Frame title={TITLE} id={id}>
+      <ReadyBanner title="Response posted">
+        It sits under their review on{' '}
+        <a href={myPassportHref} className="underline">
+          your Trust Passport
+        </a>
+        . It can’t be changed.
+      </ReadyBanner>
+      <ActionStack>
+        <Button asChild variant="secondary">
+          <a href={tradeHref(id)}>Back to the trade</a>
+        </Button>
+      </ActionStack>
+    </Frame>
+  );
 }
 
 function Form({
   id,
   received,
+  onPosted,
 }: {
   id: string;
   received: NonNullable<TradeRatingState['received']>;
+  onPosted: () => void;
 }): React.JSX.Element {
   const [body, setBody] = useState('');
-  const [done, setDone] = useState(false);
   const respond = useRespondToRating(received.id, id);
-
-  if (done) {
-    return (
-      <Frame title={TITLE} id={id}>
-        <ReadyBanner title="Response posted">
-          It sits under their review on{' '}
-          <a href={myPassportHref} className="underline">
-            your Trust Passport
-          </a>
-          . It can’t be changed.
-        </ReadyBanner>
-        <ActionStack>
-          <Button asChild variant="secondary">
-            <a href={tradeHref(id)}>Back to the trade</a>
-          </Button>
-        </ActionStack>
-      </Frame>
-    );
-  }
 
   return (
     <Frame title={TITLE} id={id}>
@@ -128,9 +149,7 @@ function Form({
             respond.mutate(
               { body: body.trim() },
               {
-                onSuccess: () => {
-                  setDone(true);
-                },
+                onSuccess: onPosted,
               },
             );
           }}

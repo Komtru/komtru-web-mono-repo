@@ -50,8 +50,24 @@ export function LeaveReview({ id }: { id: string }): React.JSX.Element {
   );
 }
 
+/**
+ * Which branch is drawn, and — before any of them — whether this reader has just posted.
+ *
+ * `posted` lives HERE rather than in `Form`, and that is the whole point of it. Posting invalidates
+ * `GET /trades/:id/rating`, so `canRate` flips to false a moment later and this component swaps
+ * `Form` out for `Closed`. With the flag inside `Form`, that swap unmounted the state holding it,
+ * and the person who had just written a review was shown "You have already reviewed this trade" —
+ * a refusal — instead of "Review posted". The confirmation screen was unreachable in practice:
+ * caught by F-038's local walk on 2026-12-07, which posted a real review and never saw it.
+ *
+ * It is checked before `isPending` and `isError` too, because the refetch it races is the one the
+ * post itself triggered: a reader who has posted should not be shown a loader or a read failure
+ * about the very thing they just did.
+ */
 function Offer({ id, trade }: { id: string; trade: TradeView }): React.JSX.Element {
   const offer = useTradeRating(id);
+  const [posted, setPosted] = useState<'BUYER' | 'SELLER' | null>(null);
+  if (posted !== null) return <Posted id={id} trade={trade} role={posted} />;
   if (offer.isPending) {
     return (
       <Frame title={LOADING_TITLE} id={id}>
@@ -64,7 +80,7 @@ function Offer({ id, trade }: { id: string; trade: TradeView }): React.JSX.Eleme
   }
   const state = offer.data;
   return state.canRate ? (
-    <Form id={id} trade={trade} state={state} />
+    <Form id={id} trade={trade} state={state} onPosted={setPosted} />
   ) : (
     <Closed id={id} trade={trade} state={state} />
   );
@@ -75,22 +91,21 @@ function Form({
   id,
   trade,
   state,
+  onPosted,
 }: {
   id: string;
   trade: TradeView;
   state: TradeRatingState;
+  onPosted: (role: 'BUYER' | 'SELLER') => void;
 }): React.JSX.Element {
   const role = state.yourRole;
   const [stars, setStars] = useState<Stars | null>(null);
   const [comment, setComment] = useState('');
-  const [done, setDone] = useState(false);
   const rate = useRateTrade(id);
   const them = trade.counterparty === undefined || trade.counterparty === null ? null : trade.counterparty;
   const name = them === null ? 'the other party' : partyName(them);
   const item = trade.terms === null ? null : itemTitle(trade.terms.itemSpec);
   const until = windowLabel(state.windowClosesAt);
-
-  if (done) return <Posted id={id} trade={trade} role={role} />;
 
   return (
     <Frame title={titleFor(role)} id={id}>
@@ -149,7 +164,7 @@ function Form({
               { stars, comment: comment.trim() === '' ? null : comment.trim() },
               {
                 onSuccess: () => {
-                  setDone(true);
+                  onPosted(role);
                 },
               },
             );
