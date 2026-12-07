@@ -129,6 +129,12 @@ const ADDITIONS: Additions = {
   // The row is a `<button>` or an `<a>` as often as a `<div>`, and those do not fill or left-align
   // on their own.
   'trade-row': ['width', 'text-align'],
+  // The reference writes `width:100%` and stops, because it only ever draws an action inside a 390px
+  // phone frame, a `.dweb-panel` or a 380px slide-over — never across a desktop content area. The
+  // cap states that bound for a screen that has no desktop layout yet. See `ButtonWidth`.
+  'btn-primary': ['max-width'],
+  'btn-secondary': ['max-width'],
+  'btn-danger': ['max-width'],
   // The reference's cell is a `<div>` centred by flex; a real `<input>` also needs its text centred.
   'otp-cell': ['text-align'],
   'otp-cell-filled': ['text-align'],

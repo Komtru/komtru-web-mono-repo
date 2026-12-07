@@ -8,6 +8,14 @@
 // empty side would read as "they submitted nothing", which is an accusation the screen has no
 // business making — the truth may be that this trade never had dispatch photos at all.
 //
+// DX-25 at a tablet and a desktop (F-070): "both sides' evidence in two columns with the deadline
+// and the money state in the rail". The two panels are already side by side at every width — that
+// comparison is the screen — so width gives them room rather than a new shape, and the rail takes
+// the money state out of the column beside them. The deadline strip stays at the top of the column
+// where the phone puts it: `Frame` draws the rail *after* the content on a phone, so a deadline
+// moved into it would arrive at the end of the page on the width that needs it soonest, and a
+// second copy for the other width would announce the same clock twice.
+//
 // The desired-outcome picker is the mediation offer. The reference lists "Full refund with
 // return", "Partial settlement" and "Replacement item"; only one of those is a money outcome the
 // platform has. Return rides as the agreed note on the money outcome it implies, and "Replacement item" is not
@@ -28,6 +36,7 @@ import {
 import { Frame, ReadFailed, TradeGate } from '../delivery/parts';
 import { problemMessage } from '../format';
 import { DisputeCountdown, DisputeGate, ReasonChoice } from './parts';
+import { CaseRail, FinancialState } from './rail';
 import { RETURN_AGREED_NOTE } from './words';
 import { disputeStatusHref, tradeHref } from './routes';
 
@@ -128,12 +137,27 @@ function Loaded({
   const partial = desired === 'PARTIAL';
   const ready = desired !== null && !partial;
 
+  /* DX-25's rail: where the money stands while the case runs. Drawn only while the case is still
+     undecided — "Protected / Not issued / Held" is a claim about money that a decided or a
+     withdrawn case has already overtaken, and this screen has not read what replaced it. */
+  const undecided = dispute.decisions.length === 0 && dispute.status !== 'CLOSED';
+  const rail = undecided ? (
+    <CaseRail>
+      <FinancialState funds="Protected" refund="Not issued" payout="Held" />
+    </CaseRail>
+  ) : undefined;
+
   return (
-    <Frame title={`${TITLE} · ${dispute.code}`} id={id}>
+    <Frame
+      title={`${TITLE} · ${dispute.code}`}
+      id={id}
+      wide
+      {...(rail === undefined ? {} : { aside: rail, asideLabel: 'Where the money stands' })}
+    >
       <DisputeCountdown dispute={dispute} />
 
       <SectionLabel>Compare what was promised vs. what arrived</SectionLabel>
-      <div className="mb-[16px] grid grid-cols-2 gap-[10px]">
+      <div className="mb-[16px] grid grid-cols-2 gap-[10px] md:gap-[16px]">
         <Panel title="Seller’s pre-shipment proof" panel={comparison.seller} />
         <Panel title="Buyer’s unboxing photos" panel={comparison.buyer} />
       </div>
@@ -187,16 +211,16 @@ function Loaded({
         </NoteBanner>
       )}
 
-      <ActionStack>
+      <ActionStack className="md:flex-row md:justify-end">
         {open && (
-          <Button disabled={!ready || propose.isPending} onClick={submit}>
+          <Button disabled={!ready || propose.isPending} onClick={submit} className="md:w-auto! md:px-[22px]">
             {propose.isPending ? 'Sending…' : 'Submit for mediation'}
           </Button>
         )}
-        <Button asChild variant="secondary">
+        <Button asChild variant="secondary" className="md:w-auto! md:px-[22px]">
           <a href={disputeStatusHref(id)}>Back to the case</a>
         </Button>
-        <Button asChild variant="ghost">
+        <Button asChild variant="ghost" className="md:w-auto! md:px-[22px]">
           <a href={tradeHref(id)}>Return to trade</a>
         </Button>
       </ActionStack>
@@ -208,7 +232,7 @@ function Loaded({
 function Panel({ title, panel }: { title: string; panel: ComparisonPanel }): React.JSX.Element {
   const count = panel.fromTrade.length + panel.fromDispute.length;
   return (
-    <section className="rounded-md border border-solid border-border-hairline p-[10px]">
+    <section className="rounded-md border border-solid border-border-hairline p-[10px] md:bg-surface-primary md:p-[16px]">
       <h3 className="mb-[8px] text-[11px] font-bold uppercase tracking-[.04em] text-slate">{title}</h3>
       {count === 0 ? (
         <EmptyState tone="empty" title="Nothing added yet" body="No photos on this side of the case." />

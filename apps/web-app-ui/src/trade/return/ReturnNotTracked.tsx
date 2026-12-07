@@ -5,6 +5,9 @@
 // courier pickup booking, and a seller check that releases or pauses the refund. The last is also a money rule no
 // document decides: Q10 issues the refund at agreement. So each address answers honestly instead of drawing a
 // return Komtru is not running, and links back to the return it does have.
+//
+// DESKTOP AND TABLET (F-070). One honest sentence and the way back; it takes the wider centred column the rest of
+// the return track uses, and has no second column because it has no second thing to say.
 import { ActionStack, Button, NoteBanner } from '@komtru/ui-kit';
 import { Frame } from '../delivery/parts';
 import { returnHref } from '../dispute/routes';
@@ -52,7 +55,7 @@ export const RETURN_STEPS: Readonly<Record<string, { screen: string; title: stri
 export function ReturnNotTracked({ id, step }: { id: string; step: string }): React.JSX.Element {
   const known = Object.hasOwn(RETURN_STEPS, step) ? RETURN_STEPS[step] : undefined;
   return (
-    <Frame title={known?.title ?? 'Return'} id={id}>
+    <Frame title={known?.title ?? 'Return'} id={id} wide>
       {known === undefined ? (
         <p role="status" className="mb-[14px] text-[12.5px] leading-[1.5] text-slate">
           There is no such step in a return.
@@ -62,8 +65,8 @@ export function ReturnNotTracked({ id, step }: { id: string; step: string }): Re
           {`${known.would} ${NOT_TRACKED} Return shipping is arranged between the buyer and the seller, and the refund began when you agreed.`}
         </NoteBanner>
       )}
-      <ActionStack>
-        <Button asChild variant="secondary">
+      <ActionStack className="md:flex-row md:justify-end">
+        <Button asChild variant="secondary" className="md:w-auto! md:px-[22px]">
           <a href={returnHref(id)}>Back to the return</a>
         </Button>
       </ActionStack>

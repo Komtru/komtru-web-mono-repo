@@ -7,19 +7,53 @@ export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 const BASE = `${FOCUS_RING} font-body font-semibold`;
 
+/**
+ * How wide the action is drawn.
+ *
+ * `column` is the default and is what the reference means by `width:100%`. The reference draws
+ * these screens on a 390px phone, where "full width" and "a readable action" are the same thing;
+ * on a desktop they stop being the same thing, and an uncapped `w-full` becomes a midnight bar
+ * across the whole window. The reference never draws that: every desktop action it draws sits
+ * inside a `.dweb-panel` or a 380px slide-over, so `width:100%` is always full width *of a bounded
+ * block*. The cap restates that bound for the one case the reference never had to think about —
+ * a screen with no desktop layout yet, whose action therefore inherits the whole content area.
+ */
+export type ButtonWidth = 'column' | 'auto' | 'full';
+
+/**
+ * The widest an action is ever drawn. It is the app's own phone column (`ScreenColumn`), so on
+ * every screen that already sits in one the cap never binds and nothing moves.
+ */
+const COLUMN = 'w-full max-w-[480px]';
+
+const WIDTHS: Record<ButtonWidth, string> = {
+  column: COLUMN,
+  // Sized to its label: a toolbar action, or a dashboard CTA that is one of several in a row.
+  auto: 'w-auto',
+  // Uncapped, for a caller that has measured its own container and wants the action to span it.
+  full: 'w-full',
+};
+
+/** The treatment, without the width: that is one branch per value, not a base plus an override. */
 const VARIANTS: Record<ButtonVariant, string> = {
-  // .btn-primary — midnight fill, white label, full width. The one action a screen is really for.
-  primary: `${BASE} bg-midnight-text text-pure-white border-none rounded-sm py-[12px] px-[18px] text-[13.5px] cursor-pointer w-full`,
+  // .btn-primary — midnight fill, white label. The one action a screen is really for.
+  primary: `${BASE} bg-midnight-text text-pure-white border-none rounded-sm py-[12px] px-[18px] text-[13.5px] cursor-pointer`,
   // .btn-secondary — 1.5px hairline outline; one less pixel of padding so both sit at the same height.
-  secondary: `${BASE} bg-transparent text-midnight-text border-[1.5px] border-solid border-border-hairline rounded-sm py-[11px] px-[18px] text-[13.5px] cursor-pointer w-full`,
+  secondary: `${BASE} bg-transparent text-midnight-text border-[1.5px] border-solid border-border-hairline rounded-sm py-[11px] px-[18px] text-[13.5px] cursor-pointer`,
   // .btn-ghost — an underlined inline link, used for "Forgot password?" and "Send a new code".
   ghost: `${BASE} bg-transparent border-none text-slate text-[12.5px] underline cursor-pointer p-0`,
   // .btn-danger — the destructive confirmation inside a sheet, never a screen's default action.
-  danger: `${BASE} bg-risk text-pure-white border-none rounded-sm py-[11px] px-[18px] text-[13.5px] cursor-pointer w-full`,
+  danger: `${BASE} bg-risk text-pure-white border-none rounded-sm py-[11px] px-[18px] text-[13.5px] cursor-pointer`,
 };
+
+/** The ghost treatment is inline text in a sentence, so it has no width of its own to set. */
+const widthOf = (variant: ButtonVariant, width: ButtonWidth): string | false =>
+  variant !== 'ghost' && WIDTHS[width];
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
+  /** How wide to draw it. Defaults to `column` — see {@link ButtonWidth}. Ignored by `ghost`. */
+  width?: ButtonWidth;
   /**
    * Lend the treatment to the single child element instead of rendering a `<button>`. The reference
    * draws every action as a `<button>` because it is a drawing; in a product, an action that
@@ -53,13 +87,19 @@ function composeHandlers(
 
 export function Button({
   variant = 'primary',
+  width = 'column',
   className,
   type = 'button',
   disabled,
   asChild = false,
   ...rest
 }: ButtonProps): React.JSX.Element {
-  const classes = cx(VARIANTS[variant], disabled === true && 'opacity-55', className);
+  const classes = cx(
+    VARIANTS[variant],
+    widthOf(variant, width),
+    disabled === true && 'opacity-55',
+    className,
+  );
 
   if (asChild) {
     const { children, ...lent } = rest;

@@ -154,6 +154,29 @@ type Action =
    * where that screen starts" is the honest way to walk it, and the narrowness stays visible as a
    * finding rather than disappearing into a viewport constant.
    */
+  /**
+   * Asserts the screen is laid out for the width it is being shown at.
+   *
+   * The gap this closes is the reason it exists. Every consumer-app walk runs at 390x844
+   * (`run.ts`), so all 44 features marked Done were proven on a phone and NOTHING ever asserted
+   * what they look like on a desktop. The result, measured across all 108 routes in December 2026:
+   * 79 of them drew a 480px phone column marooned in a 1260px window, and 7 drew a single action
+   * as a midnight bar the full width of the monitor. Both had been true for months, under a green
+   * check, because the check never opened a wide window.
+   *
+   * Two mechanical claims, neither of them a matter of taste:
+   *
+   *   · no painted action is wider than `MAX_ACTION` — a button that spans a desktop window is
+   *     not a button, and the reference never draws one (every desktop action it draws sits
+   *     inside a panel or a slide-over)
+   *   · the content uses the width it was given — if the widest block under `<main>` is still
+   *     phone-width while `<main>` is desktop-wide, the screen has no desktop layout at all
+   *
+   * It REFUSES rather than passes when it cannot measure: no `<main>`, or a window too narrow to
+   * be a desktop, is an error. A layout assertion that quietly skipped would be worse than none,
+   * because the record would still read "desktop: pass".
+   */
+  | { expectDesktop: true }
   | { viewport: ViewportName }
   /**
    * Reads a persona's EMAIL, which until 2026-12-05 no check in this repository could do.
@@ -318,6 +341,25 @@ export interface WalkOutcome {
 
 const TIMEOUT = 20_000;
 
+/**
+ * The widest a painted action is ever drawn. `ui-kit`'s `Button` caps itself at 480px; the slack
+ * above that is for a screen that has measured its own panel and asked for `width="full"` inside
+ * it. Past this it is a bar across a window, which is the defect, not a design choice.
+ */
+const MAX_ACTION = 560;
+
+/**
+ * Taller than this and the control is a card you click, not an action. A trade row is a painted
+ * `<a>` that spans its column on purpose; an action is one line between 12px paddings.
+ */
+const ACTION_HEIGHT = 56;
+
+/** Below this a window is not a desktop and this assertion is measuring the wrong thing. */
+const DESKTOP_MAIN = 1000;
+
+/** `ScreenColumn`'s 480px, plus slack. Content no wider than this in a desktop window is the phone layout. */
+const PHONE_COLUMN = 560;
+
 /** Re-exported: the matchers moved to `text.ts`, and every call site here and in the walks uses these. */
 export { nameMatcher, textMatcher } from './text.ts';
 
@@ -333,6 +375,9 @@ export function isAssertion(step: Step): boolean {
     'expectNoText' in step ||
     'expectUrl' in step ||
     'expectSwitch' in step ||
+    // Never `optional`: a screen with no desktop layout is exactly what this step is for, so
+    // letting it be skipped would restore the hole it was written to close.
+    'expectDesktop' in step ||
     'inbox' in step ||
     // `elapse` claims the platform's own sweep moved the case. Letting it be `optional` would turn
     // "the sweep never ran" into a pass, which is the single thing F-035 exists to prove.
@@ -367,6 +412,7 @@ export function describeStep(step: Step): string {
   if ('expectNoText' in step) return `do not see “${step.expectNoText}”`;
   if ('expectUrl' in step) return `be on ${step.expectUrl}`;
   if ('expectSwitch' in step) return `see “${step.expectSwitch}” switched ${step.on ? 'on' : 'off'}`;
+  if ('expectDesktop' in step) return 'see a screen laid out for this window, not a phone screen stretched';
   return `screenshot ${step.shot}`;
 }
 
@@ -852,6 +898,65 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
       throw new Error(
         `“${name}” is switched ${checked === 'true' ? 'on' : 'off'}, and a pass means it is ` +
           `switched ${step.on ? 'on' : 'off'}`,
+      );
+    }
+    return;
+  }
+  if ('expectDesktop' in step) {
+    const seen = await page.evaluate((ACTION_HEIGHT: number) => {
+      const main = document.querySelector('main');
+      if (main === null) return null;
+      const painted = [...main.querySelectorAll('button, a')]
+        .filter((el) => {
+          const style = getComputedStyle(el);
+          const box = el.getBoundingClientRect();
+          if (box.width < 40 || box.height < 24) return false;
+          // Short enough to be an ACTION rather than a clickable card. A trade row is a painted,
+          // outlined `<a>` 112px tall and it is MEANT to span the column — flagging it would make
+          // this step fail every list in the app. A `.btn-primary` is 12px of padding either side
+          // of one line: 44px. Anything half again as tall is a card, and not this step's business.
+          if (box.height > ACTION_HEIGHT) return false;
+          // A painted action: filled, or drawn with a hairline outline. A bare text link is
+          // neither, and a paragraph of them spanning the column is prose, not a control.
+          const filled =
+            style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.backgroundColor !== 'transparent';
+          const outlined = parseFloat(style.borderTopWidth) >= 1 && style.borderTopStyle !== 'none';
+          return filled || outlined;
+        })
+        .map((el) => ({
+          label: (el.textContent ?? '').trim().slice(0, 48),
+          width: Math.round(el.getBoundingClientRect().width),
+        }))
+        .sort((a, b) => b.width - a.width);
+      const blocks = [...main.children].map((el) => Math.round(el.getBoundingClientRect().width));
+      return {
+        mainWidth: Math.round(main.getBoundingClientRect().width),
+        content: blocks.length > 0 ? Math.max(...blocks) : 0,
+        widest: painted[0] ?? null,
+      };
+    }, ACTION_HEIGHT);
+
+    if (seen === null) {
+      throw new Error('There is no <main> on this screen, so there is no content area to measure');
+    }
+    if (seen.mainWidth < DESKTOP_MAIN) {
+      throw new Error(
+        `The content area is ${String(seen.mainWidth)}px, which is not a desktop. Put a ` +
+          `{ viewport: 'desktop' } step before this one — measuring a phone proves nothing here.`,
+      );
+    }
+    if (seen.widest !== null && seen.widest.width > MAX_ACTION) {
+      throw new Error(
+        `“${seen.widest.label}” is ${String(seen.widest.width)}px wide — a button across the ` +
+          `whole window, not a button. The reference never draws an action wider than ` +
+          `${String(MAX_ACTION)}px; it puts desktop actions inside a panel.`,
+      );
+    }
+    if (seen.content <= PHONE_COLUMN) {
+      throw new Error(
+        `The widest thing on this screen is ${String(seen.content)}px inside a ` +
+          `${String(seen.mainWidth)}px window — this is the phone layout, centred, with no ` +
+          `desktop treatment. The screen needs a layout for this width, not a wider margin.`,
       );
     }
     return;

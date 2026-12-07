@@ -25,6 +25,7 @@ import {
 import { Frame, TradeGate } from '../delivery/parts';
 import { naira, partyName } from '../format';
 import { DisputeCountdown, DisputeGate, caseSteps } from './parts';
+import { CaseRail, FinancialState, RailBlock } from './rail';
 import { appealHref, comparisonHref, tradeHref, withdrawHref } from './routes';
 import { Resolved } from './Resolved';
 import { ReturnApproved } from '../return/ReturnApproved';
@@ -77,8 +78,28 @@ function Body({
 
   const mine = dispute.yourRole === 'BUYER' ? dispute.buyerUserId : dispute.sellerUserId;
 
+  /* DX-25's rail: what is happening, and where the money stands. Both are facts about the case
+     rather than things to do, which is why the reference moves them out of the main column at
+     width — the column is then only the case itself and the way into the evidence. */
+  const rail = (
+    <CaseRail>
+      <RailBlock title="What’s happening">
+        <VersionTimeline aria-label="Case progress" steps={caseSteps(dispute, other)} />
+      </RailBlock>
+      {/* CWT-S15's financial state. Three facts the platform knows for certain while a case is
+          open: the escrow is held, no refund has been issued, and no payout has gone out. */}
+      <FinancialState funds="Protected" refund="Not issued" payout="Held" />
+    </CaseRail>
+  );
+
   return (
-    <Frame title={`${TITLE} · ${dispute.code}`} id={id}>
+    <Frame
+      title={`${TITLE} · ${dispute.code}`}
+      id={id}
+      wide
+      aside={rail}
+      asideLabel="Case progress and money"
+    >
       <TradeRow
         amount={naira(dispute.totalEscrowMinor)}
         status={chip}
@@ -94,28 +115,16 @@ function Body({
         <TermRow label="Stage">{stageLabel(dispute.status)}</TermRow>
       </TermList>
 
-      {/* CWT-S15's financial state. Three facts the platform knows for certain while a case is
-          open: the escrow is held, no refund has been issued, and no payout has gone out. */}
-      <SectionLabel>Financial state</SectionLabel>
-      <TermList aria-label="Financial state">
-        <TermRow label="Funds">Protected</TermRow>
-        <TermRow label="Refund">Not issued</TermRow>
-        <TermRow label="Seller payout">Held</TermRow>
-      </TermList>
-
-      <SectionLabel>What’s happening</SectionLabel>
-      <VersionTimeline aria-label="Case progress" steps={caseSteps(dispute, other)} />
-
       <p className="mt-[14px] text-[11.5px] leading-[1.5] text-trust-gray">
         One appeal is available if you disagree with the outcome — you’ll see it once a decision is made.
       </p>
 
-      <ActionStack>
-        <Button asChild>
+      <ActionStack className="md:flex-row md:justify-end">
+        <Button asChild className="md:w-auto! md:px-[22px]">
           <a href={comparisonHref(id)}>Compare the evidence</a>
         </Button>
         {canWithdraw(dispute, mine) && (
-          <Button asChild variant="secondary">
+          <Button asChild variant="secondary" className="md:w-auto! md:px-[22px]">
             <a href={withdrawHref(id)}>Withdraw the dispute</a>
           </Button>
         )}

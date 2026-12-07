@@ -5,11 +5,18 @@
 // The buyer's words are quoted, attributed and kept apart from the platform's own voice. The
 // screen never editorialises about them and never takes a side; what it says in its own voice is
 // that responding is the seller's turn, and that the money is safe either way.
+//
+// At width (F-070) the second of those two moves into the rail its siblings use: the case the
+// buyer opened stays the whole of the main column, and "where the money stands" sits beside it.
+// It is the only rail this screen can honestly carry — the case timeline the other desktop
+// screens show is written in the voice of the person who filed ("You reported this issue"), and
+// on the seller's side that sentence is not true.
 import type { DisputeDetail, TradeView } from '@komtru/api-client';
 import { ActionStack, Button, ItemCard, SectionLabel } from '@komtru/ui-kit';
 import { Frame, TradeGate } from '../delivery/parts';
 import { itemTitle, naira, partyName } from '../format';
 import { DisputeCountdown, DisputeGate } from './parts';
+import { CaseRail, FinancialState } from './rail';
 import { respondHref, tradeHref } from './routes';
 import { reasonLabel } from './words';
 
@@ -42,8 +49,20 @@ function Body({
   dispute: DisputeDetail;
 }): React.JSX.Element {
   const buyer = trade.counterparty ? partyName(trade.counterparty) : 'The buyer';
+
+  /* Drawn only while the case is still running. "Protected", "Not issued" and "Held" are three
+     certainties about an open case; once it is decided they are claims about money that has
+     already moved, and this screen has not read the decision to know which way. No rail then —
+     a wide, centred column rather than a block that might be wrong. */
+  const undecided = dispute.decidedAt === null && dispute.status !== 'CLOSED';
+  const rail = undecided ? (
+    <CaseRail>
+      <FinancialState funds="Protected" refund="Not issued" payout="Held" />
+    </CaseRail>
+  ) : undefined;
+
   return (
-    <Frame title={`${TITLE} · ${dispute.code}`} id={id}>
+    <Frame title={`${TITLE} · ${dispute.code}`} id={id} wide aside={rail} asideLabel="Where the money stands">
       <DisputeCountdown dispute={dispute} />
 
       <ItemCard
@@ -62,11 +81,11 @@ function Body({
         quickly and clearly is itself part of your Trust Profile.
       </p>
 
-      <ActionStack>
-        <Button asChild>
+      <ActionStack className="md:flex-row md:justify-end">
+        <Button asChild className="md:w-auto! md:px-[22px]">
           <a href={respondHref(id)}>Respond with evidence</a>
         </Button>
-        <Button asChild variant="secondary">
+        <Button asChild variant="secondary" className="md:w-auto! md:px-[22px]">
           <a href={tradeHref(id)}>Back to the trade</a>
         </Button>
       </ActionStack>

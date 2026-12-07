@@ -2,6 +2,12 @@
 
 // Seller-8 — "Your Response". Evidence over opinion, Constitutional Principle II.
 //
+// At a tablet and a desktop this takes the Desktop · 08 shape (F-070): the response in the column,
+// the money state in the rail beside it. It is *not* DX-29 / TX-18, the settlement negotiation —
+// that drawing is an exchange of offers with accept, counter-once and decline, and no screen in
+// this app reads `dispute.proposals` or calls `respondToSettlement` yet. The offer this screen can
+// make is the one-way proposal below; the exchange is a missing flow, not a missing layout.
+//
 // A note on copy the reference carries but this screen does not. The reference opens with an
 // advisory block: "Buyers who receive a clear, evidence-backed response within a few hours are
 // far more likely to accept a reshipment over escalating." That is a statistical claim about
@@ -17,6 +23,7 @@ import { ActionStack, Button, NoteBanner, TextArea } from '@komtru/ui-kit';
 import { Frame, Refusal, TradeGate } from '../delivery/parts';
 import { problemMessage } from '../format';
 import { DisputeCountdown, DisputeGate, ReasonChoice } from './parts';
+import { CaseRail, FinancialState } from './rail';
 import { comparisonHref, disputeStatusHref } from './routes';
 
 const TITLE = 'Your Response';
@@ -51,6 +58,7 @@ export function SellerResponse({ id, disputeId }: { id: string; disputeId?: stri
               <Form id={id} dispute={dispute} />
             ) : (
               <Refusal
+                wide
                 id={id}
                 title={TITLE}
                 why="This case is with a reviewer now. What you have already sent is what they are reading."
@@ -107,8 +115,18 @@ function Form({ id, dispute }: { id: string; dispute: DisputeDetail }): React.JS
     );
   };
 
+  /* The Desktop · 08 rail (F-070), the same one DX-25 carries: what you are doing in the column,
+     and beside it where the money stands. This screen only renders while the case is open and
+     undecided — see the gate above — so the three facts are the ones the platform holds for every
+     live case: the escrow is held, no refund has been issued, no payout has gone out. */
+  const rail = (
+    <CaseRail>
+      <FinancialState funds="Protected" refund="Not issued" payout="Held" />
+    </CaseRail>
+  );
+
   return (
-    <Frame title={TITLE} id={id}>
+    <Frame title={TITLE} id={id} wide aside={rail} asideLabel="Where the money stands">
       <DisputeCountdown dispute={dispute} />
 
       <NoteBanner title="Before you respond">
@@ -143,11 +161,11 @@ function Form({ id, dispute }: { id: string; dispute: DisputeDetail }): React.JS
         </p>
       )}
 
-      <ActionStack>
-        <Button disabled={!ready || busy} onClick={send}>
+      <ActionStack className="md:flex-row md:justify-end">
+        <Button disabled={!ready || busy} onClick={send} className="md:w-auto! md:px-[22px]">
           {busy ? 'Sending…' : 'Submit response'}
         </Button>
-        <Button asChild variant="secondary">
+        <Button asChild variant="secondary" className="md:w-auto! md:px-[22px]">
           <a href={comparisonHref(id)}>Add photos and compare</a>
         </Button>
       </ActionStack>

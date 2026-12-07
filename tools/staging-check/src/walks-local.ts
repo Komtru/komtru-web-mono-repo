@@ -1947,6 +1947,18 @@ const claimAHandleLocally = (): Walk => ({
  * shown this case's code is NOT in the queue first, and the same code IS in it after. A walk that
  * only looked at the end state would pass just as happily against a sweep that never ran.
  */
+const SETTLEMENT_HAS_NO_SCREEN =
+  'DX-29 HAS NOWHERE TO BE DRAWN, AND THAT IS A MISSING FLOW RATHER THAN A MISSING LAYOUT. The ' +
+  'platform carries the whole settlement exchange — `POST /disputes/:id/mediation/proposals` and ' +
+  '`.../proposals/:proposalId/respond`, with `proposalSchema` recording each side’s amounts — and ' +
+  '`packages/api-client` exports `useProposeSettlement` and `useRespondToSettlement` for both. Only ' +
+  'the first is ever called: `useRespondToSettlement` has ZERO call sites in any app. So a party can ' +
+  'propose a settlement and the other party has no screen on which to see it, accept it, counter it ' +
+  'or decline it — the 48h mediation window that C13 gives the parties to resolve a case themselves ' +
+  'can only ever time out. Nothing reads `dispute.proposals` anywhere in `web-app-ui`. This walk did ' +
+  'NOT build it: the reference’s DX-29 is a screen for a flow that does not exist, and inventing one ' +
+  'inside a layout pass would have shipped an untested money path. Needs its own ticket.';
+
 const DECIDE_WAS_UNCALLABLE =
   'THE DECISION ROUTE WAS DEAD, AND THIS WALK IS WHAT FOUND IT. `POST /admin/disputes/:id/decide` ' +
   "declared `adminAction: { reason: 'REQUIRED' }`, which makes the mount look for a justification in " +
@@ -2420,6 +2432,96 @@ const onboardLogisticsLocally = (): Walk => ({
   findings: [],
 });
 
+/**
+ * F-070's desktop walk: the same case, in a window a person on a laptop actually has.
+ *
+ * It rides on F-035's path rather than building its own, because the only honest way to look at
+ * the issues-and-resolution screens is to have a real case in a real state — a funded trade, a
+ * real dispute, both windows run out, and a real TrustOps decision on it. Re-seeding a case
+ * directly into the database would prove the layout of a screen no user can reach.
+ *
+ * The step that does the work is `expectDesktop`, and it is worth saying why a layout assertion
+ * belongs in a harness that otherwise only asserts behaviour. Every consumer-app walk runs at
+ * 390x844 (`run.ts`), so for 44 features "Done" has only ever meant "works on a phone". It did
+ * not mean the screen was usable on a desktop, and across all 108 routes in December 2026 it
+ * mostly was not: 79 drew a 480px phone column marooned in a 1260px window. That was invisible to
+ * every check in this repository, for months, because no check ever opened a wide window.
+ */
+const DESKTOP_ISSUES: readonly Step[] = Object.freeze([
+  {
+    viewport: 'desktop',
+    as: 'widen the window to a laptop — every step until now has been a 390px phone',
+  },
+
+  // DX-26: the decision. The case this run actually decided, not a fixture.
+  { go: '/trade/{{TRADE_ID}}/dispute/status', as: 'the buyer opens the case this run had decided' },
+  { expectText: 'Dispute' },
+  {
+    expectDesktop: true,
+    as: 'DX-26 — the decision uses the window, and no action is a bar across it',
+  },
+  {
+    expectText: 'What happens next',
+    as: 'the rail the reference puts beside the decision: the case timeline, moved out of the column',
+  },
+  // NOT "Financial state". The reference draws one on DX-26 and this screen deliberately has none:
+  // it has read the DECISION, not the refund, and on this platform those are different numbers
+  // (a refund returns the fee with it, Q4) at different moments (a refund with return begins at
+  // agreement, not at delivery of the parcel). Asserting a money rail here would have the walk
+  // enforce a claim the screen is not entitled to make. See `Resolved.tsx`.
+  { shot: 'F-070-DX-26-decision' },
+
+  // DX-30: the appeal, with the case timeline kept in view.
+  { go: '/trade/{{TRADE_ID}}/appeal', as: 'the appeal the decision opens' },
+  { expectDesktop: true, as: 'DX-30 — the form on the left, the case timeline beside it' },
+  { shot: 'F-070-DX-30-appeal' },
+
+  // DX-25: both sides' evidence, which the reference draws in two columns.
+  { go: '/trade/{{TRADE_ID}}/dispute/evidence', as: 'the evidence both sides filed' },
+  { expectDesktop: true, as: 'DX-25 — two columns, not one phone column' },
+  { shot: 'F-070-DX-25-evidence' },
+
+  // The proof that this is a layout a screen HAS, not a window it happens to fill: the same
+  // screens at 390px are still the phone screens, unchanged.
+  { viewport: 'phone', as: 'back to a phone — the phone layout must be untouched by all this' },
+  { go: '/trade/{{TRADE_ID}}/dispute/status' },
+  {
+    expectText: 'What happens next',
+    as: 'the rail becomes a section at the end of the page, not a column beside it',
+  },
+  { shot: 'F-070-still-a-phone-screen' },
+]);
+
+const desktopIssuesLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk => {
+  const decide = decideADisputeLocally(stagingWalks);
+  return {
+    feature: 'F-070',
+    title: 'Issues and resolution, in a desktop window (DX-25, DX-26, DX-30)',
+    target: 'app',
+    persona: 'buyer',
+    alsoAs: ['seller', 'trustops'],
+    proves:
+      'The issues-and-resolution screens have a DESKTOP layout, on a real case: this run funds a trade, opens a ' +
+      'dispute, runs both windows out, has TrustOps decide it (all of F-035), and then opens the buyer’s case, ' +
+      'appeal and evidence screens in a 1280px window. Each one is asserted with `expectDesktop`, which fails ' +
+      'both ways a mobile screen fails on a desktop — an action drawn as a bar across the window, and the 480px ' +
+      'phone column left marooned in it. It then returns to 390px and checks the phone layout still reads the ' +
+      'same, so the desktop work is an addition rather than a replacement. ' +
+      'It does NOT prove DX-27 (return status), DX-28 (the seller’s return check) or DX-29 (settlement): this ' +
+      'case was decided as a refund without a return and never went to mediation, so none of those three screens ' +
+      'exists on it. It does not assert the reference’s pixel layout either — that is `pnpm visual-check`. ' +
+      'It also does NOT assert a “Financial state” rail on the decision screen, and that absence is deliberate: ' +
+      'the reference draws one on DX-26, but the screen has read the DECISION rather than the refund, and on ' +
+      'this platform those are different numbers at different moments — a refund carries its fee back with it ' +
+      '(Q4), and a refund with return begins when the parties agree rather than when the parcel arrives. A walk ' +
+      'that demanded the rail would be enforcing a money claim the screen is not entitled to make.',
+    sideEffects: [...decide.sideEffects],
+    status: 'implemented',
+    steps: [...decide.steps, ...DESKTOP_ISSUES],
+    findings: [SETTLEMENT_HAS_NO_SCREEN],
+  };
+};
+
 export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readonly<Record<string, Walk>> =>
   Object.freeze({
     'F-016': claimAHandleLocally(),
@@ -2435,6 +2537,8 @@ export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readon
     'F-046': notificationPreferencesLocally(),
 
     'F-065': onboardLogisticsLocally(),
+
+    'F-070': desktopIssuesLocally(stagingWalks),
 
     'F-060': parkHubApprovedLocally(),
 
