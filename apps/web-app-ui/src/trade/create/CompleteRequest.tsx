@@ -34,6 +34,7 @@ import { ProposeWorkspace } from './ProposeWorkspace';
 import { Agreement, ItemFields, StageHeader } from './parts';
 import { readRequest } from './read';
 import { allowedPromises, collidingKeys, completedSpec, isRequestSpec, parseCharge } from './request';
+import { TradeColumn } from '../workspace/layout';
 
 const SELLER_STAGES = ['Item details', 'Delivery', 'Review'] as const;
 
@@ -45,11 +46,14 @@ const SELLER_STAGES = ['Item details', 'Delivery', 'Review'] as const;
 export function CompleteRequest({ id }: { id: string }): React.JSX.Element {
   const trade = useTrade(id);
   if (trade.isPending) {
+    // The request arrives into `ProposeWorkspace` with both a stage rail and the contract so far, and from `md`
+    // up that preview sits beside the stage. So the shape being promised here is content with a panel next to
+    // it, in the frame's own width — not a phone column that becomes two columns a moment later.
     return (
-      <ScreenColumn>
+      <TradeColumn>
         <ScreenHeader title="Item Details" backHref={`/trade/${id}`} />
-        <LoadingScreen label="Loading the request" />
-      </ScreenColumn>
+        <LoadingScreen label="Loading the request" shape="split" />
+      </TradeColumn>
     );
   }
   if (trade.isError) {
@@ -123,11 +127,13 @@ function Completion({ trade }: { trade: TradeView }): React.JSX.Element {
     );
   }
   if (standard.isPending) {
+    // Same destination as the read above, one step further in: stage 0 of the workspace, where the contract
+    // preview is beside the stage from `md` up.
     return (
-      <ScreenColumn>
+      <TradeColumn>
         <ScreenHeader title="Item Details" backHref={`/trade/${trade.id}`} />
-        <LoadingScreen label="Loading what this category needs" />
-      </ScreenColumn>
+        <LoadingScreen label="Loading what this category needs" shape="split" />
+      </TradeColumn>
     );
   }
   if (standard.isError || standard.data === undefined || terms === null) {

@@ -35,7 +35,7 @@ import { ProposeWorkspace } from '../create/ProposeWorkspace';
 import { isRequestSpec } from '../create/request';
 import { readRequest } from '../create/read';
 import { ConfirmSheet, ItemSummary } from '../parts';
-import { Panel } from '../workspace/layout';
+import { Panel, TradeColumn } from '../workspace/layout';
 import { channelsFor, paystackCheckout, type Checkout, type PayMethod } from './checkout';
 
 export type { Checkout } from './checkout';
@@ -84,9 +84,14 @@ export function FundTrade({
   }
 
   if (trade.isPending || (buyer && payment.isPending)) {
+    // Where this load ends decides the shape it should promise. `?via=transfer` opens straight on V2, which is
+    // the single phone column it has always been. Everything else ends on the checkout, where the order summary
+    // sits beside the payment methods from `md` up — so the frame is held at the checkout's width and the
+    // skeleton draws that second column, instead of a 480px column that jumps the moment the trade arrives.
+    const toCheckout = via !== 'transfer';
     return (
-      <Frame title="Fund & Protect" back={tradeHref(id)}>
-        <LoadingScreen label="Loading the payment" />
+      <Frame title="Fund & Protect" back={tradeHref(id)} wide={toCheckout}>
+        <LoadingScreen label="Loading the payment" shape={toCheckout ? 'split' : 'column'} />
       </Frame>
     );
   }
@@ -793,6 +798,7 @@ function Frame({
   onBack,
   backLabel = 'Back to the trade',
   summary,
+  wide = false,
   side,
   sideLabel,
   children,
@@ -807,6 +813,11 @@ function Frame({
    * none, the frame is the single column it always was.
    */
   summary?: React.ReactNode;
+  /**
+   * No second column of its own, but the width of the screen that is coming: the checkout's loading state is
+   * laid out for the window it is in rather than for a phone. Read only where there is no `summary` or `side`.
+   */
+  wide?: boolean;
   /**
    * The narrower column DX-16 and DX-17 put beside the main one: the trade's facts while a payment is being
    * verified, and what happens next once it is protected. Under the main column on a phone, beside it from
@@ -834,7 +845,12 @@ function Frame({
     );
   }
   if (summary === undefined) {
-    return (
+    return wide ? (
+      <TradeColumn>
+        {header}
+        {children}
+      </TradeColumn>
+    ) : (
       <ScreenColumn>
         {header}
         {children}

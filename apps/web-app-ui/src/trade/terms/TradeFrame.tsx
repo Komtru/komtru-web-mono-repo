@@ -37,17 +37,19 @@ export function TradeFrame({
   const body = (
     <>
       <ScreenHeader title={title} backHref={back} backLabel={backLabel} />
-      {trade.data === undefined ? (
-        // Loading and failure read as a column, not a bar across a desktop window.
+      {trade.isPending ? (
+        // The skeleton is a promise about the screen that is coming, so it is drawn in that screen's
+        // shape. A `wide` screen is the agreement with its lock and next steps beside it from `md` up
+        // (DX-14); clamping its skeleton to a column would promise a phone and then deliver two
+        // columns. A flow screen keeps the phone column it has always had.
+        <LoadingScreen label={`Loading ${loading}`} shape={wide ? 'split' : 'column'} />
+      ) : trade.isError ? (
+        // A failed read stays a column, not a bar across a desktop window.
         <div className="mx-auto md:max-w-[560px]">
-          <Content trade={trade} loading={loading}>
-            {children}
-          </Content>
+          <Failure trade={trade} />
         </div>
       ) : (
-        <Content trade={trade} loading={loading}>
-          {children}
-        </Content>
+        children(trade.data)
       )}
     </>
   );
@@ -58,43 +60,31 @@ export function TradeFrame({
   );
 }
 
-function Content({
-  trade,
-  loading,
-  children,
-}: {
-  trade: ReturnType<typeof useTrade>;
-  loading: string;
-  children: (trade: TradeView) => React.ReactNode;
-}): React.ReactNode {
-  if (trade.isPending) return <LoadingScreen label={`Loading ${loading}`} />;
-  if (trade.isError) {
-    if (isProblem(trade.error, 'NOT_FOUND')) {
-      return (
-        <EmptyState
-          tone="error"
-          title="We can't find this trade"
-          body="It may have been withdrawn, or it belongs to another account. Check you're signed in to the right one."
-        />
-      );
-    }
-    const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+function Failure({ trade }: { trade: ReturnType<typeof useTrade> }): React.JSX.Element {
+  if (isProblem(trade.error, 'NOT_FOUND')) {
     return (
       <EmptyState
         tone="error"
-        title={offline ? "You're offline" : "Couldn't open this trade"}
-        body={
-          offline
-            ? "We can't reach Komtru, and this page hasn't been saved on this device. Reconnect and try again."
-            : problemMessage(trade.error, 'Check your connection and try again.')
-        }
-        action={
-          <Button type="button" onClick={() => void trade.refetch()}>
-            Try again
-          </Button>
-        }
+        title="We can't find this trade"
+        body="It may have been withdrawn, or it belongs to another account. Check you're signed in to the right one."
       />
     );
   }
-  return <>{children(trade.data)}</>;
+  const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+  return (
+    <EmptyState
+      tone="error"
+      title={offline ? "You're offline" : "Couldn't open this trade"}
+      body={
+        offline
+          ? "We can't reach Komtru, and this page hasn't been saved on this device. Reconnect and try again."
+          : problemMessage(trade.error, 'Check your connection and try again.')
+      }
+      action={
+        <Button type="button" onClick={() => void trade.refetch()}>
+          Try again
+        </Button>
+      }
+    />
+  );
 }

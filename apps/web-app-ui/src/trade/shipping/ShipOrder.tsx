@@ -99,9 +99,12 @@ function ShipOrderByStatus({ id }: { id: string }): React.JSX.Element {
   const trade = useTrade(id);
 
   if (trade.isPending) {
+    // The trade's status chooses between the lock, the ways to ship and the confirmation, and it hasn't
+    // arrived. The skeleton fills the frame the Tier already measured rather than clamping itself back
+    // to a phone column, but it draws no rail: most of those states are a single column.
     return (
       <Frame title="Ship order" id={id}>
-        <LoadingScreen label="Loading the trade" />
+        <LoadingScreen label="Loading the trade" shape="wide" />
       </Frame>
     );
   }
@@ -271,9 +274,12 @@ function ShipForm({ trade }: { trade: TradeView }): React.JSX.Element {
   }, [optionsConflict, queryClient, trade.id]);
 
   if (options.isPending) {
+    // What follows is the chooser — the way to ship is ALWAYS asked — and the chooser is one column at
+    // every width. So the skeleton fills the frame's width without a rail; the dispatch form's two
+    // columns are a choice away, not the next thing drawn.
     return (
       <Frame title={`Ship ${trade.tradeCode}`} id={trade.id}>
-        <LoadingScreen label="Loading the ways to ship" />
+        <LoadingScreen label="Loading the ways to ship" shape="wide" />
       </Frame>
     );
   }

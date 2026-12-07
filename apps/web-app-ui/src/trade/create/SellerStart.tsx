@@ -44,6 +44,7 @@ import { allowedPromises, detectCategory, parkAvailable, parseCharge, sellerSpec
 import { ContractPreview } from './ContractPreview';
 import { ProposeWorkspace } from './ProposeWorkspace';
 import { MERCHANT_STATUS_HREF, sellLimitWarning } from './sellLimit';
+import { TradeColumn } from '../workspace/layout';
 
 export const SELLER_STAGES = ['About', 'Item & delivery', 'Terms', 'Review'] as const;
 const TITLE = 'Create Trade';
@@ -151,11 +152,15 @@ export function SellerStart({
 
   if (sent !== undefined) return <Sent trade={sent} sellerName={buyerName} role="SELLER" />;
   if (standards.isPending) {
+    // The same frame as the buyer's request: the categories arrive into `ProposeWorkspace` at its own width,
+    // with the stage rail above the stage on a tablet and down its left on a desktop. Stage 0 carries no
+    // contract preview, so what follows is one column as wide as the frame — and the skeleton is that, rather
+    // than a 480px column that jumps the moment the categories land.
     return (
-      <ScreenColumn>
+      <TradeColumn>
         <ScreenHeader title={TITLE} backHref="/trades" />
-        <LoadingScreen label="Loading the categories" />
-      </ScreenColumn>
+        <LoadingScreen label="Loading the categories" shape="wide" />
+      </TradeColumn>
     );
   }
   if (standards.isError) {

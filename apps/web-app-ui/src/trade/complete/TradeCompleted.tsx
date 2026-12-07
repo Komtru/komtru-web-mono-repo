@@ -22,6 +22,11 @@ import { stateCopy } from '../workspace-copy';
 
 const tradeHref = (id: string) => `/trade/${id}`;
 const DONE = ['COMPLETED', 'SETTLED'] as const;
+/**
+ * The widths this screen is drawn at: a phone column, a tablet column, then the whole content area. The
+ * loading state borrows it so the skeleton is measured by the same frame the trade arrives into.
+ */
+const FRAME_WIDTH = 'mx-auto w-full max-w-[480px] md:max-w-[760px] lg:max-w-none';
 
 /**
  * DX-31: the trade is complete. What it came to, what was agreed and done, and what it added to the person's record.
@@ -35,7 +40,15 @@ const DONE = ['COMPLETED', 'SETTLED'] as const;
  */
 export function TradeCompleted({ id }: { id: string }): React.JSX.Element {
   const trade = useTrade(id);
-  if (trade.isPending) return <LoadingScreen label="Loading the trade" />;
+  // The skeleton takes the frame's width instead of a 480px strip inside it. It does not draw a rail:
+  // the second column only appears at `lg`, so a split skeleton would promise one to every tablet.
+  if (trade.isPending) {
+    return (
+      <div className={FRAME_WIDTH}>
+        <LoadingScreen label="Loading the trade" shape="wide" />
+      </div>
+    );
+  }
   if (trade.isError) {
     return (
       <LoadFailed
@@ -243,7 +256,7 @@ function Frame({
   children: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <div className="mx-auto w-full max-w-[480px] md:max-w-[760px] lg:max-w-none">
+    <div className={FRAME_WIDTH}>
       <a href={tradeHref(id)} className="mb-[8px] inline-block text-[12px] font-semibold text-info-on-soft">
         ‹ Trade
       </a>
