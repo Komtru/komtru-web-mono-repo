@@ -48,7 +48,7 @@ describe('an account section while its data is on the way', () => {
       <AccountPage header={<h1>Your handle</h1>} loading="Loading your account" />,
     );
 
-    // `LoadingScreen`'s `split` shape draws a hairline panel. This page never arrives as one.
+    // `LoadingScreen`'s `rail` shape draws a hairline panel. This page never arrives as one.
     expect(container.querySelector('.md\\:border-border-hairline')).toBeNull();
   });
 

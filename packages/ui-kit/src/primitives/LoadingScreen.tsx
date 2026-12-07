@@ -1,5 +1,5 @@
 import { Skeleton } from './Skeleton.js';
-import { SPLIT_COLUMNS, ScreenColumn } from './ScreenColumn.js';
+import { RAIL_COLUMNS, ScreenColumn } from './ScreenColumn.js';
 
 /**
  * The shape the screen will be when it arrives.
@@ -16,8 +16,8 @@ export type LoadingShape =
   | 'column'
   /** Fill whatever the frame already measured, rather than clamping it back to 480px. */
   | 'wide'
-  /** Content with a rail beside it from `md` up — `SPLIT_COLUMNS`, the same grid the frame uses. */
-  | 'split';
+  /** Content with a rail beside it from `md` up — `RAIL_COLUMNS`, the same grid the frame uses. */
+  | 'rail';
 
 /** What a screen shows while its data is on the way: the shape of the page, not a spinner. */
 export function LoadingScreen({
@@ -29,8 +29,8 @@ export function LoadingScreen({
 }): React.JSX.Element {
   const body = (
     <div role="status" aria-label={label} aria-busy="true">
-      {shape === 'split' ? (
-        <div className={SPLIT_COLUMNS}>
+      {shape === 'rail' ? (
+        <div className={RAIL_COLUMNS}>
           <div className="min-w-0">
             <Skeleton width="full" lines={4} />
           </div>
@@ -51,7 +51,7 @@ export function LoadingScreen({
  * hairline panel from `md` up. Two lines rather than four — a rail is shorter than what it sits
  * beside, and a skeleton that claimed otherwise would overshoot the arriving content.
  *
- * Exported because two different things have to draw the same rail. `LoadingScreen`'s `split` shape
+ * Exported because two different things have to draw the same rail. `LoadingScreen`'s `rail` shape
  * draws its own grid, which is right where the screen's frame has no second column of its own. But
  * a frame that DOES have one — the consumer app's `Frame`, with its `aside` — must be handed the
  * rail through that slot instead, or it clamps the skeleton to its one-column width and the load

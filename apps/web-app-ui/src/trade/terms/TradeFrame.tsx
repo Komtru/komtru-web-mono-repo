@@ -42,7 +42,7 @@ export function TradeFrame({
         // shape. A `wide` screen is the agreement with its lock and next steps beside it from `md` up
         // (DX-14); clamping its skeleton to a column would promise a phone and then deliver two
         // columns. A flow screen keeps the phone column it has always had.
-        <LoadingScreen label={`Loading ${loading}`} shape={wide ? 'split' : 'column'} />
+        <LoadingScreen label={`Loading ${loading}`} shape={wide ? 'rail' : 'column'} />
       ) : trade.isError ? (
         // A failed read stays a column, not a bar across a desktop window.
         <div className="mx-auto md:max-w-[560px]">

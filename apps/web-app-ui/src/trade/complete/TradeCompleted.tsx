@@ -41,7 +41,7 @@ const FRAME_WIDTH = 'mx-auto w-full max-w-[480px] md:max-w-[760px] lg:max-w-none
 export function TradeCompleted({ id }: { id: string }): React.JSX.Element {
   const trade = useTrade(id);
   // The skeleton takes the frame's width instead of a 480px strip inside it. It does not draw a rail:
-  // the second column only appears at `lg`, so a split skeleton would promise one to every tablet.
+  // the second column only appears at `lg`, so a railed skeleton would promise one to every tablet.
   if (trade.isPending) {
     return (
       <div className={FRAME_WIDTH}>

@@ -131,7 +131,7 @@ export function Inspect({ id }: { id: string }): React.JSX.Element {
       <Frame title={title} id={id}>
         <LoadingScreen
           label="Loading the inspection"
-          shape={buyer && viewport !== 'mobile' ? 'split' : 'wide'}
+          shape={buyer && viewport !== 'mobile' ? 'rail' : 'wide'}
         />
       </Frame>
     );

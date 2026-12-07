@@ -63,7 +63,7 @@ export function ProposeChange({ id }: { id: string }): React.JSX.Element {
     return (
       <TradeColumn>
         <ScreenHeader title="Propose a Change" backHref={`/trade/${id}`} />
-        <LoadingScreen label="Loading the trade" shape="split" />
+        <LoadingScreen label="Loading the trade" shape="rail" />
       </TradeColumn>
     );
   }

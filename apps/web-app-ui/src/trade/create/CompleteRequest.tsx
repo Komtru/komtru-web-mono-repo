@@ -52,7 +52,7 @@ export function CompleteRequest({ id }: { id: string }): React.JSX.Element {
     return (
       <TradeColumn>
         <ScreenHeader title="Item Details" backHref={`/trade/${id}`} />
-        <LoadingScreen label="Loading the request" shape="split" />
+        <LoadingScreen label="Loading the request" shape="rail" />
       </TradeColumn>
     );
   }
@@ -132,7 +132,7 @@ function Completion({ trade }: { trade: TradeView }): React.JSX.Element {
     return (
       <TradeColumn>
         <ScreenHeader title="Item Details" backHref={`/trade/${trade.id}`} />
-        <LoadingScreen label="Loading what this category needs" shape="split" />
+        <LoadingScreen label="Loading what this category needs" shape="rail" />
       </TradeColumn>
     );
   }

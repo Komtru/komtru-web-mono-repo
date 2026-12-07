@@ -91,7 +91,7 @@ export function FundTrade({
     const toCheckout = via !== 'transfer';
     return (
       <Frame title="Fund & Protect" back={tradeHref(id)} wide={toCheckout}>
-        <LoadingScreen label="Loading the payment" shape={toCheckout ? 'split' : 'column'} />
+        <LoadingScreen label="Loading the payment" shape={toCheckout ? 'rail' : 'column'} />
       </Frame>
     );
   }

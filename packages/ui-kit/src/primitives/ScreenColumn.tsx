@@ -15,5 +15,5 @@ export function ScreenColumn({ children }: { children: React.ReactNode }): React
  * loading state would predict one layout and the arriving content would be another, so every load
  * would end in a jump. A skeleton's whole job is to be the shape of what is coming.
  */
-export const SPLIT_COLUMNS =
+export const RAIL_COLUMNS =
   'md:grid md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:items-start md:gap-[20px] lg:gap-[28px]';

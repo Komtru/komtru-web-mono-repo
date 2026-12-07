@@ -38,7 +38,7 @@ export function AccountPage({
  * It is deliberately NOT `LoadingScreen`. That primitive draws either a 480px reading column or a
  * content-and-rail grid, and an account section is neither: it is groups flowing into two balanced
  * columns. Both of its shapes would therefore be a promise this page never keeps — `column` gives
- * the narrow-then-wide jump a skeleton exists to prevent, and `split` draws a hairline rail panel
+ * the narrow-then-wide jump a skeleton exists to prevent, and `rail` draws a hairline rail panel
  * that never arrives.
  *
  * So the skeleton is two ordinary items of the same flow, which is the one thing that cannot

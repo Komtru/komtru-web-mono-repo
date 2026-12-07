@@ -65,7 +65,7 @@ export function TradeScreen({ id, tab = 'overview' }: { id: string; tab?: Worksp
 
   if (trade.isPending) {
     // The wait is drawn in the workspace's own columns, not in a 480px one that jumps wide the moment
-    // the read lands (F-070) — and not in a generic two-column split either, which put its divide in
+    // the read lands (F-070) — and not in a generic two-column shape either, which put its divide in
     // a different place from the three the workspace actually arrives in. `workspaceGrid` is the
     // single definition both use, so they cannot fall out of step.
     return (

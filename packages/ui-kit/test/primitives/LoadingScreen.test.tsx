@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { LoadingScreen, SPLIT_COLUMNS } from '../../src/index.js';
+import { LoadingScreen, RAIL_COLUMNS } from '../../src/index.js';
 
 /**
  * A skeleton is a promise about layout. These tests are about whether it keeps that promise at a
@@ -28,7 +28,7 @@ describe('LoadingScreen', () => {
   });
 
   it('draws a rail beside the content when that is the shape that is coming', () => {
-    const { container } = render(<LoadingScreen label="Loading" shape="split" />);
+    const { container } = render(<LoadingScreen label="Loading" shape="rail" />);
     expect(container.querySelector('.max-w-\\[480px\\]')).toBeNull();
     // The rail stands in for a `RailBlock`, which is a hairline panel from `md` up.
     expect(container.querySelector('.md\\:border-border-hairline')).not.toBeNull();
@@ -37,9 +37,9 @@ describe('LoadingScreen', () => {
   it('predicts the layout with the SAME grid the frame lays the content out with', () => {
     // One string, two users. If the skeleton wrote its own template it could drift from the
     // frame's, and then every load would end in a jump — the exact thing it exists to prevent.
-    const { container } = render(<LoadingScreen label="Loading" shape="split" />);
+    const { container } = render(<LoadingScreen label="Loading" shape="rail" />);
     const grid = [...container.querySelectorAll('div')].find((el) =>
-      SPLIT_COLUMNS.split(' ').every((cls) => el.classList.contains(cls)),
+      RAIL_COLUMNS.split(' ').every((cls) => el.classList.contains(cls)),
     );
     expect(grid).toBeDefined();
   });

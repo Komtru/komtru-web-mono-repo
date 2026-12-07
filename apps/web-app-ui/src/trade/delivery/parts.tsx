@@ -11,7 +11,7 @@ import {
   LoadFailed,
   LoadingRail,
   LoadingScreen,
-  SPLIT_COLUMNS,
+  RAIL_COLUMNS,
   ScreenColumn,
   ScreenHeader,
 } from '@komtru/ui-kit';
@@ -50,7 +50,7 @@ export function Frame({
     return (
       <Column>
         {header}
-        <div className={SPLIT_COLUMNS}>
+        <div className={RAIL_COLUMNS}>
           <div className="min-w-0">{children}</div>
           <section
             {...(asideLabel === undefined ? {} : { 'aria-label': asideLabel })}
@@ -82,7 +82,7 @@ export function Frame({
 /**
  * A `Frame` waiting for the read that fills it.
  *
- * Why this exists rather than `<Frame wide><LoadingScreen shape="split" /></Frame>`: a wide frame
+ * Why this exists rather than `<Frame wide><LoadingScreen shape="rail" /></Frame>`: a wide frame
  * with NO `aside` deliberately clamps its single column to 640px, and that clamp is right — a wide
  * screen of one column should read as a column, not a bar across the window. But it is applied to
  * whatever the frame is given, so a skeleton handed in as ordinary children drew its two columns
@@ -91,7 +91,7 @@ export function Frame({
  *
  * So the skeleton is passed through the frame's own `aside` slot instead. The grid, the gap and the
  * sticky rail are then literally the ones the content will arrive in, which is a stronger guarantee
- * than two places agreeing to use `SPLIT_COLUMNS`: there is only one place.
+ * than two places agreeing to use `RAIL_COLUMNS`: there is only one place.
  *
  * The rail is not given an `asideLabel`. It has nothing to name yet, and `LoadingScreen` already
  * announces the wait once — a second landmark would have a screen reader hear an empty region.
