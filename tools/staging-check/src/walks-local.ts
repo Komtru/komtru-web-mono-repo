@@ -13,6 +13,7 @@
 // `walks.ts` is NOT imported here, and must not be: it imports this file, and a cycle between the
 // two would leave whichever loaded second reading an uninitialised binding. The staging table is
 // handed in instead, which is also the honest shape — this module derives from that one.
+import { emailOf } from './personas.ts';
 import type { Step, Walk } from './walk.ts';
 
 /** The seller persona's handle, as `walks.ts` names it. */
@@ -2131,6 +2132,181 @@ const decideADisputeLocally = (stagingWalks: Readonly<Record<string, Walk>>): Wa
   };
 };
 
+/**
+ * The company F-065's walk onboards. Fixed, and the seeder deletes it before every run.
+ *
+ * It has to be fixed AND reset rather than made unique per run: `logistics_company_members_active_user_uidx`
+ * and `logistics_member_invitations_pending_uidx` both refuse a second go at the same person, and a
+ * laptop that accumulated a company per run would make the console's list meaningless. See
+ * `resetOnboardedCompany` in `seed-local.mjs` — deleting rows is the seeder's job, never a walk's.
+ */
+const ONBOARDED_COMPANY = 'Local Check Couriers';
+
+/**
+ * F-065 end to end, and the half no deployed run has ever done: a logistics company being MADE.
+ *
+ * The staging record (2026-12-03) proved the portal reads — an operator signs in, their invitation
+ * is accepted, they land on their own company's team. What it could not prove is where a company
+ * comes from, because on that date the console had no screen for it and the note said so. The
+ * screen landed with F-066's console cycle on 2026-12-05, and nothing has driven it since.
+ *
+ * So this walk starts one step earlier than the staging one: a TrustOps admin onboards a company
+ * that does not exist, around a point of contact who has no Komtru account — which is the INVITED
+ * branch, the one that sends the message telling somebody to come and sign up. Locally that message
+ * goes to Mailpit instead of a stranger, which is the other reason this could not be done on
+ * staging.
+ *
+ * Then the portal half, as the SEPARATE operator the seeder already attached to a different
+ * company — which doubles as the scoping assertion that matters most in a partner portal: they see
+ * their own company and not the one this run just created.
+ */
+const ONBOARD_A_COMPANY: readonly Step[] = Object.freeze([
+  // ---- the console (OP-67), as a TrustOps admin ----------------------------------------------
+  { go: '/logistics', actor: 'trustops', as: 'open the courier companies list' },
+  { expectText: 'Courier companies', actor: 'trustops' },
+  {
+    expectNoText: ONBOARDED_COMPANY,
+    actor: 'trustops',
+    as: 'and the company this run is about does not exist yet — the seeder cleared it',
+  },
+  { shot: 'F-065-OP-67-companies-before', actor: 'trustops' },
+
+  { go: '/logistics/new', actor: 'trustops', as: 'start onboarding one' },
+  { expectText: 'Onboard a company', actor: 'trustops' },
+  {
+    expectText: 'Invites one point of contact as its admin',
+    actor: 'trustops',
+    as: 'the screen states what onboarding does before it asks for anything',
+  },
+  {
+    expectText:
+      'The company is enabled the moment it is created, so a seller can pick it as soon as its contact signs in. There is no test-shipment stage and no second approver: the platform does not have one.',
+    actor: 'trustops',
+    as: 'and is honest that there is no approval step behind it',
+  },
+
+  { fill: 'label:Company name', value: ONBOARDED_COMPANY, actor: 'trustops' },
+  { select: 'label:Reach them by', option: 'Email', actor: 'trustops' },
+  {
+    fill: 'label:Email address',
+    value: emailOf('newlogistics'),
+    actor: 'trustops',
+    as: 'a point of contact with no Komtru account — which is what makes this the INVITED branch',
+  },
+  { shot: 'F-065-OP-67-onboard-form', actor: 'trustops' },
+  { click: 'button:Onboard the company', actor: 'trustops' },
+
+  {
+    expectText: 'We have sent an invitation to',
+    actor: 'trustops',
+    as: 'the platform took the INVITED branch, because this contact banks nowhere on Komtru',
+  },
+  {
+    expectText: 'Until they accept it, the company has nobody in the portal.',
+    actor: 'trustops',
+    as: 'and says plainly that the company cannot act yet',
+  },
+  { expectNoText: 'already has a Komtru account', actor: 'trustops', as: 'it is not the LINKED branch' },
+  { shot: 'F-065-OP-67-onboarded', actor: 'trustops' },
+
+  // The company the console says it made, opened from the link the console offers.
+  { click: `link:Open ${ONBOARDED_COMPANY}`, actor: 'trustops', as: 'open the company just created' },
+  { expectText: 'Roster', actor: 'trustops' },
+  {
+    expectText: 'The first point of contact has not accepted their invitation yet.',
+    actor: 'trustops',
+    as: 'the roster is empty, and the screen says why rather than looking broken',
+  },
+  { expectNoText: 'There is no such company', actor: 'trustops', as: 'the company really exists' },
+  { shot: 'F-065-OP-68-company', actor: 'trustops' },
+
+  // And it is in the list it was absent from a moment ago. The before/after pair is the assertion.
+  { go: '/logistics', actor: 'trustops', as: 'back to the list' },
+  {
+    expectText: ONBOARDED_COMPANY,
+    actor: 'trustops',
+    as: 'the company is now there — the same list that did not have it before',
+  },
+  { shot: 'F-065-OP-67-companies-after', actor: 'trustops' },
+
+  // NO INBOX STEP, and the reason is worth stating. Locally the backend still posts to Mailjet with
+  // `MAILJET_SANDBOX=true`, so the invitation is accepted and discarded — it does not reach Mailpit,
+  // which nothing in the notify module uses. That is exactly what makes SENDING one safe here (no
+  // real person is written to, which is what stops the staging walk), and exactly why READING it is
+  // the staging walk's job, not this one's. `docs/staging-check/F-065/result.md` has that half.
+
+  // ---- the portal (T-160, T-161), as an operator of a DIFFERENT company ------------------------
+  {
+    expectUrl: '/team',
+    actor: 'logistics',
+    as: 'the portal accepted the operator’s Komtru session and opened their team',
+  },
+  { expectText: 'Komtru Logistics', actor: 'logistics', as: 'the portal names itself' },
+  {
+    expectText: 'Staging Check Logistics · Who can sign in to the portal',
+    actor: 'logistics',
+    as: 'the access check finished, and the screen is THEIR company’s team',
+  },
+  {
+    expectNoText: ONBOARDED_COMPANY,
+    actor: 'logistics',
+    as: 'and NOT the company this run just made — a partner portal shows one company, its own',
+  },
+  { expectNoText: 'Checking your access', actor: 'logistics', as: 'nothing is still loading' },
+  {
+    expectNoText: 'This account isn’t attached to a logistics company',
+    actor: 'logistics',
+    as: 'the membership was found',
+  },
+  { expectText: 'On the team ·', actor: 'logistics', as: 'the roster is drawn' },
+  {
+    expectText: 'Staging Check Courier',
+    actor: 'logistics',
+    as: 'the operator is on it — their first sign-in accepted their own invitation',
+  },
+  { expectText: 'Invite someone', actor: 'logistics', as: 'and as an admin they may add people' },
+  {
+    expectNoText: 'Only an admin can change the team',
+    actor: 'logistics',
+    as: 'they really hold ADMIN, not the read-only view',
+  },
+  { shot: 'F-065-T-161-team', actor: 'logistics' },
+] as Step[]);
+
+const onboardLogisticsLocally = (): Walk => ({
+  feature: 'F-065',
+  title: 'Onboard a logistics company, and its operator in the partner portal',
+  target: 'ops',
+  persona: 'trustops',
+  alsoAs: ['logistics'],
+  proves:
+    'A logistics company exists because a TrustOps admin made one, and a logistics operator can work in the ' +
+    'partner portal — the two halves of F-065, in one run. The console’s onboarding screen (which did not exist ' +
+    'when the staging record was written) creates a company that was not there a step earlier, around a point of ' +
+    'contact who has NO Komtru account, so the platform takes the INVITED branch: the console says it has written ' +
+    'to them, and the company’s own roster then says, in the platform’s words, that nobody can act for it until ' +
+    'that invitation is accepted. The portal half signs in a DIFFERENT company’s operator, which proves both ' +
+    'that the portal works and that it shows one company — theirs — and not the one this run just created. ' +
+    'It does NOT prove that the invitation EMAIL arrives: locally the backend posts to Mailjet in sandbox, which ' +
+    'accepts and discards, and the message is unreadable on this machine. The staging record of 2026-12-03 is ' +
+    'what proves that half, and the two records are complementary rather than either being complete. It also ' +
+    'does not prove the LINKED branch (a contact who already has a Komtru account), nor a role change or a ' +
+    'removal, which are permanent writes on a standing fixture that nothing needs.',
+  sideEffects: [
+    `Writes: one logistics company, "${ONBOARDED_COMPANY}", and one pending invitation on it. Both are DELETED ` +
+      'by `pnpm local-check:seed` before the next run — the walk itself deletes nothing, because deciding what ' +
+      'may be removed from a database is the seeder’s job.',
+    'Email: one invitation handed to Mailjet in SANDBOX, which accepts and discards it. Nobody is written to, ' +
+      'which is precisely what lets this walk press a button the staging walk will not — on staging ' +
+      '`MAILJET_SANDBOX=false` and the same press sends real mail to a real address.',
+    'Reads only in the partner portal: no invite is sent and no role is changed there.',
+    'No money, and no trade.',
+  ],
+  status: 'implemented',
+  steps: [...ONBOARD_A_COMPANY],
+  findings: [],
+});
+
 export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readonly<Record<string, Walk>> =>
   Object.freeze({
     'F-016': claimAHandleLocally(),
@@ -2142,6 +2318,8 @@ export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readon
     'F-035': decideADisputeLocally(stagingWalks),
 
     'F-038': leaveAReviewLocally(stagingWalks),
+
+    'F-065': onboardLogisticsLocally(),
 
     'F-060': parkHubApprovedLocally(),
 

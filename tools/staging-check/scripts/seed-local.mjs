@@ -177,6 +177,16 @@ await client.connect();
 const cached = { hash: undefined };
 
 /** persona id -> { userId, written: [], decided: [] } */
+/**
+ * The company F-065's walk onboards, cleared before every run.
+ *
+ * The walk's whole subject is the CREATION of a company from the console, so the company must not
+ * already exist — and `logistics_company_members_active_user_uidx` and the pending-invitation index
+ * would both refuse a second run otherwise. Named here, not in the walk, because the seeder is the
+ * only thing allowed to delete rows.
+ */
+const F065_COMPANY = 'Local Check Couriers';
+
 const report = new Map();
 const note = (id, half, line) => report.get(id)[half].push(line);
 
@@ -509,16 +519,6 @@ async function grantRoles() {
 }
 
 /** A logistics company and an INVITED membership, exactly as the staging provisioner writes them. */
-/**
- * The company F-065's walk onboards, cleared before every run.
- *
- * The walk's whole subject is the CREATION of a company from the console, so the company must not
- * already exist — and `logistics_company_members_active_user_uidx` and the pending-invitation index
- * would both refuse a second run otherwise. Named here, not in the walk, because the seeder is the
- * only thing allowed to delete rows.
- */
-const F065_COMPANY = 'Local Check Couriers';
-
 async function resetOnboardedCompany() {
   await client.query('begin');
   const found = await client.query(
@@ -890,7 +890,11 @@ function printReport() {
     // record quotes this output, and "@stagingchecknohandle" would be a line claiming the opposite
     // of the fixture.
     const handleLabel =
-      persona.localState?.handle === 'unclaimed' ? 'no handle (F-016 claims one)' : `@${persona.username}`;
+      persona.localState?.account === 'none'
+        ? 'no account (F-065 invites this address)'
+        : persona.localState?.handle === 'unclaimed'
+          ? 'no handle (F-016 claims one)'
+          : `@${persona.username}`;
     console.log(`${persona.id} — ${handleLabel} (${persona.email})`);
     for (const line of entry.written) console.log(`  WRITTEN  ${line}`);
     for (const line of entry.decided) console.log(`  DECIDED  ${line}`);
