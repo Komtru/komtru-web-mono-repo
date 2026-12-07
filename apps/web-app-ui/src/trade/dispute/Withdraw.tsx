@@ -11,15 +11,28 @@
 // inspection time runs out, with a new report possible until then. The steps say this in general
 // terms, true in all three cases, because the trade reads DISPUTED here and the screen cannot
 // know which of them applies.
+//
+// At width (F-070) it takes the same shape as its siblings: the decision — why you are closing it
+// and what that does — in the main column, and beside it the case you are closing. The rail is
+// case facts only, because everything on the left is the choice itself.
 import { useState } from 'react';
 import type { DisputeDetail } from '@komtru/api-client';
 import { useWithdrawDispute } from '@komtru/api-client/react';
-import { ActionStack, Button, NoteBanner, SectionLabel, VersionTimeline } from '@komtru/ui-kit';
+import {
+  ActionStack,
+  Button,
+  NoteBanner,
+  SectionLabel,
+  TermList,
+  TermRow,
+  VersionTimeline,
+} from '@komtru/ui-kit';
 import { Frame, Refusal, TradeGate } from '../delivery/parts';
 import { problemMessage } from '../format';
 import { DisputeGate, ReasonChoice } from './parts';
+import { CaseRail, FinancialState, RailBlock } from './rail';
 import { disputeStatusHref, tradeHref } from './routes';
-import { WITHDRAW_REASONS, canWithdraw } from './words';
+import { WITHDRAW_REASONS, canWithdraw, reasonLabel, stageLabel } from './words';
 
 const TITLE = 'Withdraw';
 
@@ -34,6 +47,7 @@ export function Withdraw({ id, disputeId }: { id: string; disputeId?: string }):
               <Form id={id} dispute={dispute} />
             ) : (
               <Refusal
+                wide
                 id={id}
                 title={TITLE}
                 why={
@@ -54,8 +68,24 @@ function Form({ id, dispute }: { id: string; dispute: DisputeDetail }): React.JS
   const [reason, setReason] = useState<string | null>(null);
   const withdraw = useWithdrawDispute();
 
+  /* The rail: which case this is, and where the money stands while it runs. `canWithdraw` is true
+     only in MEDIATION, so the case is open and these three are the same certainties DX-25's rail
+     states — the escrow is held, nothing has been refunded, and nothing has been paid out. */
+  const rail = (
+    <CaseRail>
+      <RailBlock title="The case you’re closing">
+        <TermList aria-label="This case">
+          <TermRow label="Case">{dispute.code}</TermRow>
+          <TermRow label="Issue">{reasonLabel(dispute.category)}</TermRow>
+          <TermRow label="Stage">{stageLabel(dispute.status)}</TermRow>
+        </TermList>
+      </RailBlock>
+      <FinancialState funds="Protected" refund="Not issued" payout="Held" />
+    </CaseRail>
+  );
+
   return (
-    <Frame title={TITLE} id={id}>
+    <Frame title={TITLE} id={id} wide aside={rail} asideLabel="The case and where the money stands">
       <h2 className="mb-[6px] font-display text-[19px] font-semibold text-midnight-text">
         Withdraw this dispute?
       </h2>
@@ -101,8 +131,9 @@ function Form({ id, dispute }: { id: string; dispute: DisputeDetail }): React.JS
         </p>
       )}
 
-      <ActionStack>
+      <ActionStack className="md:flex-row md:justify-end">
         <Button
+          className="md:w-auto! md:px-[22px]"
           disabled={reason === null || withdraw.isPending}
           onClick={() => {
             if (reason === null || withdraw.isPending) return;
@@ -119,7 +150,7 @@ function Form({ id, dispute }: { id: string; dispute: DisputeDetail }): React.JS
         >
           {withdraw.isPending ? 'Withdrawing…' : 'Withdraw the dispute'}
         </Button>
-        <Button asChild variant="secondary">
+        <Button asChild variant="secondary" className="md:w-auto! md:px-[22px]">
           <a href={disputeStatusHref(id)}>Keep it open</a>
         </Button>
       </ActionStack>

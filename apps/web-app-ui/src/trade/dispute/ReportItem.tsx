@@ -16,9 +16,9 @@ const TITLE = 'Report an Issue';
 
 export function ReportItem({ id }: { id: string }): React.JSX.Element {
   return (
-    <TradeGate id={id} title={TITLE} role="BUYER">
+    <TradeGate id={id} title={TITLE} role="BUYER" wide>
       {() => (
-        <Frame title={TITLE} id={id}>
+        <Frame title={TITLE} id={id} wide>
           <p className="mb-[14px] text-[12.5px] leading-[1.5] text-slate">
             Describe what happened with the item that went wrong.
           </p>
@@ -28,8 +28,8 @@ export function ReportItem({ id }: { id: string }): React.JSX.Element {
             describe the problem in your own words — the case covers the whole payment either way.
           </NoteBanner>
 
-          <ActionStack>
-            <Button asChild>
+          <ActionStack className="md:flex-row md:justify-end">
+            <Button asChild className="md:w-auto! md:px-[22px]">
               <a href={reportIssueHref(id)}>Report this trade</a>
             </Button>
             <Button asChild variant="ghost">

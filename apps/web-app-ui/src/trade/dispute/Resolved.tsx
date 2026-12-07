@@ -25,6 +25,7 @@ import {
 import { Frame } from '../delivery/parts';
 import { naira } from '../format';
 import { caseSteps } from './parts';
+import { CaseRail, RailBlock } from './rail';
 import { appealHref, returnHref, tradeHref } from './routes';
 import { TRUST_EVENT, TRUST_EVENT_LABEL, canAppeal, outcomeCopy, returnDecision } from './words';
 
@@ -45,8 +46,48 @@ export function Resolved({
   const buyer = dispute.yourRole === 'BUYER';
   const sellerReturn = !buyer && returnDecision(dispute) !== undefined;
 
+  /* DX-26's rail. The decision is the main column; the rail answers what it MEANS — the path the
+     money now takes, and what each side still has to do. The buyer gets the case timeline, the
+     seller the Trust Profile effect, which is the reference's own split. */
+  const rail = (
+    <CaseRail>
+      {buyer ? (
+        <RailBlock title="What happens next">
+          <VersionTimeline aria-label="How this case was decided" steps={caseSteps(dispute, other)} />
+        </RailBlock>
+      ) : (
+        <RailBlock title="What this means for your Trust Profile">
+          {/* Two halves, as the reference draws them. The second is deliberately NOT a fulfilment
+              percentage: the reference shows "98.7% — unaffected", but this screen has not read a
+              Trust Profile and must not print a number it did not get. It says the true thing
+              instead — the rating is untouched — and the figure is a deviation on the review. */}
+          <dl className="m-0 flex gap-[10px]">
+            <div className="flex-1 rounded-md bg-trust-indigo-soft p-[12px]">
+              <dd className="m-0 font-display text-[17px] font-semibold text-midnight-text">{TRUST_EVENT}</dd>
+              <dt className="mt-[2px] text-[11px] text-slate">{TRUST_EVENT_LABEL}</dt>
+            </div>
+            <div className="flex-1 rounded-md bg-cloud-gray p-[12px]">
+              <dd className="m-0 font-display text-[17px] font-semibold text-midnight-text">Unaffected</dd>
+              <dt className="mt-[2px] text-[11px] text-slate">Your fulfilment rate</dt>
+            </div>
+          </dl>
+        </RailBlock>
+      )}
+      {/* NO "Financial state" block here, and that is a decision rather than an omission.
+          The reference draws one on DX-26, but this screen has not read the refund — it has read
+          the DECISION, and on this platform the two are different numbers and different moments.
+          A refund returns the fee with it (Q4), so `amountToBuyerMinor` is smaller than what the
+          buyer actually gets back, and `return-track.test.tsx` already pins that the decision's
+          share is never printed as the refund. The timing differs too: a refund with return begins
+          when the parties agree and does not wait for the parcel (`ReturnApproved`), so a rail
+          saying "Protected / after the return / Held" would contradict the screen two lines above
+          it. Stating the money here needs `GET /trades/:id/refunds`, which is a read this screen
+          does not do — so it says nothing rather than something plausible. */}
+    </CaseRail>
+  );
+
   return (
-    <Frame title={`Dispute · ${dispute.code}`} id={id}>
+    <Frame title={`Dispute · ${dispute.code}`} id={id} wide aside={rail} asideLabel="Case outcome and money">
       <TradeRow
         amount={naira(dispute.totalEscrowMinor)}
         status={{ tone: 'resolved', label: 'Resolved' }}
@@ -76,31 +117,6 @@ export function Resolved({
         </>
       )}
 
-      {buyer ? (
-        <>
-          <SectionLabel>Timeline</SectionLabel>
-          <VersionTimeline aria-label="How this case was decided" steps={caseSteps(dispute, other)} />
-        </>
-      ) : (
-        <>
-          <SectionLabel>What this means for your Trust Profile</SectionLabel>
-          {/* Two halves, as the reference draws them. The second is deliberately NOT a fulfilment
-              percentage: the reference shows "98.7% — unaffected", but this screen has not read a
-              Trust Profile and must not print a number it did not get. It says the true thing
-              instead — the rating is untouched — and the figure is a deviation on the review. */}
-          <dl className="mb-[14px] flex gap-[10px]">
-            <div className="flex-1 rounded-md bg-trust-indigo-soft p-[12px]">
-              <dd className="font-display text-[17px] font-semibold text-midnight-text">{TRUST_EVENT}</dd>
-              <dt className="mt-[2px] text-[11px] text-slate">{TRUST_EVENT_LABEL}</dt>
-            </div>
-            <div className="flex-1 rounded-md bg-cloud-gray p-[12px]">
-              <dd className="font-display text-[17px] font-semibold text-midnight-text">Unaffected</dd>
-              <dt className="mt-[2px] text-[11px] text-slate">Your fulfilment rate</dt>
-            </div>
-          </dl>
-        </>
-      )}
-
       {copy.closing !== null && (
         <p className="mb-[4px] text-[12px] leading-[1.5] text-slate">{copy.closing}</p>
       )}
@@ -112,19 +128,23 @@ export function Resolved({
         </p>
       )}
 
-      <ActionStack>
+      <ActionStack className="md:flex-row md:justify-end">
         {/* RX-05's way in: the seller of a refund with return is told the item is coming back. */}
         {sellerReturn && (
-          <Button asChild>
+          <Button asChild className="md:w-auto! md:px-[22px]">
             <a href={returnHref(id)}>See the return</a>
           </Button>
         )}
         {canAppeal(dispute) && (
-          <Button asChild variant="secondary">
+          <Button asChild variant="secondary" className="md:w-auto! md:px-[22px]">
             <a href={appealHref(id)}>File an appeal</a>
           </Button>
         )}
-        <Button asChild variant={canAppeal(dispute) && !sellerReturn ? 'primary' : 'secondary'}>
+        <Button
+          asChild
+          variant={canAppeal(dispute) && !sellerReturn ? 'primary' : 'secondary'}
+          className="md:w-auto! md:px-[22px]"
+        >
           <a href={buyer ? '/trades' : tradeHref(id)}>{buyer ? 'Back to Trades' : 'Back to the trade'}</a>
         </Button>
       </ActionStack>
