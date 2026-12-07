@@ -445,6 +445,63 @@ describe('reading a persona’s email', () => {
     expect(isAssertion({ click: 'button:x' })).toBe(false);
   });
 
+  // A settings screen is the one place where "the control is there" proves nothing: what a person
+  // came to check is WHICH WAY it is set, and a switch has no text to assert on.
+  describe('the state of a switch (F-046)', () => {
+    /**
+     * A page with exactly one switch on it. Narrow on purpose: these tests are about whether the
+     * runner reads `aria-checked` and believes it, not about Playwright.
+     */
+    const pageWith = (aria: string | null): never => {
+      const locator = {
+        filter: () => locator,
+        first: () => locator,
+        waitFor: () => Promise.resolve(),
+        getAttribute: () => Promise.resolve(aria),
+      };
+      return { getByRole: () => locator } as never;
+    };
+
+    const ask = (aria: string | null, on: boolean) =>
+      runWalk([{ expectSwitch: 'Email for News from Komtru', on }], {
+        actors: { buyer: { id: 'buyer', origin: 'http://localhost:3001', page: pageWith(aria) } },
+        primary: 'buyer',
+        shoot: () => Promise.resolve(''),
+      });
+
+    it('passes when the switch is set the way the walk says', async () => {
+      expect((await ask('false', false)).steps[0]?.ok).toBe(true);
+      expect((await ask('true', true)).steps[0]?.ok).toBe(true);
+    });
+
+    it('FAILS when it is set the other way, which is the whole point of the step', async () => {
+      const outcome = await ask('true', false);
+      expect(outcome.steps[0]?.ok).toBe(false);
+      expect(outcome.steps[0]?.detail).toMatch(/switched on, and a pass means it is switched off/);
+    });
+
+    it('fails rather than passes when the control says nothing about its state', async () => {
+      // A switch drawn without `aria-checked` is unreadable to a screen reader and to this harness
+      // alike. Reading that as "not on" would turn a broken control into a pass.
+      const outcome = await ask(null, false);
+      expect(outcome.steps[0]?.ok).toBe(false);
+      expect(outcome.steps[0]?.detail).toMatch(/says nothing about its state/);
+    });
+
+    it('is an assertion, so it can never be made `optional`', () => {
+      expect(isAssertion({ expectSwitch: 'Email for News from Komtru', on: false })).toBe(true);
+    });
+
+    it('reads in the record as a person would say it', () => {
+      expect(describeStep({ expectSwitch: 'Push for Trades', on: true })).toBe(
+        'see “Push for Trades” switched on',
+      );
+      expect(describeStep({ expectSwitch: 'Push for Trades', on: false })).toBe(
+        'see “Push for Trades” switched off',
+      );
+    });
+  });
+
   it('REFUSES `optional` on an assertion at run time, rather than trusting the rule to be read', () => {
     // The runner, not the registry: a walk written tomorrow must not be able to buy a pass with it.
     const actor: Actor = { id: 'buyer', origin: 'https://staging.komtru.com', page: {} as never };

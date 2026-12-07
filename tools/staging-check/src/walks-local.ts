@@ -2273,6 +2273,119 @@ const ONBOARD_A_COMPANY: readonly Step[] = Object.freeze([
   { shot: 'F-065-T-161-team', actor: 'logistics' },
 ] as Step[]);
 
+/**
+ * F-046's NP1, and the only thing on it that cannot be faked.
+ *
+ * `GET`/`PUT /notification-preferences` have been on the platform since M11 §4.4, the Account rail
+ * has carried a "Notifications" row since the shell was built, and that row opened a 404 — so every
+ * account on Komtru has run on the defaults with no way to change one. This walk is the device half,
+ * and it is written around the one assertion that distinguishes a settings screen that WORKS from a
+ * settings screen that merely draws: the change is still there after a reload.
+ *
+ * The reload is the whole walk. A screen can show a switch moving, show "Saved", and have told the
+ * platform nothing — the flag is local state and the switch is local state, and both survive a
+ * save that 400s. So the walk turns one off, leaves the page entirely, comes back, and asks the
+ * switch what it is. Only the platform can answer that, because `useNotificationPreferences` reads
+ * it back from the route.
+ *
+ * The negatives matter as much. SECURITY and IN_APP are missing from the matrix by platform
+ * decision (M11 D2, and the bell's durable record), and a screen that invented a row for either
+ * would be offering a setting the pipeline ignores — a lie discovered only after an account is
+ * taken over. So the walk asserts the prose is there instead of a locked switch, and that no
+ * in-app row exists to be turned off.
+ */
+const NOTIFICATION_PREFERENCES = Object.freeze([
+  // The gap, named before it is closed: the row was in the rail and led nowhere.
+  { go: '/account', as: 'the buyer opens Account' },
+  { expectText: 'Notifications', as: 'the row is in the rail — it has been, and it opened a 404' },
+  { click: 'link:Notifications' },
+  { expectUrl: '/account/notifications', as: 'and now it opens a screen' },
+  { expectText: 'Notifications' },
+  { expectNoText: 'This page could not be found' },
+
+  // What the matrix is, and what it deliberately is not.
+  {
+    expectText: 'always sent, on every channel we have, and cannot be turned off',
+    as: 'security is stated in prose — M11 D2 makes it bypass preferences, so there is no switch to offer',
+  },
+  { expectText: 'Trades', as: 'the categories a person may actually change' },
+  { expectText: 'Money' },
+  { expectText: 'Disputes' },
+  { expectText: 'News from Komtru' },
+  {
+    expectNoText: 'In-app',
+    as: 'and no in-app row, because that is the durable record the bell reads — turning it off would delete history',
+  },
+  { shot: 'F-046-NP1-defaults' },
+
+  // The state before, from the platform: absent means opted in, and the seeder cleared the rows.
+  {
+    expectSwitch: 'Email for News from Komtru',
+    on: true,
+    as: 'marketing email is on, which is the default every account has silently run on',
+  },
+  { expectSwitch: 'Push for Trades', on: true, as: 'and so is everything else' },
+
+  // The change. Nothing may be saved until something has moved.
+  { click: 'switch:Email for News from Komtru', as: 'turn marketing email off — the canonical opt-out' },
+  { expectSwitch: 'Email for News from Komtru', on: false, as: 'the switch moved' },
+  { shot: 'F-046-NP1-one-turned-off' },
+  { click: 'button:Save changes' },
+  { expectText: 'Saved', as: 'the platform took it, and the confirmation outlived the refetch it triggered' },
+  { expectText: 'Your notification settings are up to date.' },
+  { shot: 'F-046-NP1-saved' },
+
+  // THE PROOF. Away from the screen entirely, then back: local state is gone, and only the
+  // platform can say what the switch is now.
+  { go: '/account', as: 'leave the screen — every piece of its state goes with it' },
+  { expectText: 'Notifications' },
+  { go: '/account/notifications', as: 'and come back, so the matrix is read from the platform afresh' },
+  { expectText: 'News from Komtru', as: 'the matrix loaded' },
+  {
+    expectSwitch: 'Email for News from Komtru',
+    on: false,
+    as: 'STILL off — the platform kept it, which no amount of screen state could have faked',
+  },
+  {
+    expectSwitch: 'Push for Trades',
+    on: true,
+    as: 'and the pairs that were not touched are untouched: the save sent one pair, not thirty',
+  },
+  { expectNoText: 'Saved', as: 'a fresh load is not a confirmation — nothing was just saved' },
+  { shot: 'F-046-NP1-after-a-reload' },
+] as Step[]);
+
+const notificationPreferencesLocally = (): Walk => ({
+  feature: 'F-046',
+  title: 'Choose what Komtru may tell you, and have the platform keep it',
+  target: 'app',
+  persona: 'buyer',
+  proves:
+    'NP1, the half of F-046 that has never existed on any device. The backend has had ' +
+    '`GET`/`PUT /notification-preferences` since M11 §4.4 and the Account rail has had a Notifications row that ' +
+    'opened a 404, so every account on Komtru has run on the defaults with no way to change one. The walk opens ' +
+    'the row, finds a matrix of categories by channels with every pair at its platform default, turns marketing ' +
+    'email off, saves, and then LEAVES THE SCREEN AND COMES BACK — where the switch is still off. That last part ' +
+    'is the feature: a screen can move a switch and say “Saved” having told the platform nothing, and only a ' +
+    'read after a reload distinguishes the two. The pairs that were not touched come back untouched, which is ' +
+    'the save sending one pair rather than the whole matrix. It also proves the two deliberate absences: ' +
+    'security is stated in prose rather than drawn as a switch that cannot move (M11 D2 makes it bypass ' +
+    'preferences entirely), and there is no in-app row, because that is the durable record the bell reads. ' +
+    'It does NOT prove that a notification is then actually withheld — that is the pipeline’s half, and reading ' +
+    'what was and was not sent needs an inbox this machine does not have (`MAILJET_SANDBOX=true`). Nor does it ' +
+    'exercise the 422 a SECURITY opt-out earns, because the screen never offers one to press.',
+  sideEffects: [
+    'Writes: one notification preference row for the `buyer` persona — MARKETING/EMAIL, opted out. ' +
+      '`pnpm local-check:seed` DELETES the persona’s preference rows before the next run, which is what puts ' +
+      'the matrix back to its defaults: absent means opted in (M11 §4.4), so there is nothing to restore, only ' +
+      'rows to remove.',
+    'No money, no trade, and no message sent. The walk changes what WOULD be sent, and sends nothing.',
+  ],
+  status: 'implemented',
+  steps: [...NOTIFICATION_PREFERENCES],
+  findings: [],
+});
+
 const onboardLogisticsLocally = (): Walk => ({
   feature: 'F-065',
   title: 'Onboard a logistics company, and its operator in the partner portal',
@@ -2318,6 +2431,8 @@ export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readon
     'F-035': decideADisputeLocally(stagingWalks),
 
     'F-038': leaveAReviewLocally(stagingWalks),
+
+    'F-046': notificationPreferencesLocally(),
 
     'F-065': onboardLogisticsLocally(),
 

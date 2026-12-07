@@ -201,6 +201,16 @@ type Action =
   /** The assertion that matters most on a deployed app: this is NOT on the screen (an error, a fallback). */
   | { expectNoText: string }
   | { expectUrl: string }
+  /**
+   * The state of one switch, by the name a screen reader hears.
+   *
+   * A settings screen is the one place where "the control is on the screen" proves almost nothing:
+   * what a person came to check is which way it is set, and `expectText` cannot see that — the
+   * ui-kit draws a switch as a `role="switch"` button whose whole state lives in `aria-checked`,
+   * with no text of its own. Without this a walk could only claim the matrix was DRAWN, and the one
+   * thing F-046 has to show — the platform kept the change across a reload — would be unassertable.
+   */
+  | { expectSwitch: string; on: boolean }
   /** A screenshot, filed under the feature. */
   | { shot: string };
 
@@ -322,6 +332,7 @@ export function isAssertion(step: Step): boolean {
     'expectText' in step ||
     'expectNoText' in step ||
     'expectUrl' in step ||
+    'expectSwitch' in step ||
     'inbox' in step ||
     // `elapse` claims the platform's own sweep moved the case. Letting it be `optional` would turn
     // "the sweep never ran" into a pass, which is the single thing F-035 exists to prove.
@@ -355,13 +366,14 @@ export function describeStep(step: Step): string {
   if ('expectText' in step) return `see “${step.expectText}”`;
   if ('expectNoText' in step) return `do not see “${step.expectNoText}”`;
   if ('expectUrl' in step) return `be on ${step.expectUrl}`;
+  if ('expectSwitch' in step) return `see “${step.expectSwitch}” switched ${step.on ? 'on' : 'off'}`;
   return `screenshot ${step.shot}`;
 }
 
 /**
  * How a step names the thing on the screen.
  *
- * A bare string is a CSS selector, as it always was. The four prefixes are what a walk should
+ * A bare string is a CSS selector, as it always was. The five prefixes are what a walk should
  * normally use, and they exist because these apps do not put `name` or `id` on their fields: the
  * ui-kit `TextField` renders a `<label htmlFor>` pointing at a React `useId()`, so there is nothing
  * stable to write CSS against. Worse, a walk written against class names would be asserting on the
@@ -371,6 +383,7 @@ export function describeStep(step: Step): string {
  *   button:Send invite      the button with that accessible name, exactly
  *   link:Back to your trades
  *   radio:Full refund to the buyer
+ *   switch:Email for News from Komtru   a ui-kit `Toggle`, which is role="switch" and not a button
  *
  * `button:` and `link:` match exactly, not by substring. A screen with both "Cancel this request"
  * and "Cancel request" on it is not hypothetical — the trade workspace has exactly that pair, the
@@ -389,6 +402,9 @@ export function resolve(page: Page, selector: string): ReturnType<Page['locator'
       return page.getByRole('link', { name: nameMatcher(name) });
     case 'radio':
       return page.getByRole('radio', { name: nameMatcher(name) });
+    // A ui-kit `Toggle`, which is a `role="switch"` button and so is NOT found by `button:`.
+    case 'switch':
+      return page.getByRole('switch', { name: nameMatcher(name) });
     default:
       return page.locator(selector);
   }
@@ -817,6 +833,25 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
     if (landed.host !== wanted.host || landed.pathname !== wanted.pathname) {
       throw new Error(
         `the browser is on ${landed.host}${landed.pathname}, not ${wanted.host}${wanted.pathname}`,
+      );
+    }
+    return;
+  }
+  if ('expectSwitch' in step) {
+    const name = said(step.expectSwitch);
+    // By the accessible name, not a class or a position: it is the only handle on a switch that is
+    // the same thing the person reading the row sees, and the ui-kit's `label` prop sets it.
+    const control = firstVisible(page.getByRole('switch', { name: nameMatcher(name) }));
+    await control.waitFor({ state: 'visible', timeout: TIMEOUT });
+    const checked = await control.getAttribute('aria-checked');
+    if (checked === null) {
+      throw new Error(`“${name}” is on the screen but says nothing about its state — no aria-checked`);
+    }
+    const want = step.on ? 'true' : 'false';
+    if (checked !== want) {
+      throw new Error(
+        `“${name}” is switched ${checked === 'true' ? 'on' : 'off'}, and a pass means it is ` +
+          `switched ${step.on ? 'on' : 'off'}`,
       );
     }
     return;

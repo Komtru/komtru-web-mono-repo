@@ -198,6 +198,11 @@ try {
   // through the console, so the run must start with it absent.
   const removed = await resetOnboardedCompany();
   if (removed) console.log(`\nCleared "${F065_COMPANY}" — F-065 onboards it through the console.`);
+  // F-046 turns a notification off through NP1 and reloads to prove the platform kept it. Absent
+  // means opted in (M11 §4.4), so clearing the rows is what puts the matrix back to its defaults
+  // and makes the walk's "it is on before, off after" assertion mean something on every run.
+  const cleared = await resetNotificationPreferences();
+  if (cleared > 0) console.log(`\nCleared ${cleared} notification preference row(s) — F-046 sets one.`);
   // The second half: states the platform decides, driven over HTTP as the persona. After the rows,
   // because every one of these needs an account that can sign in.
   for (const persona of personas) await decideIdentity(persona);
@@ -535,6 +540,25 @@ async function resetOnboardedCompany() {
   }
   await client.query('commit');
   return row !== undefined;
+}
+
+/**
+ * Back to the defaults, for F-046's walk.
+ *
+ * There is nothing to put back here, only rows to remove: `getPreferences` returns every changeable
+ * pair with its EFFECTIVE value and an absent row means opted in, so deleting is how a persona is
+ * returned to the state a new account is in. Only the check's own personas are touched.
+ */
+async function resetNotificationPreferences() {
+  const ids = [...report.values()].map((entry) => entry.userId).filter(Boolean);
+  if (ids.length === 0) return 0;
+  await client.query('begin');
+  const done = await client.query(
+    'delete from notify.notification_preferences where user_id = any($1::uuid[])',
+    [ids],
+  );
+  await client.query('commit');
+  return done.rowCount ?? 0;
 }
 
 async function attachCompanies() {

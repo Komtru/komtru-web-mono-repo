@@ -229,7 +229,11 @@ export function createLocalClock(): Clock {
       const started = Date.now();
       for (;;) {
         const seen = await pg.query('select status from disputes.dispute_cases where id = $1', [id]);
-        const status = String(seen.rows[0]?.['status'] ?? '');
+        // Narrowed rather than coerced: `pg` types a row's cell as `any`, so `String(...)` over it
+        // would stringify an object to "[object Object]" and then compare that to a status name —
+        // a mismatch reported as "the sweep did not run".
+        const cell: unknown = seen.rows[0]?.['status'];
+        const status = typeof cell === 'string' ? cell : '';
         if (status === reaches) {
           return { disputeNumber, was, now: status, waitedMs: Date.now() - started };
         }
