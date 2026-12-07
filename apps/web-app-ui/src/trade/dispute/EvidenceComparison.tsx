@@ -24,16 +24,8 @@
 import { useState } from 'react';
 import type { ComparisonPanel, DisputeDetail, EvidenceComparison as Comparison } from '@komtru/api-client';
 import { useEvidenceComparison, useProposeSettlement } from '@komtru/api-client/react';
-import {
-  ActionStack,
-  Button,
-  EmptyState,
-  LoadingScreen,
-  NoteBanner,
-  SectionLabel,
-  TextArea,
-} from '@komtru/ui-kit';
-import { Frame, ReadFailed, TradeGate } from '../delivery/parts';
+import { ActionStack, Button, EmptyState, NoteBanner, SectionLabel, TextArea } from '@komtru/ui-kit';
+import { Frame, LoadingFrame, ReadFailed, TradeGate } from '../delivery/parts';
 import { problemMessage } from '../format';
 import { DisputeCountdown, DisputeGate, ReasonChoice } from './parts';
 import { CaseRail, FinancialState } from './rail';
@@ -61,11 +53,19 @@ const DESIRED = [
   },
 ];
 
+/**
+ * Whether the rail is drawn: see `Loaded`. The predicate lives beside both the branch that draws the
+ * rail and the skeleton that stands in for it, because a skeleton that promised a column the arriving
+ * screen does not have — or withheld one it does — is the jump this screen is here to avoid.
+ */
+const caseUndecided = (dispute: DisputeDetail): boolean =>
+  dispute.decisions.length === 0 && dispute.status !== 'CLOSED';
+
 export function EvidenceComparison({ id, disputeId }: { id: string; disputeId?: string }): React.JSX.Element {
   return (
-    <TradeGate id={id} title={TITLE}>
+    <TradeGate id={id} title={TITLE} wide>
       {() => (
-        <DisputeGate id={id} disputeId={disputeId} title={TITLE}>
+        <DisputeGate id={id} disputeId={disputeId} title={TITLE} wide>
           {(dispute) => <Body id={id} dispute={dispute} />}
         </DisputeGate>
       )}
@@ -77,10 +77,14 @@ function Body({ id, dispute }: { id: string; dispute: DisputeDetail }): React.JS
   const comparison = useEvidenceComparison(dispute.id);
 
   if (comparison.isPending) {
+    // The case is already read by the time this runs, so the skeleton knows whether the rail is coming.
     return (
-      <Frame title={`${TITLE} · ${dispute.code}`} id={id}>
-        <LoadingScreen label="Loading the evidence" />
-      </Frame>
+      <LoadingFrame
+        title={`${TITLE} · ${dispute.code}`}
+        id={id}
+        label="Loading the evidence"
+        rail={caseUndecided(dispute)}
+      />
     );
   }
   if (comparison.isError) {
@@ -140,8 +144,7 @@ function Loaded({
   /* DX-25's rail: where the money stands while the case runs. Drawn only while the case is still
      undecided — "Protected / Not issued / Held" is a claim about money that a decided or a
      withdrawn case has already overtaken, and this screen has not read what replaced it. */
-  const undecided = dispute.decisions.length === 0 && dispute.status !== 'CLOSED';
-  const rail = undecided ? (
+  const rail = caseUndecided(dispute) ? (
     <CaseRail>
       <FinancialState funds="Protected" refund="Not issued" payout="Held" />
     </CaseRail>

@@ -29,9 +29,10 @@ export function SellerNotice({ id, disputeId }: { id: string; disputeId?: string
       title={TITLE}
       role="SELLER"
       deniedWhy="This is the seller's view of the case. Open the case from your own side of the trade."
+      wide
     >
       {(trade) => (
-        <DisputeGate id={id} disputeId={disputeId} title={TITLE}>
+        <DisputeGate id={id} disputeId={disputeId} title={TITLE} wide>
           {(dispute) => <Body id={id} trade={trade} dispute={dispute} />}
         </DisputeGate>
       )}

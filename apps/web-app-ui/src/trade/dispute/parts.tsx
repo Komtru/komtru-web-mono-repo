@@ -9,7 +9,7 @@
 import type { Dispute, DisputeDetail } from '@komtru/api-client';
 import { useDispute } from '@komtru/api-client/react';
 import { CountdownStrip, LoadingScreen, OptionCard, SectionLabel, type VersionStep } from '@komtru/ui-kit';
-import { Frame, ReadFailed, Refusal } from '../delivery/parts';
+import { Frame, LoadingFrame, ReadFailed, Refusal } from '../delivery/parts';
 import { isProblem } from '../format';
 import { countdownLine } from './words';
 
@@ -24,11 +24,14 @@ export function DisputeGate({
   id,
   disputeId,
   title,
+  wide = false,
   children,
 }: {
   id: string;
   disputeId: string | undefined;
   title: string;
+  /** The screen draws in the wider frame when loaded, so the skeleton standing in for it does too. */
+  wide?: boolean;
   children: (dispute: DisputeDetail) => React.ReactNode;
 }): React.JSX.Element {
   const dispute = useDispute(disputeId ?? '', disputeId !== undefined);
@@ -38,9 +41,15 @@ export function DisputeGate({
   }
   if (dispute.isPending) {
     return (
-      <Frame title={title} id={id}>
-        <LoadingScreen label="Loading the case" />
-      </Frame>
+      /* Every screen that asks this gate for `wide` draws a rail beside its content once the case
+         lands, so the skeleton predicts the two columns rather than a clamped single one. */
+      wide ? (
+        <LoadingFrame title={title} id={id} label="Loading the case" rail />
+      ) : (
+        <Frame title={title} id={id}>
+          <LoadingScreen label="Loading the case" shape="column" />
+        </Frame>
+      )
     );
   }
   if (dispute.isError && isProblem(dispute.error, 'NOT_FOUND')) {

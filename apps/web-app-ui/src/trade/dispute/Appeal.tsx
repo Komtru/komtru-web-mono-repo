@@ -38,9 +38,9 @@ const TITLE = 'File an Appeal';
 
 export function Appeal({ id, disputeId }: { id: string; disputeId?: string }): React.JSX.Element {
   return (
-    <TradeGate id={id} title={TITLE}>
+    <TradeGate id={id} title={TITLE} wide>
       {(trade) => (
-        <DisputeGate id={id} disputeId={disputeId} title={TITLE}>
+        <DisputeGate id={id} disputeId={disputeId} title={TITLE} wide>
           {(dispute) =>
             canAppeal(dispute) ? (
               <Form

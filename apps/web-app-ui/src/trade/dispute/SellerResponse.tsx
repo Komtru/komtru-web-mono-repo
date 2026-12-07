@@ -50,9 +50,10 @@ export function SellerResponse({ id, disputeId }: { id: string; disputeId?: stri
       title={TITLE}
       role="SELLER"
       deniedWhy="This is the seller's response screen. Open the case from your own side of the trade."
+      wide
     >
       {() => (
-        <DisputeGate id={id} disputeId={disputeId} title={TITLE}>
+        <DisputeGate id={id} disputeId={disputeId} title={TITLE} wide>
           {(dispute) =>
             dispute.status === 'MEDIATION' || dispute.status === 'OPEN_EVIDENCE_COLLECTION' ? (
               <Form id={id} dispute={dispute} />
