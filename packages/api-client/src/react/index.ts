@@ -20,5 +20,6 @@ export * from './refunds.js';
 export * from './reputation.js';
 export * from './tradeLive.js';
 export * from './trades.js';
+export * from './username.js';
 export type { RealtimeConnection, SocketLike } from '../realtime/connection.js';
 export { attachRealtime } from '../realtime/connection.js';

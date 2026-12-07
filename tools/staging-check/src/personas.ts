@@ -56,6 +56,14 @@ export interface Persona {
   /** False until someone has actually provisioned it on staging — see scripts/provision-personas.mjs. */
   provisioned: boolean;
   /**
+   * Sign in with the EMAIL rather than the handle, on an app whose profile would use the handle.
+   *
+   * One persona needs it and the reason is the point of that persona: an account with no handle
+   * cannot be identified by one. Everywhere else the handle stays the identifier, because that is
+   * what a person types.
+   */
+  signInWithEmail?: boolean;
+  /**
    * Staff roles the provisioner grants this persona, by code from the RBAC catalogue.
    *
    * Deny-by-default is literal in that catalogue, so these are the narrow roles a walk needs rather
@@ -122,6 +130,16 @@ export interface Persona {
     merchant?: boolean;
     /** Leave a contact deliberately unconfirmed, which is the state F-084's email/phone steps need. */
     unverifiedContact?: 'phone' | 'email';
+    /**
+     * `'unclaimed'`: the account has NEVER had a handle, and the seeder puts it back that way on
+     * every run — nulling the handle and deleting the history, so §6.4's 90-day quarantine does
+     * not make the walk unrepeatable.
+     *
+     * It is F-016's fixture and it is the state the whole platform was in: a passport resolves by
+     * username, no screen set one, so every account's passport URL was unopenable. A persona that
+     * already has a handle cannot walk the screen that claims one.
+     */
+    handle?: 'unclaimed';
     /** A Park hub and an agent assignment holding these duties. */
     parkAgent?: { hub: string; canReceive: boolean; canInspect: boolean; canRelease: boolean };
   };
@@ -282,6 +300,22 @@ export const PERSONAS: readonly Persona[] = Object.freeze([
     // Nothing is faked here — the phone row simply has no `verified_at`, which is what an account
     // that signed up with an email and never confirmed a number actually looks like.
     localState: { unverifiedContact: 'phone' },
+  },
+  {
+    id: 'nohandle',
+    // The handle this persona does not have. Carried so the registry's shape holds and so the
+    // seeder has something to put back if `localState.handle` is ever dropped; the account in the
+    // database has `username = NULL` and the walk is what gives it one.
+    username: 'stagingchecknohandle',
+    email: inbox('nohandle', 'q4m2v8cjx7rptw5nzk3hb69d'),
+    phone: `${SAFE_PHONE_PREFIX}108`,
+    displayName: 'Staging Check No Handle',
+    app: 'app',
+    role: 'Has never had a handle. The only persona that can walk F-016’s claim screen.',
+    provisioned: false,
+    localOnly: true,
+    signInWithEmail: true,
+    localState: { handle: 'unclaimed' },
   },
   {
     id: 'parkagent',

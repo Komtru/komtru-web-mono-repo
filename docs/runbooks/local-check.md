@@ -71,6 +71,20 @@ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:3001/   # must not be 
 A server already poisoned by `EMFILE` does not recover: kill it, `rm -rf .next`, and start it again
 with one fewer server running.
 
+**When you cannot free a slot, build it instead.** The limit is Watchpack's, not the file
+descriptor table's — `kern.num_files` sat at 30k of 184320 and `kern.maxfilesperproc` at 92160
+while a third `next dev` logged 44 `EMFILE`s and served 404s, and raising `ulimit -n` changed
+nothing. A PRODUCTION build does not watch files at all, so it has no such ceiling:
+
+```bash
+cd apps/web-app-ui && rm -rf .next && npx next build && npx next start --port 3001
+```
+
+That is how F-016's walk was run on 2026-12-07, with two dev servers from another worktree holding
+their ports and unable to be stopped. It is a better check rather than a weaker one — the walk
+drives the built app, which is what a deployment serves — and the only cost is that a code change
+needs another `next build` before the next run.
+
 No walk needs all three frontends. F-060 wants the consumer app and the TrustOps console; F-061 and
 F-062 want the consumer app and the Park agent app. Stop the one you are not using.
 

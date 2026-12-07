@@ -127,6 +127,7 @@ export function currentTab(pathname: string, viewer: Viewer, mode: Mode = 'buy')
 
 export type AccountItemId =
   | 'personal-info'
+  | 'handle'
   | 'verification'
   | 'trust-history'
   | 'notifications'
@@ -182,6 +183,11 @@ export function accountItemsFor(viewer: Viewer, links: AccountLinks): readonly A
     { id: 'display', label: 'Display & accessibility', href: '/account/display' },
     { id: 'refunds', label: 'Where’s my refund?', href: '/account/refunds' },
     { id: 'statements', label: 'Statements', href: '/account/statements' },
+    // F-016, appended rather than placed among D9's five: that order is the reference's, and the
+    // handle has no row there. It needs one somewhere, because J3 Personal info (T-126) is F-046's
+    // and is not built — so without this row nothing in the app reaches a handle at all, and an
+    // account with no handle has no Trust Passport URL for anyone to open.
+    { id: 'handle', label: 'Your handle', href: '/account/handle' },
   ];
 
   if (viewer.hasSold) items.push({ id: 'payouts', label: 'Payouts', href: '/account/payouts' });

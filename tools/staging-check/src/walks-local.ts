@@ -1781,8 +1781,154 @@ const leaveAReviewLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk
   };
 };
 
+/**
+ * The handle F-016's walk claims. Fixed, not generated, and that is only safe because the seeder
+ * puts the `nohandle` persona back to having none on every run AND deletes its username history —
+ * §6.4 quarantines a released handle for 90 days, so without that delete this walk could run once
+ * a quarter.
+ */
+const CLAIMED_HANDLE = 'localcheckhandle';
+
+/**
+ * F-016's missing half: a seller who can actually get a Trust Passport URL.
+ *
+ * The staging walk (`docs/staging-check/F-016/result.md`, 24/24) proved the passport READS. It also
+ * exposed why the feature was not Done, and the sentence is worth repeating because this walk is
+ * written against it: "a passport slug resolves by username or storefront slug, the backend has
+ * `PUT /me/username`, and no screen in `web-app-ui` sets one — all nine accounts on staging have
+ * `username = NULL`, so no passport on staging could be opened by anyone."
+ *
+ * So this is not a re-run of that walk in a different venue. It starts one step earlier, at an
+ * account that has never had a handle, and proves the thing that was missing: the person claims one
+ * through the app, and the passport that could not be opened a moment ago opens — for them, and
+ * then for a stranger who has only the link.
+ *
+ * The negative at the top is the half that makes the positive mean anything. Without it the walk
+ * would prove "a passport exists at this URL", which was already true of the seeded personas; with
+ * it the walk proves the CLAIM is what made it exist.
+ */
+const claimAHandleLocally = (): Walk => ({
+  feature: 'F-016',
+  title: 'Claim a handle, and the Trust Passport it makes openable',
+  target: 'app',
+  persona: 'nohandle',
+  alsoAs: ['buyer'],
+  proves:
+    'The half of F-016 no deployed run can reach, and the reason the feature was not Done: a person with no ' +
+    'handle gets one through the app, and the Trust Passport that nobody could open a moment ago opens. The ' +
+    'walk shows the buyer a dead passport URL first, then signs in as an account the seeder deliberately left ' +
+    'with `username = NULL` — the state every account on staging is in — claims the handle through ' +
+    'Account › Your handle, and goes back to the same URL as the buyer, where the passport now renders with ' +
+    'the owner’s name, their record and their badges. It then reads I2’s About tab, I4’s Report or Block and ' +
+    'the buyer’s own trust history (Customer-6), which is the staging walk’s content, against a handle a user ' +
+    'set rather than one a provisioner wrote. ' +
+    'It does NOT prove that a counter moves on a completed trade — the passport here is a zero state, as the ' +
+    'staging record’s was, and that needs a trade finished against THIS seller rather than a handle claimed.',
+  sideEffects: [
+    `Writes: the \`nohandle\` persona claims @${CLAIMED_HANDLE}. The platform allows a first claim once, so ` +
+      'the seeder is what makes this repeatable — it nulls the handle and DELETES the username history on every ' +
+      'run, because §6.4 holds a released handle for 90 days and the walk would otherwise be quarterly.',
+    'Local only: the account, the handle and its history are rows in this laptop’s Postgres. No money moves and ' +
+      'no email is sent.',
+  ],
+  status: 'implemented',
+  steps: [
+    // THE GAP, shown before it is closed. A passport URL that answers nothing is what every account
+    // on the platform had.
+    {
+      go: `/passport/${CLAIMED_HANDLE}`,
+      actor: 'buyer',
+      as: 'the buyer tries the passport link before anyone owns the handle',
+    },
+    {
+      expectText: 'There’s no Trust Passport here',
+      actor: 'buyer',
+      as: 'and there is nothing there — which is what F-016 was stuck on',
+    },
+    { shot: 'F-016-passport-before-the-claim', actor: 'buyer' },
+
+    // The person with no handle, and the screen that did not exist until now.
+    { go: '/account', as: 'the handle-less account opens Account' },
+    { expectText: 'Your handle', as: 'the section is reachable — before this it was not there at all' },
+    { click: 'link:Your handle' },
+    { expectText: 'Your Handle' },
+    {
+      expectText: 'nobody can open your passport',
+      as: 'the screen says what having no handle costs, which is exactly what the buyer just saw',
+    },
+    { shot: 'F-016-no-handle-yet' },
+
+    // Claiming it. The platform answers whether it may be had; the screen does not decide.
+    { fill: 'label:Choose your handle', value: CLAIMED_HANDLE },
+    {
+      expectText: `@${CLAIMED_HANDLE} is free.`,
+      as: 'the platform was asked, and answered — the tick is its answer and not the field’s',
+    },
+    { shot: 'F-016-handle-available' },
+    { click: 'button:Claim this handle' },
+    { expectText: `@${CLAIMED_HANDLE} is yours`, as: 'the claim went through' },
+    {
+      expectText: 'Your Trust Passport can be opened by anyone you share it with.',
+      as: 'and the screen says what it just bought them',
+    },
+    { expectText: 'Your Trust Passport', as: 'with the link itself, which did not exist a moment ago' },
+    { shot: 'F-016-handle-claimed' },
+
+    // Their own passport, from the link the screen gave them.
+    { click: 'link:Open it' },
+    { expectText: 'Trust Passport' },
+    { expectText: 'Staging Check No Handle', as: 'it is theirs' },
+    { expectNoText: 'There’s no Trust Passport here' },
+    { shot: 'F-016-owner-opens-their-passport' },
+
+    // THE CLAIM PROVED. The same URL the buyer found empty, in the buyer's own session.
+    {
+      go: `/passport/${CLAIMED_HANDLE}`,
+      actor: 'buyer',
+      as: 'the buyer opens the very link that was dead at the top of this walk',
+    },
+    {
+      expectNoText: 'There’s no Trust Passport here',
+      actor: 'buyer',
+      as: 'and it is no longer dead — the claim is what changed, nothing else',
+    },
+    { expectNoText: 'Couldn’t load this Trust Passport', actor: 'buyer' },
+    { expectText: 'Staging Check No Handle', actor: 'buyer', as: 'the owner is named to a stranger' },
+    { expectText: 'Trades completed', actor: 'buyer', as: 'the record is on the page' },
+    { expectText: 'Fulfilment rate', actor: 'buyer' },
+    { expectText: 'Active since', actor: 'buyer' },
+    { expectText: 'Unresolved disputes', actor: 'buyer' },
+    { expectText: 'Badges earned', actor: 'buyer' },
+    { expectText: 'Start a Trade with', actor: 'buyer', as: 'and the way in is offered' },
+    { shot: 'F-016-I1-passport-after-the-claim', actor: 'buyer' },
+
+    // I2, I4 and Customer-6 — the staging walk's reads, against the handle this run created.
+    {
+      go: `/passport/${CLAIMED_HANDLE}/listings?tab=about`,
+      actor: 'buyer',
+      as: 'open the profile, About (I2)',
+    },
+    { expectText: 'Their record', actor: 'buyer' },
+    { expectText: 'Member since', actor: 'buyer' },
+    { shot: 'F-016-I2-profile-about', actor: 'buyer' },
+
+    { go: `/passport/${CLAIMED_HANDLE}/report`, actor: 'buyer', as: 'open Report or Block (I4)' },
+    { expectText: 'Report or Block', actor: 'buyer', as: 'reachable; the walk never submits one' },
+    { shot: 'F-016-I4-report-or-block', actor: 'buyer' },
+
+    { go: '/account/trust-history', actor: 'buyer', as: 'the buyer’s own trust history (Customer-6)' },
+    { expectUrl: '/account/trust-history', actor: 'buyer', as: 'the session was accepted' },
+    { expectText: 'My Trust Passport', actor: 'buyer' },
+    { expectText: 'Badges earned', actor: 'buyer' },
+    { shot: 'F-016-Customer-6-trust-history', actor: 'buyer' },
+  ],
+  findings: [],
+});
+
 export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readonly<Record<string, Walk>> =>
   Object.freeze({
+    'F-016': claimAHandleLocally(),
+
     'F-024': fundEscrowLocally(stagingWalks),
 
     'F-031': inspectionExtensionLocally(stagingWalks),
