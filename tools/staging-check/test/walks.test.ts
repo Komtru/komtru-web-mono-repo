@@ -330,6 +330,40 @@ describe('the local walk table', () => {
     }
   });
 
+  it('keeps `elapse` out of every staging walk, because only a local run has a clock', () => {
+    // `run.ts` builds the clock on the local environment alone, so an `elapse` step in a staging
+    // walk would throw mid-run. Caught here instead, where it reads as the rule it is.
+    for (const walk of Object.values(WALKS)) {
+      expect(
+        walk.steps.some((step) => 'elapse' in step),
+        walk.feature,
+      ).toBe(false);
+    }
+  });
+
+  it('moves a clock only on a trade an earlier step captured, never on a literal id', () => {
+    // An `elapse` pointed at a hard-coded uuid would age whatever row that happens to be on this
+    // laptop — which is the shape of the mistake the whole `{{TRADE_ID}}` convention exists to stop.
+    let seen = 0;
+    for (const walk of Object.values(LOCAL_WALKS)) {
+      for (const step of walk.steps) {
+        if (!('elapse' in step)) continue;
+        seen += 1;
+        expect(step.onTrade, walk.feature).toMatch(/^\{\{[A-Z_]+\}\}$/);
+        // The slot has to be one an earlier step in the SAME walk actually fills, or the run dies
+        // on `MissingCapture` rather than here.
+        const slot = step.onTrade.slice(2, -2);
+        const captured = walk.steps.some(
+          (earlier) => ('capture' in earlier || 'captureUrl' in earlier) && earlier.into === slot,
+        );
+        expect(captured, `${walk.feature} elapses on {{${slot}}}, which nothing captures`).toBe(true);
+      }
+    }
+    // Not vacuous: if the local table ever loses its `elapse` steps, this test must fail rather
+    // than quietly guard nothing.
+    expect(seen).toBeGreaterThan(0);
+  });
+
   it('asserts, and does not merely click, in every local walk', () => {
     for (const walk of Object.values(LOCAL_WALKS)) {
       const asserts = walk.steps.filter(
@@ -409,6 +443,63 @@ describe('reading a persona’s email', () => {
     expect(isAssertion({ inbox: 'buyer', subject: 'anything' })).toBe(true);
     expect(isAssertion({ expectText: 'x' })).toBe(true);
     expect(isAssertion({ click: 'button:x' })).toBe(false);
+  });
+
+  // A settings screen is the one place where "the control is there" proves nothing: what a person
+  // came to check is WHICH WAY it is set, and a switch has no text to assert on.
+  describe('the state of a switch (F-046)', () => {
+    /**
+     * A page with exactly one switch on it. Narrow on purpose: these tests are about whether the
+     * runner reads `aria-checked` and believes it, not about Playwright.
+     */
+    const pageWith = (aria: string | null): never => {
+      const locator = {
+        filter: () => locator,
+        first: () => locator,
+        waitFor: () => Promise.resolve(),
+        getAttribute: () => Promise.resolve(aria),
+      };
+      return { getByRole: () => locator } as never;
+    };
+
+    const ask = (aria: string | null, on: boolean) =>
+      runWalk([{ expectSwitch: 'Email for News from Komtru', on }], {
+        actors: { buyer: { id: 'buyer', origin: 'http://localhost:3001', page: pageWith(aria) } },
+        primary: 'buyer',
+        shoot: () => Promise.resolve(''),
+      });
+
+    it('passes when the switch is set the way the walk says', async () => {
+      expect((await ask('false', false)).steps[0]?.ok).toBe(true);
+      expect((await ask('true', true)).steps[0]?.ok).toBe(true);
+    });
+
+    it('FAILS when it is set the other way, which is the whole point of the step', async () => {
+      const outcome = await ask('true', false);
+      expect(outcome.steps[0]?.ok).toBe(false);
+      expect(outcome.steps[0]?.detail).toMatch(/switched on, and a pass means it is switched off/);
+    });
+
+    it('fails rather than passes when the control says nothing about its state', async () => {
+      // A switch drawn without `aria-checked` is unreadable to a screen reader and to this harness
+      // alike. Reading that as "not on" would turn a broken control into a pass.
+      const outcome = await ask(null, false);
+      expect(outcome.steps[0]?.ok).toBe(false);
+      expect(outcome.steps[0]?.detail).toMatch(/says nothing about its state/);
+    });
+
+    it('is an assertion, so it can never be made `optional`', () => {
+      expect(isAssertion({ expectSwitch: 'Email for News from Komtru', on: false })).toBe(true);
+    });
+
+    it('reads in the record as a person would say it', () => {
+      expect(describeStep({ expectSwitch: 'Push for Trades', on: true })).toBe(
+        'see “Push for Trades” switched on',
+      );
+      expect(describeStep({ expectSwitch: 'Push for Trades', on: false })).toBe(
+        'see “Push for Trades” switched off',
+      );
+    });
   });
 
   it('REFUSES `optional` on an assertion at run time, rather than trusting the rule to be read', () => {

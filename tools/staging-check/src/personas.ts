@@ -142,6 +142,17 @@ export interface Persona {
     handle?: 'unclaimed';
     /** A Park hub and an agent assignment holding these duties. */
     parkAgent?: { hub: string; canReceive: boolean; canInspect: boolean; canRelease: boolean };
+    /**
+     * `'none'`: the seeder creates NO account for this persona, and DELETES one it finds.
+     *
+     * The opposite of every other fixture here, and F-065 needs it. Onboarding a logistics company
+     * has two outcomes — LINKED, when the point of contact already banks with Komtru, and INVITED,
+     * when they do not and a message goes out telling them to sign up. INVITED is the one that
+     * sends the email, and it is unreachable with a persona that has an account. On staging this
+     * state is had by leaving a persona unprovisioned; locally the seeder has to be told, because
+     * otherwise it creates everybody.
+     */
+    account?: 'none';
   };
 }
 
@@ -267,7 +278,9 @@ export const PERSONAS: readonly Persona[] = Object.freeze([
     staffRoles: ['DISPUTE_REVIEWER', 'FRAUD_ANALYST'],
     // Local only; see `localStaffRoles` on the interface. `park.view` and `park.manage` are held by
     // SUPER_ADMIN, OPERATIONS_ADMIN and PARK_OPERATIONS, and PARK_OPERATIONS is the narrowest.
-    localStaffRoles: ['PARK_OPERATIONS'],
+    // `logistics.manage` (F-065's console half) is held by SUPER_ADMIN, OPERATIONS_ADMIN and
+    // LOGISTICS_OPERATOR, and LOGISTICS_OPERATOR is likewise the narrowest of the three.
+    localStaffRoles: ['PARK_OPERATIONS', 'LOGISTICS_OPERATOR'],
     authenticator: true,
   },
   {
@@ -316,6 +329,22 @@ export const PERSONAS: readonly Persona[] = Object.freeze([
     localOnly: true,
     signInWithEmail: true,
     localState: { handle: 'unclaimed' },
+  },
+  {
+    id: 'newlogistics',
+    // No handle because there is no account: this persona exists to be INVITED, not to sign in.
+    // The username is reserved for the day it ever needs one and is never written anywhere.
+    username: 'localchecknewlogistics',
+    reference: 'KMT-U-NONE000',
+    email: inbox('newlogistics', 'wq8k3nzx6pv2ybm5ctdh7jfr'),
+    phone: `${SAFE_PHONE_PREFIX}109`,
+    displayName: 'Local Check New Logistics',
+    app: 'logistics',
+    role: 'The point of contact a TrustOps admin onboards a logistics company around (F-065).',
+    provisioned: false,
+    localOnly: true,
+    // The whole point. See `account: 'none'`.
+    localState: { account: 'none' },
   },
   {
     id: 'parkagent',

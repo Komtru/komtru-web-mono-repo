@@ -19,6 +19,7 @@ import { linkMatching, readMessage } from './inbox.ts';
 import { TEST_CARD, testCardExpiry } from './payments.ts';
 import { emailOf, assertSafeRecipient } from './personas.ts';
 import { nameMatcher, textMatcher } from './text.ts';
+import type { Clock } from './clock.ts';
 import { assertSafeUrl, type Environment } from './targets.ts';
 
 /**
@@ -123,6 +124,26 @@ type Action =
    */
   | { pause: number }
   /**
+   * LOCAL ONLY. Runs one of a dispute's clocks out, then lets the PLATFORM move the case.
+   *
+   * The one gate in Komtru that cannot be walked in a single run. A dispute reaches a reviewer only
+   * when C13's mediation window and M3 D2's evidence window have both closed, and the shortest the
+   * two can be configured to is about twenty-five hours — which is why F-035 had an empty queue and
+   * no check. See `clock.ts` for what this fakes (a calendar) and what it refuses to fake (the
+   * dispute, the sweep, the transition, the decision).
+   *
+   * It is an ASSERTION as much as an action: it resolves only when the platform's own sweep has
+   * genuinely moved the case to `reaches`, and a timeout is a failure.
+   */
+  | {
+      /** Which clock to run out. */
+      elapse: 'mediation' | 'evidence';
+      /** The trade whose dispute it is, normally a `{{TRADE_ID}}` captured off the workspace URL. */
+      onTrade: string;
+      /** The status the platform's own sweep must produce. */
+      reaches: string;
+    }
+  /**
    * Resizes this actor's window.
    *
    * Not decoration, and not a layout check: there are screens this app draws ONLY above a
@@ -180,6 +201,16 @@ type Action =
   /** The assertion that matters most on a deployed app: this is NOT on the screen (an error, a fallback). */
   | { expectNoText: string }
   | { expectUrl: string }
+  /**
+   * The state of one switch, by the name a screen reader hears.
+   *
+   * A settings screen is the one place where "the control is on the screen" proves almost nothing:
+   * what a person came to check is which way it is set, and `expectText` cannot see that — the
+   * ui-kit draws a switch as a `role="switch"` button whose whole state lives in `aria-checked`,
+   * with no text of its own. Without this a walk could only claim the matrix was DRAWN, and the one
+   * thing F-046 has to show — the platform kept the change across a reload — would be unassertable.
+   */
+  | { expectSwitch: string; on: boolean }
   /** A screenshot, filed under the feature. */
   | { shot: string };
 
@@ -297,7 +328,16 @@ export { nameMatcher, textMatcher } from './text.ts';
  * email is an assertion that the platform sent it.
  */
 export function isAssertion(step: Step): boolean {
-  return 'expectText' in step || 'expectNoText' in step || 'expectUrl' in step || 'inbox' in step;
+  return (
+    'expectText' in step ||
+    'expectNoText' in step ||
+    'expectUrl' in step ||
+    'expectSwitch' in step ||
+    'inbox' in step ||
+    // `elapse` claims the platform's own sweep moved the case. Letting it be `optional` would turn
+    // "the sweep never ran" into a pass, which is the single thing F-035 exists to prove.
+    'elapse' in step
+  );
 }
 
 export function describeStep(step: Step): string {
@@ -313,6 +353,9 @@ export function describeStep(step: Step): string {
   if ('capture' in step) return `read ${step.capture} off the screen as {{${step.into}}}`;
   if ('captureUrl' in step) return `read the page's own address as {{${step.into}}}`;
   if ('pause' in step) return `wait ${String(step.pause)}ms`;
+  if ('elapse' in step) {
+    return `let the ${step.elapse} window run out, and the platform move the case to ${step.reaches}`;
+  }
   // The subject and the inbox's OWNER, never the address: the local part is the only thing keeping
   // a world-readable inbox private, and a record is a file anybody may read.
   if ('inbox' in step) {
@@ -323,13 +366,14 @@ export function describeStep(step: Step): string {
   if ('expectText' in step) return `see “${step.expectText}”`;
   if ('expectNoText' in step) return `do not see “${step.expectNoText}”`;
   if ('expectUrl' in step) return `be on ${step.expectUrl}`;
+  if ('expectSwitch' in step) return `see “${step.expectSwitch}” switched ${step.on ? 'on' : 'off'}`;
   return `screenshot ${step.shot}`;
 }
 
 /**
  * How a step names the thing on the screen.
  *
- * A bare string is a CSS selector, as it always was. The four prefixes are what a walk should
+ * A bare string is a CSS selector, as it always was. The five prefixes are what a walk should
  * normally use, and they exist because these apps do not put `name` or `id` on their fields: the
  * ui-kit `TextField` renders a `<label htmlFor>` pointing at a React `useId()`, so there is nothing
  * stable to write CSS against. Worse, a walk written against class names would be asserting on the
@@ -339,6 +383,7 @@ export function describeStep(step: Step): string {
  *   button:Send invite      the button with that accessible name, exactly
  *   link:Back to your trades
  *   radio:Full refund to the buyer
+ *   switch:Email for News from Komtru   a ui-kit `Toggle`, which is role="switch" and not a button
  *
  * `button:` and `link:` match exactly, not by substring. A screen with both "Cancel this request"
  * and "Cancel request" on it is not hypothetical — the trade workspace has exactly that pair, the
@@ -357,6 +402,9 @@ export function resolve(page: Page, selector: string): ReturnType<Page['locator'
       return page.getByRole('link', { name: nameMatcher(name) });
     case 'radio':
       return page.getByRole('radio', { name: nameMatcher(name) });
+    // A ui-kit `Toggle`, which is a `role="switch"` button and so is NOT found by `button:`.
+    case 'switch':
+      return page.getByRole('switch', { name: nameMatcher(name) });
     default:
       return page.locator(selector);
   }
@@ -504,6 +552,14 @@ export interface RunDeps {
    * rather than quietly doing nothing.
    */
   inboxPage?: () => Promise<Page>;
+  /**
+   * LOCAL ONLY. Runs a dispute's clock out so the platform's own sweep can move the case.
+   *
+   * Built by `run.ts` on the `local` environment and nowhere else, which is what makes an `elapse`
+   * step physically unable to reach a deployment: on staging there is no clock here, and the step
+   * fails rather than quietly doing nothing. Omitted by every caller that has no `elapse` step.
+   */
+  clock?: Clock;
 }
 
 export class UnknownActor extends Error {}
@@ -664,6 +720,19 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
     await page.waitForTimeout(step.pause);
     return;
   }
+  if ('elapse' in step) {
+    // No clock means this is not a local run. Fail loudly: the alternative is a staging walk that
+    // silently skips the step it was written for and still reports a pass.
+    if (deps.clock === undefined) {
+      throw new Error(
+        'This step runs a dispute clock out, which only the local environment can do. ' +
+          'Run the check with `--target local`.',
+      );
+    }
+    const tradeId = said(step.onTrade);
+    await deps.clock.elapseDispute({ tradeId, clock: step.elapse, reaches: step.reaches });
+    return;
+  }
   if ('captureUrl' in step) {
     if (deps.captured === undefined) {
       throw new Error('This runner was built without a `captured` map, so no step may capture anything.');
@@ -764,6 +833,25 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
     if (landed.host !== wanted.host || landed.pathname !== wanted.pathname) {
       throw new Error(
         `the browser is on ${landed.host}${landed.pathname}, not ${wanted.host}${wanted.pathname}`,
+      );
+    }
+    return;
+  }
+  if ('expectSwitch' in step) {
+    const name = said(step.expectSwitch);
+    // By the accessible name, not a class or a position: it is the only handle on a switch that is
+    // the same thing the person reading the row sees, and the ui-kit's `label` prop sets it.
+    const control = firstVisible(page.getByRole('switch', { name: nameMatcher(name) }));
+    await control.waitFor({ state: 'visible', timeout: TIMEOUT });
+    const checked = await control.getAttribute('aria-checked');
+    if (checked === null) {
+      throw new Error(`“${name}” is on the screen but says nothing about its state — no aria-checked`);
+    }
+    const want = step.on ? 'true' : 'false';
+    if (checked !== want) {
+      throw new Error(
+        `“${name}” is switched ${checked === 'true' ? 'on' : 'off'}, and a pass means it is ` +
+          `switched ${step.on ? 'on' : 'off'}`,
       );
     }
     return;

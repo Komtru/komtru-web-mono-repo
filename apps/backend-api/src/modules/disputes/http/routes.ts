@@ -432,7 +432,11 @@ export function disputeRoutes(deps: DisputesHttpDeps): RouteDefinition[] {
       method: 'post',
       path: '/admin/disputes/:id/decide',
       scope: 'STAFF',
-      adminAction: { name: 'ADMIN_DISPUTES_DECIDE_SET', reason: 'REQUIRED' },
+      // `rationale` IS the reason here: the reviewer types it, the case record keeps it, and the
+      // admin log should hold the same words rather than a second field asking the same question.
+      // Before this was named, the middleware looked for `reason`, `decideBody` is strict and has
+      // none, and every decision any client sent was refused 400. Found by F-035's local walk.
+      adminAction: { name: 'ADMIN_DISPUTES_DECIDE_SET', reason: 'REQUIRED', member: 'rationale' },
       permission: DECIDE,
       summary: 'Record the decision: an outcome, two amounts and the reasoning',
       status: 201,

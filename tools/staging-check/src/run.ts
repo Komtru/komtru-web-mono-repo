@@ -11,6 +11,7 @@ import { personaFor, type Persona } from './personas.ts';
 import { renderRecord, renderSummary, type RecordInput } from './record.ts';
 import { signIn } from './signin.ts';
 import { assertSafeUrl, targetFor, type Environment } from './targets.ts';
+import { createLocalClock, type Clock } from './clock.ts';
 import { actorsOf, runCleanup, runWalk, type Actor, type RunDeps, type Walk } from './walk.ts';
 
 export const RECORD_DIR = 'docs/staging-check';
@@ -105,6 +106,9 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
     sideEffects: walk.sideEffects,
   };
 
+  /** Declared out here so the `finally` can release its Postgres and Redis handles. */
+  let clock: Clock | undefined;
+
   try {
     const actors: Record<string, Actor> = {};
     const contexts: BrowserContext[] = [];
@@ -196,10 +200,15 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
       actors['anonymous'] = { id: 'anonymous', origin, page, env };
     }
 
+    // LOCAL ONLY, and this is the whole of the enforcement: on any other environment the walk's
+    // `elapse` steps find no clock and fail. See `clock.ts` for why one exists at all.
+    clock = env === 'local' && walk.steps.some((step) => 'elapse' in step) ? createLocalClock() : undefined;
+
     const deps: RunDeps = {
       actors,
       primary: cast[0]?.persona.id ?? 'anonymous',
       shoot,
+      ...(clock === undefined ? {} : { clock }),
       // One slot table for the whole run, shared by every actor: the Park handover is one person
       // reading a PIN off their screen and another typing it into theirs. Never written to the
       // record — `describeStep` prints the slot's name and not what it holds.
@@ -238,6 +247,9 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
     // `close` is what flushes a recorded video to disk, so it has to happen before anybody looks
     // for the file. Playwright names them itself; the record says only which directory they are in.
     await browser.close();
+    // A walk that failed still holds an open Postgres client and a Redis connection, and the
+    // process would not exit with them open.
+    await clock?.close();
   }
 }
 

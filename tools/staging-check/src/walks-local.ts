@@ -13,6 +13,7 @@
 // `walks.ts` is NOT imported here, and must not be: it imports this file, and a cycle between the
 // two would leave whichever loaded second reading an uninitialised binding. The staging table is
 // handed in instead, which is also the honest shape — this module derives from that one.
+import { emailOf } from './personas.ts';
 import type { Step, Walk } from './walk.ts';
 
 /** The seller persona's handle, as `walks.ts` names it. */
@@ -1925,6 +1926,500 @@ const claimAHandleLocally = (): Walk => ({
   findings: [],
 });
 
+/**
+ * F-035, and the reason it has never been walked anywhere.
+ *
+ * A dispute reaches a TrustOps reviewer only after BOTH of its clocks run out: C13's mediation
+ * window, in which the two parties may still settle it themselves, and then M3 D2's evidence
+ * window. The reviewer queue selects `UNDER_REVIEW` and nothing earlier (`queueWhere` in
+ * `disputes/services/read.service.ts`), which is why the console's empty state says "A dispute
+ * appears here when its evidence window closes" and why every attempt at this check has found an
+ * empty queue. The windows cannot be configured short enough to walk: `mediationDeadline` takes
+ * whole HOURS and `evidenceDeadline` whole DAYS, both with `min: 1`.
+ *
+ * So the walk runs the clocks out, with the `elapse` step, and nothing else about it is simulated.
+ * See `clock.ts`: the dispute is opened by the buyer through the intake screen, the deadlines are
+ * the platform's own arithmetic, the case is moved by the platform's own sweeps running in the
+ * real worker, and the decision is a reviewer's in the real console. What `elapse` fakes is a
+ * calendar.
+ *
+ * The assertions are built so the clocks are load-bearing rather than decorative: the console is
+ * shown this case's code is NOT in the queue first, and the same code IS in it after. A walk that
+ * only looked at the end state would pass just as happily against a sweep that never ran.
+ */
+const DECIDE_WAS_UNCALLABLE =
+  'THE DECISION ROUTE WAS DEAD, AND THIS WALK IS WHAT FOUND IT. `POST /admin/disputes/:id/decide` ' +
+  "declared `adminAction: { reason: 'REQUIRED' }`, which makes the mount look for a justification in " +
+  '`body.reason`, `query.reason` or `X-Admin-Reason`. The console sends none of those — it sends ' +
+  '`rationale`, the field the reviewer actually types — and `decideBody` is a `z.strictObject` that ' +
+  'would have REFUSED a `reason` member if anyone had added one. So there was no request any client ' +
+  'could construct that the route would accept: every decision came back 400 "A reason is required", ' +
+  'with the form cleared and the case still waiting. The whole of F-035 — the one thing the feature ' +
+  'is — had never worked in any environment. Nothing caught it because the two halves live in ' +
+  'different files and the integration tests call the service rather than going through the mount. ' +
+  "FIXED by naming the field (`adminAction.member: 'rationale'`), so the reviewer’s own words reach " +
+  'the admin action log instead of a second box asking the same question. GUARDED by a new boot ' +
+  'invariant: a route that demands a reason its body cannot carry now refuses to start the process, ' +
+  'and the API was restarted against all 25 such routes to confirm this was the only one.';
+
+const DECIDE_A_DISPUTE: readonly Step[] = Object.freeze([
+  ...handoverAndArrival('F-035'),
+
+  // ---- the buyer reports what went wrong (F-032's intake, Customer-7 / CWT-S14) --------------
+  { go: '/trade/{{TRADE_ID}}/dispute', as: 'the buyer opens Report an Issue on this run’s trade' },
+  { expectText: 'Report an Issue' },
+  {
+    expectText: 'Protected',
+    as: 'the screen states the money is held before it asks what went wrong — which is the thing a dispute is about',
+  },
+  { click: 'radio:Not as described', as: 'pick a reason; nothing is pre-selected on purpose' },
+  {
+    fill: 'label:Tell us what happened',
+    value: 'Local check: the item that arrived does not match the agreed description.',
+  },
+  { shot: 'F-035-report-an-issue' },
+  { click: 'button:Continue to issue review' },
+
+  // DI-01. The case now exists, and this is the first screen that names it.
+  { expectText: 'What you reported', as: 'the platform repeats the report back as a case' },
+  {
+    capture: 'dl[aria-label="What you reported"] div:has(dt:text-is("Case")) dd',
+    into: 'CASE',
+    as: 'remember the case code, so the console is asked about THIS dispute and not a leftover',
+  },
+  { shot: 'F-035-DI-01-issue-review' },
+
+  // C8. Where the case stands, from the buyer's side, before anybody official has seen it.
+  { click: 'link:See where the case stands' },
+  { expectText: 'Awaiting a response', as: 'C13: the case opens in MEDIATION, not in a reviewer’s queue' },
+  { expectText: 'Funds', as: 'and the financial state is stated on the case, not only on the trade' },
+  { shot: 'F-035-C8-case-mediation' },
+
+  // ---- the console, BEFORE the clocks: this case is not a reviewer's yet ----------------------
+  {
+    go: '/disputes',
+    actor: 'trustops',
+    as: 'a dispute reviewer opens the queue (TrustOps · 07)',
+  },
+  { expectText: 'Disputes', actor: 'trustops' },
+  {
+    expectText: 'Disputes and appeals that need a decision, oldest first, with the money held on each.',
+    actor: 'trustops',
+  },
+  {
+    expectNoText: '{{CASE}}',
+    actor: 'trustops',
+    as: 'and this case is NOT there — it is still the parties’ own to settle. This is the assertion the clocks have to move.',
+  },
+  { shot: 'F-035-queue-before', actor: 'trustops' },
+
+  // ---- clock one: the parties' own window runs out --------------------------------------------
+  {
+    elapse: 'mediation',
+    onTrade: '{{TRADE_ID}}',
+    reaches: 'OPEN_EVIDENCE_COLLECTION',
+    as: 'the 48 hours the parties had to settle it between themselves run out, and the platform’s own sweep sends the case to evidence',
+  },
+
+  // The buyer is told, on the case's own screen, that it moved. Read from the app, not the database.
+  { go: '/trade/{{TRADE_ID}}/dispute/status', as: 'the buyer looks again' },
+  {
+    expectText: 'Evidence',
+    as: 'the stage the platform moved the case to is the stage the buyer is shown',
+  },
+  { shot: 'F-035-C8-case-evidence' },
+
+  // ---- clock two: the evidence window runs out, and only now is it a reviewer's ---------------
+  {
+    elapse: 'evidence',
+    onTrade: '{{TRADE_ID}}',
+    reaches: 'UNDER_REVIEW',
+    as: 'the evidence window closes, which is the event the console’s empty state names',
+  },
+
+  // ---- the console, AFTER: the decision, which is what F-035 is ------------------------------
+  { go: '/disputes', actor: 'trustops', as: 'the reviewer opens the queue again' },
+  {
+    expectText: '{{CASE}}',
+    actor: 'trustops',
+    as: 'and the case is now waiting for a decision — the same code, in a queue that was without it',
+  },
+  { shot: 'F-035-queue-after', actor: 'trustops' },
+
+  { click: 'link:Open {{CASE}}', actor: 'trustops', as: 'open this case, by its code' },
+  { expectText: 'Your decision', actor: 'trustops', as: 'OP-20–OP-22: the decision panel is offered' },
+  {
+    expectText: 'A person decides, always',
+    actor: 'trustops',
+    as: 'under the console’s standing promise that no decision here is automatic',
+  },
+  {
+    expectText: 'Applied per Disputes §D4 — four outcomes, and the amounts always add up to the money held',
+    actor: 'trustops',
+    as: 'and the rule the reviewer is deciding under, cited on the panel itself',
+  },
+  { expectText: 'The money held is settled at once', actor: 'trustops', as: 'and what the press will do' },
+  { expectText: 'Either side may appeal once', actor: 'trustops' },
+  { shot: 'F-035-OP-20-decision-panel', actor: 'trustops' },
+
+  {
+    click: 'radio:Full refund to the buyer',
+    actor: 'trustops',
+    as: 'D4’s first outcome — the whole item amount goes back',
+  },
+  {
+    fill: 'label:Reason (saved to the case record)',
+    value: 'Local check: the item did not match the agreed description and the seller did not answer.',
+    actor: 'trustops',
+  },
+  { shot: 'F-035-OP-20-decision-made', actor: 'trustops' },
+  { click: 'button:Record decision', actor: 'trustops' },
+
+  // The money, as the console reports it. This is the half that T-143 added and nothing had run.
+  {
+    expectText: 'What the money did',
+    actor: 'trustops',
+    as: 'the decision settled escrow in the same transaction, and the console says what moved',
+  },
+  { expectText: 'To the buyer', actor: 'trustops' },
+  { expectText: 'To the seller', actor: 'trustops' },
+  { shot: 'F-035-OP-22-money-settled', actor: 'trustops' },
+
+  // ---- and the people whose money it is ------------------------------------------------------
+  { go: '/trade/{{TRADE_ID}}/dispute/status', as: 'the buyer opens the case' },
+  { expectText: '{{CASE}}', as: 'the same case' },
+  { shot: 'F-035-buyer-outcome' },
+
+  { go: '/trade/{{TRADE_ID}}/dispute/status', actor: 'seller', as: 'and so does the seller' },
+  { expectText: '{{CASE}}', actor: 'seller' },
+  { shot: 'F-035-seller-outcome', actor: 'seller' },
+] as Step[]);
+
+const decideADisputeLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk => {
+  const fund = fundEscrowLocally(stagingWalks);
+  return {
+    feature: 'F-035',
+    title: 'Decide a dispute in TrustOps (OP-20–OP-22)',
+    target: 'app',
+    persona: 'buyer',
+    alsoAs: ['seller', 'trustops'],
+    proves:
+      'A dispute on a trade whose money is really held reaches a TrustOps reviewer and is decided, and the ' +
+      'decision moves the money — FEATURE_MAP’s wording of Done for F-035. The walk funds a trade (the whole of ' +
+      'F-024), ships it, receives it, and the buyer reports an issue from the inspection window, which is one of ' +
+      'the three trade states §M3 allows a dispute to be opened from. It then proves the thing that made this ' +
+      'feature uncheckable: the case is NOT in the reviewer’s queue while the parties still have C13’s window to ' +
+      'settle it, and IS in it once both that window and M3 D2’s evidence window have closed. The reviewer then ' +
+      'records a full refund to the buyer behind the console’s own “a human decides, always” divider, and the ' +
+      'console reports what the money did. ' +
+      'It does NOT prove the appeal track (AC6, OP-21’s overturn), which the platform refuses with a 409 pending ' +
+      'the owner, and it does not prove a decision taken on evidence either party submitted — no evidence is ' +
+      'filed in this run.',
+    sideEffects: [
+      ...fund.sideEffects,
+      'Writes, and NONE of it can be undone through any screen: a real dispute on a real funded trade, and a real ' +
+        'decision on it. A decision settles escrow in its own transaction (a DISPUTE_SPLIT journal, a buyer refund ' +
+        'row and RESOLVE_DISPUTE on the trade), and the platform offers no way back.',
+      'Money: the full item amount is refunded to the buyer out of escrow. Paystack’s test mode, on this laptop.',
+      'Moves two clocks on THIS run’s dispute and nothing else: the mediation and evidence deadlines are set a ' +
+        'minute into the past so the platform’s own sweeps can act on them. See `clock.ts` — the case, the ' +
+        'transitions and the decision are all the platform’s.',
+      'Messages: decision notices to both parties, and a staff audit entry naming the TrustOps persona.',
+    ],
+    status: 'implemented',
+    steps: [...fund.steps, ...DECIDE_A_DISPUTE],
+    findings: [DECIDE_WAS_UNCALLABLE, RECEIPT_RACE],
+  };
+};
+
+/**
+ * The company F-065's walk onboards. Fixed, and the seeder deletes it before every run.
+ *
+ * It has to be fixed AND reset rather than made unique per run: `logistics_company_members_active_user_uidx`
+ * and `logistics_member_invitations_pending_uidx` both refuse a second go at the same person, and a
+ * laptop that accumulated a company per run would make the console's list meaningless. See
+ * `resetOnboardedCompany` in `seed-local.mjs` — deleting rows is the seeder's job, never a walk's.
+ */
+const ONBOARDED_COMPANY = 'Local Check Couriers';
+
+/**
+ * F-065 end to end, and the half no deployed run has ever done: a logistics company being MADE.
+ *
+ * The staging record (2026-12-03) proved the portal reads — an operator signs in, their invitation
+ * is accepted, they land on their own company's team. What it could not prove is where a company
+ * comes from, because on that date the console had no screen for it and the note said so. The
+ * screen landed with F-066's console cycle on 2026-12-05, and nothing has driven it since.
+ *
+ * So this walk starts one step earlier than the staging one: a TrustOps admin onboards a company
+ * that does not exist, around a point of contact who has no Komtru account — which is the INVITED
+ * branch, the one that sends the message telling somebody to come and sign up. Locally that message
+ * goes to Mailpit instead of a stranger, which is the other reason this could not be done on
+ * staging.
+ *
+ * Then the portal half, as the SEPARATE operator the seeder already attached to a different
+ * company — which doubles as the scoping assertion that matters most in a partner portal: they see
+ * their own company and not the one this run just created.
+ */
+const ONBOARD_A_COMPANY: readonly Step[] = Object.freeze([
+  // ---- the console (OP-67), as a TrustOps admin ----------------------------------------------
+  { go: '/logistics', actor: 'trustops', as: 'open the courier companies list' },
+  { expectText: 'Courier companies', actor: 'trustops' },
+  {
+    expectNoText: ONBOARDED_COMPANY,
+    actor: 'trustops',
+    as: 'and the company this run is about does not exist yet — the seeder cleared it',
+  },
+  { shot: 'F-065-OP-67-companies-before', actor: 'trustops' },
+
+  { go: '/logistics/new', actor: 'trustops', as: 'start onboarding one' },
+  { expectText: 'Onboard a company', actor: 'trustops' },
+  {
+    expectText: 'Invites one point of contact as its admin',
+    actor: 'trustops',
+    as: 'the screen states what onboarding does before it asks for anything',
+  },
+  {
+    expectText:
+      'The company is enabled the moment it is created, so a seller can pick it as soon as its contact signs in. There is no test-shipment stage and no second approver: the platform does not have one.',
+    actor: 'trustops',
+    as: 'and is honest that there is no approval step behind it',
+  },
+
+  { fill: 'label:Company name', value: ONBOARDED_COMPANY, actor: 'trustops' },
+  { select: 'label:Reach them by', option: 'Email', actor: 'trustops' },
+  {
+    fill: 'label:Email address',
+    value: emailOf('newlogistics'),
+    actor: 'trustops',
+    as: 'a point of contact with no Komtru account — which is what makes this the INVITED branch',
+  },
+  { shot: 'F-065-OP-67-onboard-form', actor: 'trustops' },
+  { click: 'button:Onboard the company', actor: 'trustops' },
+
+  {
+    expectText: 'We have sent an invitation to',
+    actor: 'trustops',
+    as: 'the platform took the INVITED branch, because this contact banks nowhere on Komtru',
+  },
+  {
+    expectText: 'Until they accept it, the company has nobody in the portal.',
+    actor: 'trustops',
+    as: 'and says plainly that the company cannot act yet',
+  },
+  { expectNoText: 'already has a Komtru account', actor: 'trustops', as: 'it is not the LINKED branch' },
+  { shot: 'F-065-OP-67-onboarded', actor: 'trustops' },
+
+  // The company the console says it made, opened from the link the console offers.
+  { click: `link:Open ${ONBOARDED_COMPANY}`, actor: 'trustops', as: 'open the company just created' },
+  { expectText: 'Roster', actor: 'trustops' },
+  {
+    expectText: 'The first point of contact has not accepted their invitation yet.',
+    actor: 'trustops',
+    as: 'the roster is empty, and the screen says why rather than looking broken',
+  },
+  { expectNoText: 'There is no such company', actor: 'trustops', as: 'the company really exists' },
+  { shot: 'F-065-OP-68-company', actor: 'trustops' },
+
+  // And it is in the list it was absent from a moment ago. The before/after pair is the assertion.
+  { go: '/logistics', actor: 'trustops', as: 'back to the list' },
+  {
+    expectText: ONBOARDED_COMPANY,
+    actor: 'trustops',
+    as: 'the company is now there — the same list that did not have it before',
+  },
+  { shot: 'F-065-OP-67-companies-after', actor: 'trustops' },
+
+  // NO INBOX STEP, and the reason is worth stating. Locally the backend still posts to Mailjet with
+  // `MAILJET_SANDBOX=true`, so the invitation is accepted and discarded — it does not reach Mailpit,
+  // which nothing in the notify module uses. That is exactly what makes SENDING one safe here (no
+  // real person is written to, which is what stops the staging walk), and exactly why READING it is
+  // the staging walk's job, not this one's. `docs/staging-check/F-065/result.md` has that half.
+
+  // ---- the portal (T-160, T-161), as an operator of a DIFFERENT company ------------------------
+  {
+    expectUrl: '/team',
+    actor: 'logistics',
+    as: 'the portal accepted the operator’s Komtru session and opened their team',
+  },
+  { expectText: 'Komtru Logistics', actor: 'logistics', as: 'the portal names itself' },
+  {
+    expectText: 'Staging Check Logistics · Who can sign in to the portal',
+    actor: 'logistics',
+    as: 'the access check finished, and the screen is THEIR company’s team',
+  },
+  {
+    expectNoText: ONBOARDED_COMPANY,
+    actor: 'logistics',
+    as: 'and NOT the company this run just made — a partner portal shows one company, its own',
+  },
+  { expectNoText: 'Checking your access', actor: 'logistics', as: 'nothing is still loading' },
+  {
+    expectNoText: 'This account isn’t attached to a logistics company',
+    actor: 'logistics',
+    as: 'the membership was found',
+  },
+  { expectText: 'On the team ·', actor: 'logistics', as: 'the roster is drawn' },
+  {
+    expectText: 'Staging Check Courier',
+    actor: 'logistics',
+    as: 'the operator is on it — their first sign-in accepted their own invitation',
+  },
+  { expectText: 'Invite someone', actor: 'logistics', as: 'and as an admin they may add people' },
+  {
+    expectNoText: 'Only an admin can change the team',
+    actor: 'logistics',
+    as: 'they really hold ADMIN, not the read-only view',
+  },
+  { shot: 'F-065-T-161-team', actor: 'logistics' },
+] as Step[]);
+
+/**
+ * F-046's NP1, and the only thing on it that cannot be faked.
+ *
+ * `GET`/`PUT /notification-preferences` have been on the platform since M11 §4.4, the Account rail
+ * has carried a "Notifications" row since the shell was built, and that row opened a 404 — so every
+ * account on Komtru has run on the defaults with no way to change one. This walk is the device half,
+ * and it is written around the one assertion that distinguishes a settings screen that WORKS from a
+ * settings screen that merely draws: the change is still there after a reload.
+ *
+ * The reload is the whole walk. A screen can show a switch moving, show "Saved", and have told the
+ * platform nothing — the flag is local state and the switch is local state, and both survive a
+ * save that 400s. So the walk turns one off, leaves the page entirely, comes back, and asks the
+ * switch what it is. Only the platform can answer that, because `useNotificationPreferences` reads
+ * it back from the route.
+ *
+ * The negatives matter as much. SECURITY and IN_APP are missing from the matrix by platform
+ * decision (M11 D2, and the bell's durable record), and a screen that invented a row for either
+ * would be offering a setting the pipeline ignores — a lie discovered only after an account is
+ * taken over. So the walk asserts the prose is there instead of a locked switch, and that no
+ * in-app row exists to be turned off.
+ */
+const NOTIFICATION_PREFERENCES = Object.freeze([
+  // The gap, named before it is closed: the row was in the rail and led nowhere.
+  { go: '/account', as: 'the buyer opens Account' },
+  { expectText: 'Notifications', as: 'the row is in the rail — it has been, and it opened a 404' },
+  { click: 'link:Notifications' },
+  { expectUrl: '/account/notifications', as: 'and now it opens a screen' },
+  { expectText: 'Notifications' },
+  { expectNoText: 'This page could not be found' },
+
+  // What the matrix is, and what it deliberately is not.
+  {
+    expectText: 'always sent, on every channel we have, and cannot be turned off',
+    as: 'security is stated in prose — M11 D2 makes it bypass preferences, so there is no switch to offer',
+  },
+  { expectText: 'Trades', as: 'the categories a person may actually change' },
+  { expectText: 'Money' },
+  { expectText: 'Disputes' },
+  { expectText: 'News from Komtru' },
+  {
+    expectNoText: 'In-app',
+    as: 'and no in-app row, because that is the durable record the bell reads — turning it off would delete history',
+  },
+  { shot: 'F-046-NP1-defaults' },
+
+  // The state before, from the platform: absent means opted in, and the seeder cleared the rows.
+  {
+    expectSwitch: 'Email for News from Komtru',
+    on: true,
+    as: 'marketing email is on, which is the default every account has silently run on',
+  },
+  { expectSwitch: 'Push for Trades', on: true, as: 'and so is everything else' },
+
+  // The change. Nothing may be saved until something has moved.
+  { click: 'switch:Email for News from Komtru', as: 'turn marketing email off — the canonical opt-out' },
+  { expectSwitch: 'Email for News from Komtru', on: false, as: 'the switch moved' },
+  { shot: 'F-046-NP1-one-turned-off' },
+  { click: 'button:Save changes' },
+  { expectText: 'Saved', as: 'the platform took it, and the confirmation outlived the refetch it triggered' },
+  { expectText: 'Your notification settings are up to date.' },
+  { shot: 'F-046-NP1-saved' },
+
+  // THE PROOF. Away from the screen entirely, then back: local state is gone, and only the
+  // platform can say what the switch is now.
+  { go: '/account', as: 'leave the screen — every piece of its state goes with it' },
+  { expectText: 'Notifications' },
+  { go: '/account/notifications', as: 'and come back, so the matrix is read from the platform afresh' },
+  { expectText: 'News from Komtru', as: 'the matrix loaded' },
+  {
+    expectSwitch: 'Email for News from Komtru',
+    on: false,
+    as: 'STILL off — the platform kept it, which no amount of screen state could have faked',
+  },
+  {
+    expectSwitch: 'Push for Trades',
+    on: true,
+    as: 'and the pairs that were not touched are untouched: the save sent one pair, not thirty',
+  },
+  { expectNoText: 'Saved', as: 'a fresh load is not a confirmation — nothing was just saved' },
+  { shot: 'F-046-NP1-after-a-reload' },
+] as Step[]);
+
+const notificationPreferencesLocally = (): Walk => ({
+  feature: 'F-046',
+  title: 'Choose what Komtru may tell you, and have the platform keep it',
+  target: 'app',
+  persona: 'buyer',
+  proves:
+    'NP1, the half of F-046 that has never existed on any device. The backend has had ' +
+    '`GET`/`PUT /notification-preferences` since M11 §4.4 and the Account rail has had a Notifications row that ' +
+    'opened a 404, so every account on Komtru has run on the defaults with no way to change one. The walk opens ' +
+    'the row, finds a matrix of categories by channels with every pair at its platform default, turns marketing ' +
+    'email off, saves, and then LEAVES THE SCREEN AND COMES BACK — where the switch is still off. That last part ' +
+    'is the feature: a screen can move a switch and say “Saved” having told the platform nothing, and only a ' +
+    'read after a reload distinguishes the two. The pairs that were not touched come back untouched, which is ' +
+    'the save sending one pair rather than the whole matrix. It also proves the two deliberate absences: ' +
+    'security is stated in prose rather than drawn as a switch that cannot move (M11 D2 makes it bypass ' +
+    'preferences entirely), and there is no in-app row, because that is the durable record the bell reads. ' +
+    'It does NOT prove that a notification is then actually withheld — that is the pipeline’s half, and reading ' +
+    'what was and was not sent needs an inbox this machine does not have (`MAILJET_SANDBOX=true`). Nor does it ' +
+    'exercise the 422 a SECURITY opt-out earns, because the screen never offers one to press.',
+  sideEffects: [
+    'Writes: one notification preference row for the `buyer` persona — MARKETING/EMAIL, opted out. ' +
+      '`pnpm local-check:seed` DELETES the persona’s preference rows before the next run, which is what puts ' +
+      'the matrix back to its defaults: absent means opted in (M11 §4.4), so there is nothing to restore, only ' +
+      'rows to remove.',
+    'No money, no trade, and no message sent. The walk changes what WOULD be sent, and sends nothing.',
+  ],
+  status: 'implemented',
+  steps: [...NOTIFICATION_PREFERENCES],
+  findings: [],
+});
+
+const onboardLogisticsLocally = (): Walk => ({
+  feature: 'F-065',
+  title: 'Onboard a logistics company, and its operator in the partner portal',
+  target: 'ops',
+  persona: 'trustops',
+  alsoAs: ['logistics'],
+  proves:
+    'A logistics company exists because a TrustOps admin made one, and a logistics operator can work in the ' +
+    'partner portal — the two halves of F-065, in one run. The console’s onboarding screen (which did not exist ' +
+    'when the staging record was written) creates a company that was not there a step earlier, around a point of ' +
+    'contact who has NO Komtru account, so the platform takes the INVITED branch: the console says it has written ' +
+    'to them, and the company’s own roster then says, in the platform’s words, that nobody can act for it until ' +
+    'that invitation is accepted. The portal half signs in a DIFFERENT company’s operator, which proves both ' +
+    'that the portal works and that it shows one company — theirs — and not the one this run just created. ' +
+    'It does NOT prove that the invitation EMAIL arrives: locally the backend posts to Mailjet in sandbox, which ' +
+    'accepts and discards, and the message is unreadable on this machine. The staging record of 2026-12-03 is ' +
+    'what proves that half, and the two records are complementary rather than either being complete. It also ' +
+    'does not prove the LINKED branch (a contact who already has a Komtru account), nor a role change or a ' +
+    'removal, which are permanent writes on a standing fixture that nothing needs.',
+  sideEffects: [
+    `Writes: one logistics company, "${ONBOARDED_COMPANY}", and one pending invitation on it. Both are DELETED ` +
+      'by `pnpm local-check:seed` before the next run — the walk itself deletes nothing, because deciding what ' +
+      'may be removed from a database is the seeder’s job.',
+    'Email: one invitation handed to Mailjet in SANDBOX, which accepts and discards it. Nobody is written to, ' +
+      'which is precisely what lets this walk press a button the staging walk will not — on staging ' +
+      '`MAILJET_SANDBOX=false` and the same press sends real mail to a real address.',
+    'Reads only in the partner portal: no invite is sent and no role is changed there.',
+    'No money, and no trade.',
+  ],
+  status: 'implemented',
+  steps: [...ONBOARD_A_COMPANY],
+  findings: [],
+});
+
 export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readonly<Record<string, Walk>> =>
   Object.freeze({
     'F-016': claimAHandleLocally(),
@@ -1933,7 +2428,13 @@ export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readon
 
     'F-031': inspectionExtensionLocally(stagingWalks),
 
+    'F-035': decideADisputeLocally(stagingWalks),
+
     'F-038': leaveAReviewLocally(stagingWalks),
+
+    'F-046': notificationPreferencesLocally(),
+
+    'F-065': onboardLogisticsLocally(),
 
     'F-060': parkHubApprovedLocally(),
 

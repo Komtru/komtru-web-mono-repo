@@ -76,8 +76,18 @@ export interface RateLimitSpec {
  * reveal on OP-27 exists to answer and a log of writes alone cannot answer it.
  */
 export type AdminActionSpec =
-  /** The caller must say why. The middleware answers 400 when the request carries no `reason`. */
-  | { name: string; reason: 'REQUIRED' }
+  /**
+   * The caller must say why. The middleware answers 400 when the request carries no reason.
+   *
+   * `member` names the body field the justification arrives in, for a route whose own vocabulary
+   * already has one — a dispute decision's `rationale`, which the reviewer types and the case
+   * record keeps. Without it such a route is UNCALLABLE: the middleware looks for `reason`, the
+   * body schema is strict and has no such field, so there is no request any client can send that
+   * the route accepts. That is not hypothetical — it is how `/admin/disputes/:id/decide` shipped,
+   * and F-035's local walk is what found it, by pressing the button. `assertRouteInvariants`
+   * refuses to start a process with that pairing broken, so it cannot happen again.
+   */
+  | { name: string; reason: 'REQUIRED'; member?: string }
   /**
    * A reason is recorded when the caller gives one and the request is not refused without one.
    *
@@ -90,7 +100,7 @@ export type AdminActionSpec =
    * exactly as it is for `'NONE'`. The difference from `'NONE'` is only that a reason the caller
    * does supply reaches the log instead of being dropped.
    */
-  | { name: string; reason: 'OPTIONAL'; because?: string }
+  | { name: string; reason: 'OPTIONAL'; because?: string; member?: string }
   /**
    * No reason is collected. Always right for a read — there is no body to carry one in — and on
    * a *mutating* route it is an opt-out, so `because` is mandatory there and the registry refuses
@@ -229,6 +239,28 @@ export function isCollectionSchema(schema: z.ZodType): boolean {
 }
 
 /** Throws one error naming every route that breaks a rule, so a boot failure is fixed in one pass. */
+/**
+ * Whether a request-body schema could carry `field` through to the handler.
+ *
+ * Three cases, and the middle one is the trap. A `strictObject` REFUSES an unknown key; a plain
+ * `object` silently STRIPS it, so the value is gone by the time `reasonFrom` reads the parsed body;
+ * only a `looseObject` (catchall `unknown`) lets one through unnamed. So "accepted" means the field
+ * is in the shape, or the schema keeps what it was not told about.
+ *
+ * Anything that is not a plain object schema — a union, a transform, a bare `unknown` — answers
+ * true. This check exists to catch a definite contradiction, not to police every schema shape, and
+ * refusing to boot over one it cannot read would be worse than the bug.
+ */
+function accepts(schema: z.ZodType, field: string): boolean {
+  const def = (schema as { def?: { type?: string; shape?: Record<string, unknown>; catchall?: unknown } })
+    .def;
+  if (def?.type !== 'object' || def.shape === undefined) return true;
+  if (field in def.shape) return true;
+  // No catchall at all is a stripping object; `never` is strict. Both lose the field.
+  const catchall = (def.catchall as { def?: { type?: string } } | undefined)?.def?.type;
+  return catchall !== undefined && catchall !== 'never';
+}
+
 export function assertRouteInvariants(routes: RouteDefinition[]): void {
   const problems: string[] = [];
   const seen = new Set<string>();
@@ -289,6 +321,21 @@ export function assertRouteInvariants(routes: RouteDefinition[]): void {
       problems.push(
         `${label}: a mutating admin route collects a reason (reason: 'REQUIRED') or says in "because" why it does not — an administrative change nobody has to justify is what the log exists to prevent`,
       );
+    }
+    // The pairing that `/admin/disputes/:id/decide` shipped broken: a route that demands a reason
+    // whose body cannot carry one is refused by its own middleware on every request, from every
+    // client, forever. Checked here rather than trusted to review, because the two halves live in
+    // different files and a 400 on a staff-only write is not something anybody runs into by accident.
+    if (route.adminAction && route.adminAction.reason !== 'NONE') {
+      const field = route.adminAction.member ?? 'reason';
+      const body = route.schema.body;
+      if (body !== undefined && !accepts(body, field)) {
+        problems.push(
+          `${label}: requires a reason in "${field}", but its body schema has no such field — ` +
+            'no client could ever satisfy it. Add the field, or name the one that carries the ' +
+            'justification with adminAction.member',
+        );
+      }
     }
     if (route.adminAction?.reason !== 'NONE' && route.adminAction && !MUTATING.includes(route.method)) {
       problems.push(

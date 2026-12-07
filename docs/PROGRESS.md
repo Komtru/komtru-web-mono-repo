@@ -7,11 +7,11 @@ behind it is [`BUILD_PLAN.md`](BUILD_PLAN.md). The unit of work is the feature, 
 thing in an app.
 
 ```
-MVP   █████████████████████·············  41/67   (61%)
-Total █████████████████·················  41/84   (49%)
+MVP   ██████████████████████············  44/67   (66%)
+Total ██████████████████················  44/84   (52%)
 ```
 
-26 MVP features left, 17 deferred past it.
+23 MVP features left, 17 deferred past it.
 
 ## Backend done, UI outstanding
 
@@ -31,13 +31,13 @@ None.
 | Fund & protect                          | 1    | 2     | 1        | 1         |
 | Fulfil & dispatch                       | 1    | 1     | 1        | 1         |
 | Deliver & inspect                       | 3    | 3     | 3        | 3         |
-| Issues & resolution                     | 2    | 7     | 2        | 7         |
+| Issues & resolution                     | 3    | 7     | 3        | 7         |
 | Complete & grow                         | 2    | 3     | 2        | 2         |
 | Sell on Komtru                          | 0    | 4     | 0        | 1         |
-| Account, trust & support                | 2    | 5     | 2        | 3         |
+| Account, trust & support                | 3    | 5     | 3        | 3         |
 | TrustOps console                        | 3    | 11    | 3        | 7         |
 | Park network                            | 3    | 5     | 3        | 5         |
-| Logistics partner                       | 0    | 2     | 0        | 2         |
+| Logistics partner                       | 1    | 2     | 1        | 2         |
 | Desktop & tablet journeys               | 0    | 8     | 0        | 6         |
 | Launch & assurance (not a user journey) | 5    | 10    | 5        | 8         |
 
@@ -48,15 +48,13 @@ None.
 | F-005   | Deterministic integration test suite                            | Platform (not a user journey)           | yes |
 | F-031   | Lifecycle exceptions: expiry, withdrawal and inspection updates | Issues & resolution                     | yes |
 | F-033   | Resolution execution: the return track                          | Issues & resolution                     | yes |
-| F-035   | Decide a dispute in TrustOps                                    | Issues & resolution                     | yes |
 | F-040   | Apply for merchant certification and have it reviewed           | Sell on Komtru                          | yes |
-| F-046   | Trust history, account and notification settings                | Account, trust & support                | yes |
 | F-052   | Fraud signals and restrictions                                  | TrustOps console                        | yes |
 | F-053   | Settlement operations, chargebacks and reconciliation           | TrustOps console                        | yes |
 | F-054   | Directory, roles, approvals and impersonation                   | TrustOps console                        | yes |
 | F-063   | Park fees, handover log, hub tools and stock count              | Park network                            | yes |
 | F-064   | Park network oversight in TrustOps                              | Park network                            | yes |
-| F-065   | Logistics companies, teams and the partner portal               | Logistics partner                       | yes |
+| F-066   | Ship through a logistics company                                | Logistics partner                       | yes |
 | F-067   | Desktop: arrive, home and discover                              | Desktop & tablet journeys               | yes |
 | F-068   | Desktop: propose, agree and fund                                | Desktop & tablet journeys               | yes |
 | F-069   | Desktop: fulfil, deliver, inspect and complete                  | Desktop & tablet journeys               | yes |
@@ -78,17 +76,14 @@ None.
 | F-031   | Lifecycle exceptions: expiry, withdrawal and inspection updates | Issues & resolution                     | yes |
 | F-033   | Resolution execution: the return track                          | Issues & resolution                     | yes |
 | F-034   | Resolution execution: replacement and mutual settlement         | Issues & resolution                     | yes |
-| F-035   | Decide a dispute in TrustOps                                    | Issues & resolution                     | yes |
 | F-036   | Return custody at a Park hub                                    | Issues & resolution                     | yes |
 | F-040   | Apply for merchant certification and have it reviewed           | Sell on Komtru                          | yes |
-| F-046   | Trust history, account and notification settings                | Account, trust & support                | yes |
 | F-052   | Fraud signals and restrictions                                  | TrustOps console                        | yes |
 | F-053   | Settlement operations, chargebacks and reconciliation           | TrustOps console                        | yes |
 | F-054   | Directory, roles, approvals and impersonation                   | TrustOps console                        | yes |
 | F-055   | Audit, compliance and the trust trail                           | TrustOps console                        | yes |
 | F-063   | Park fees, handover log, hub tools and stock count              | Park network                            | yes |
 | F-064   | Park network oversight in TrustOps                              | Park network                            | yes |
-| F-065   | Logistics companies, teams and the partner portal               | Logistics partner                       | yes |
 | F-066   | Ship through a logistics company                                | Logistics partner                       | yes |
 | F-067   | Desktop: arrive, home and discover                              | Desktop & tablet journeys               | yes |
 | F-068   | Desktop: propose, agree and fund                                | Desktop & tablet journeys               | yes |

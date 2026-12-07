@@ -177,6 +177,16 @@ await client.connect();
 const cached = { hash: undefined };
 
 /** persona id -> { userId, written: [], decided: [] } */
+/**
+ * The company F-065's walk onboards, cleared before every run.
+ *
+ * The walk's whole subject is the CREATION of a company from the console, so the company must not
+ * already exist — and `logistics_company_members_active_user_uidx` and the pending-invitation index
+ * would both refuse a second run otherwise. Named here, not in the walk, because the seeder is the
+ * only thing allowed to delete rows.
+ */
+const F065_COMPANY = 'Local Check Couriers';
+
 const report = new Map();
 const note = (id, half, line) => report.get(id)[half].push(line);
 
@@ -184,6 +194,15 @@ try {
   for (const persona of personas) await writeAccount(persona);
   await grantRoles();
   await attachCompanies();
+  // After the companies the personas own, before anything drives HTTP: F-065 creates this one
+  // through the console, so the run must start with it absent.
+  const removed = await resetOnboardedCompany();
+  if (removed) console.log(`\nCleared "${F065_COMPANY}" — F-065 onboards it through the console.`);
+  // F-046 turns a notification off through NP1 and reloads to prove the platform kept it. Absent
+  // means opted in (M11 §4.4), so clearing the rows is what puts the matrix back to its defaults
+  // and makes the walk's "it is on before, off after" assertion mean something on every run.
+  const cleared = await resetNotificationPreferences();
+  if (cleared > 0) console.log(`\nCleared ${cleared} notification preference row(s) — F-046 sets one.`);
   // The second half: states the platform decides, driven over HTTP as the persona. After the rows,
   // because every one of these needs an account that can sign in.
   for (const persona of personas) await decideIdentity(persona);
@@ -231,6 +250,32 @@ async function writeAccount(persona) {
   // not the level. Writing UNVERIFIED instead would block the account from trading at all and prove
   // a different thing entirely.
   const level = 'CONTACT_VERIFIED';
+
+  // F-065's fixture, and the only persona here the seeder REMOVES rather than creates. Onboarding a
+  // logistics company has two outcomes, and INVITED — the one that emails somebody to come and sign
+  // up — is only reachable when the point of contact has no Komtru account. Deleting rather than
+  // merely skipping matters: an account left behind by an earlier run would turn the next run's
+  // INVITED into a LINKED, and the walk would fail describing the wrong half of the product.
+  if (persona.localState?.account === 'none') {
+    await client.query('begin');
+    const found = await client.query(
+      `select u.id from identity.users u
+         join identity.user_emails e on e.user_id = u.id
+        where e.email_normal = $1 limit 1`,
+      [email.emailNormal],
+    );
+    const stale = found.rows[0]?.id;
+    if (stale) await client.query('delete from identity.users where id = $1', [stale]);
+    await client.query('commit');
+    note(
+      persona.id,
+      'written',
+      stale
+        ? 'account DELETED — F-065 needs a point of contact who has none'
+        : 'no account, by design — F-065 onboards a company around this address',
+    );
+    return;
+  }
 
   await client.query('begin');
   // BY EMAIL, not by handle. The handle used to be the key here, and it stopped being safe the
@@ -479,6 +524,43 @@ async function grantRoles() {
 }
 
 /** A logistics company and an INVITED membership, exactly as the staging provisioner writes them. */
+async function resetOnboardedCompany() {
+  await client.query('begin');
+  const found = await client.query(
+    'select id, is_default from logistics.logistics_companies where name = $1',
+    [F065_COMPANY],
+  );
+  const row = found.rows[0];
+  if (row) {
+    // Never the default: deleting that would break every walk that ships through a company.
+    if (row.is_default) throw new Error(`"${F065_COMPANY}" is the default company; refusing to delete it.`);
+    await client.query('delete from logistics.logistics_member_invitations where company_id = $1', [row.id]);
+    await client.query('delete from logistics.logistics_company_members where company_id = $1', [row.id]);
+    await client.query('delete from logistics.logistics_companies where id = $1', [row.id]);
+  }
+  await client.query('commit');
+  return row !== undefined;
+}
+
+/**
+ * Back to the defaults, for F-046's walk.
+ *
+ * There is nothing to put back here, only rows to remove: `getPreferences` returns every changeable
+ * pair with its EFFECTIVE value and an absent row means opted in, so deleting is how a persona is
+ * returned to the state a new account is in. Only the check's own personas are touched.
+ */
+async function resetNotificationPreferences() {
+  const ids = [...report.values()].map((entry) => entry.userId).filter(Boolean);
+  if (ids.length === 0) return 0;
+  await client.query('begin');
+  const done = await client.query(
+    'delete from notify.notification_preferences where user_id = any($1::uuid[])',
+    [ids],
+  );
+  await client.query('commit');
+  return done.rowCount ?? 0;
+}
+
 async function attachCompanies() {
   for (const persona of personas.filter((candidate) => candidate.logisticsCompany)) {
     const { name, role } = persona.logisticsCompany;
@@ -832,7 +914,11 @@ function printReport() {
     // record quotes this output, and "@stagingchecknohandle" would be a line claiming the opposite
     // of the fixture.
     const handleLabel =
-      persona.localState?.handle === 'unclaimed' ? 'no handle (F-016 claims one)' : `@${persona.username}`;
+      persona.localState?.account === 'none'
+        ? 'no account (F-065 invites this address)'
+        : persona.localState?.handle === 'unclaimed'
+          ? 'no handle (F-016 claims one)'
+          : `@${persona.username}`;
     console.log(`${persona.id} — ${handleLabel} (${persona.email})`);
     for (const line of entry.written) console.log(`  WRITTEN  ${line}`);
     for (const line of entry.decided) console.log(`  DECIDED  ${line}`);
