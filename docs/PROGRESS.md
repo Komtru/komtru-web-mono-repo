@@ -7,11 +7,11 @@ behind it is [`BUILD_PLAN.md`](BUILD_PLAN.md). The unit of work is the feature, 
 thing in an app.
 
 ```
-MVP   ████████████████████··············  39/67   (58%)
-Total ████████████████··················  39/84   (46%)
+MVP   ████████████████████··············  40/67   (60%)
+Total ████████████████··················  40/84   (48%)
 ```
 
-28 MVP features left, 17 deferred past it.
+27 MVP features left, 17 deferred past it.
 
 ## Backend done, UI outstanding
 
@@ -32,7 +32,7 @@ None.
 | Fulfil & dispatch                       | 1    | 1     | 1        | 1         |
 | Deliver & inspect                       | 3    | 3     | 3        | 3         |
 | Issues & resolution                     | 2    | 7     | 2        | 7         |
-| Complete & grow                         | 1    | 3     | 1        | 2         |
+| Complete & grow                         | 2    | 3     | 2        | 2         |
 | Sell on Komtru                          | 0    | 4     | 0        | 1         |
 | Account, trust & support                | 2    | 5     | 2        | 3         |
 | TrustOps console                        | 3    | 11    | 3        | 7         |
@@ -80,7 +80,6 @@ None.
 | F-034   | Resolution execution: replacement and mutual settlement         | Issues & resolution                     | yes |
 | F-035   | Decide a dispute in TrustOps                                    | Issues & resolution                     | yes |
 | F-036   | Return custody at a Park hub                                    | Issues & resolution                     | yes |
-| F-038   | Leave a review                                                  | Complete & grow                         | yes |
 | F-040   | Apply for merchant certification and have it reviewed           | Sell on Komtru                          | yes |
 | F-046   | Trust history, account and notification settings                | Account, trust & support                | yes |
 | F-052   | Fraud signals and restrictions                                  | TrustOps console                        | yes |
