@@ -24,7 +24,6 @@ import {
 import {
   ActionStack,
   Button,
-  LoadingScreen,
   NoteBanner,
   ReadyBanner,
   RiskBanner,
@@ -99,11 +98,7 @@ export function HandleScreen(): React.JSX.Element {
 
   if (settled !== null) return <Settled settled={settled} />;
   if (me.isPending) {
-    return (
-      <AccountPage header={<Header />}>
-        <LoadingScreen label="Loading your account" />
-      </AccountPage>
-    );
+    return <AccountPage header={<Header />} loading="Loading your account" />;
   }
   if (me.isError) {
     return (
