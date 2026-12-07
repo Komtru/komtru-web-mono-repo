@@ -88,6 +88,13 @@ export const BELL_ICON: React.ReactNode = (
 );
 
 export const ACCOUNT_ICONS: Record<AccountItemId, React.ReactNode> = {
+  // An `@`, which is what a handle is.
+  handle: (
+    <svg {...RAIL}>
+      <circle cx="12" cy="12" r="3.4" />
+      <path d="M15.4 8.6v4.6a2.8 2.8 0 0 0 4.1 2.4A8.5 8.5 0 1 0 16 19.6" />
+    </svg>
+  ),
   'personal-info': (
     <svg {...RAIL}>
       <circle cx="12" cy="8" r="3.2" />

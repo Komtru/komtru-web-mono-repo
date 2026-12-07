@@ -220,6 +220,11 @@ async function writeAccount(persona) {
   const phone = normalisePhone(persona.phone, 'GB');
   if (!phone) throw new Error(`${persona.id}: ${persona.phone} is not a valid number.`);
   const handle = persona.username.toLowerCase();
+  // F-016's fixture: an account that has NEVER had a handle, which is the state every account on
+  // the platform was in and the one the claim screen is for. It is reset on every run — the handle
+  // nulled and the history deleted — because §6.4 quarantines a released handle for 90 days, and a
+  // walk that could only run once a quarter is not a check.
+  const unclaimed = persona.localState?.handle === 'unclaimed';
   const unverified = persona.localState?.unverifiedContact;
   // An account with an unconfirmed contact is still CONTACT_VERIFIED as long as one channel is
   // proven: level 1 is "we can reach this person", and the F-084 card reads the per-channel facts,
@@ -228,9 +233,18 @@ async function writeAccount(persona) {
   const level = 'CONTACT_VERIFIED';
 
   await client.query('begin');
-  const existing = await client.query('select id, public_id from identity.users where username = $1', [
-    handle,
-  ]);
+  // BY EMAIL, not by handle. The handle used to be the key here, and it stopped being safe the
+  // moment F-016 gave the product a screen that changes one: a persona whose handle a walk had
+  // claimed or changed would not be found on the next run, and the seeder would quietly make a
+  // SECOND account with the same email. The email is the thing a persona actually is.
+  const existing = await client.query(
+    `select u.id, u.public_id
+       from identity.users u
+       join identity.user_emails e on e.user_id = u.id
+      where e.email_normal = $1
+      limit 1`,
+    [email.emailNormal],
+  );
   const userId = existing.rows[0]?.id ?? randomUUID();
   const publicId = existing.rows[0]?.public_id ?? generatePublicId();
   if (existing.rowCount === 0) {
@@ -238,8 +252,17 @@ async function writeAccount(persona) {
       `insert into identity.users (id, public_id, username, username_skeleton, username_set_at, status,
                                    verification_level, discoverable_by_username, terms_version, privacy_version,
                                    consent_recorded_at, registered_via)
-       values ($1,$2,$3,$4, now(), 'ACTIVE', $7, true, $5, $6, now(), 'local-check')`,
-      [userId, publicId, handle, skeleton(handle), termsVersion, privacyVersion, level],
+       values ($1,$2,$3,$4,$8, 'ACTIVE', $7, true, $5, $6, now(), 'local-check')`,
+      [
+        userId,
+        publicId,
+        unclaimed ? null : handle,
+        unclaimed ? null : skeleton(handle),
+        termsVersion,
+        privacyVersion,
+        level,
+        unclaimed ? null : new Date(),
+      ],
     );
   } else {
     // `verification_level` is deliberately NOT written here, in either direction.
@@ -255,6 +278,18 @@ async function writeAccount(persona) {
         where id = $1`,
       [userId, termsVersion, privacyVersion],
     );
+  }
+
+  if (unclaimed) {
+    // Back to having none, whatever the last run claimed, and with no history — so the handle it
+    // claims is free again rather than sitting out its 90-day quarantine.
+    await client.query(
+      `update identity.users
+          set username = null, username_skeleton = null, username_set_at = null, updated_at = now()
+        where id = $1`,
+      [userId],
+    );
+    await client.query('delete from identity.username_history where user_id = $1', [userId]);
   }
 
   await client.query(
@@ -326,7 +361,13 @@ async function writeAccount(persona) {
 
   await client.query('commit');
   report.get(persona.id).userId = userId;
-  note(persona.id, 'written', `account @${handle} (${publicId}), password, contacts`);
+  note(
+    persona.id,
+    'written',
+    unclaimed
+      ? `account (${publicId}) with NO handle, password, contacts — F-016's claim screen is what gives it one`
+      : `account @${handle} (${publicId}), password, contacts`,
+  );
   if (retired > 0) {
     note(
       persona.id,
@@ -787,7 +828,12 @@ function printReport() {
   console.log('');
   for (const persona of personas) {
     const entry = report.get(persona.id);
-    console.log(`${persona.id} — @${persona.username} (${persona.email})`);
+    // A persona whose handle is deliberately absent must not be printed as though it had one: a
+    // record quotes this output, and "@stagingchecknohandle" would be a line claiming the opposite
+    // of the fixture.
+    const handleLabel =
+      persona.localState?.handle === 'unclaimed' ? 'no handle (F-016 claims one)' : `@${persona.username}`;
+    console.log(`${persona.id} — ${handleLabel} (${persona.email})`);
     for (const line of entry.written) console.log(`  WRITTEN  ${line}`);
     for (const line of entry.decided) console.log(`  DECIDED  ${line}`);
   }

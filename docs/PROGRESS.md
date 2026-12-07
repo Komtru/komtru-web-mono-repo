@@ -7,11 +7,11 @@ behind it is [`BUILD_PLAN.md`](BUILD_PLAN.md). The unit of work is the feature, 
 thing in an app.
 
 ```
-MVP   ████████████████████··············  40/67   (60%)
-Total ████████████████··················  40/84   (48%)
+MVP   █████████████████████·············  41/67   (61%)
+Total █████████████████·················  41/84   (49%)
 ```
 
-27 MVP features left, 17 deferred past it.
+26 MVP features left, 17 deferred past it.
 
 ## Backend done, UI outstanding
 
@@ -25,7 +25,7 @@ None.
 | --------------------------------------- | ---- | ----- | -------- | --------- |
 | Platform (not a user journey)           | 9    | 10    | 9        | 10        |
 | Arrive & verify                         | 3    | 4     | 3        | 3         |
-| Home & discover                         | 1    | 2     | 1        | 2         |
+| Home & discover                         | 2    | 2     | 2        | 2         |
 | Propose & agree                         | 3    | 5     | 3        | 4         |
 | The trade workspace                     | 2    | 2     | 2        | 2         |
 | Fund & protect                          | 1    | 2     | 1        | 1         |
@@ -46,17 +46,18 @@ None.
 | Feature | Title                                                           | Journey                                 | MVP |
 | ------- | --------------------------------------------------------------- | --------------------------------------- | --- |
 | F-005   | Deterministic integration test suite                            | Platform (not a user journey)           | yes |
-| F-016   | View a seller's profile and Trust Passport                      | Home & discover                         | yes |
 | F-031   | Lifecycle exceptions: expiry, withdrawal and inspection updates | Issues & resolution                     | yes |
 | F-033   | Resolution execution: the return track                          | Issues & resolution                     | yes |
 | F-035   | Decide a dispute in TrustOps                                    | Issues & resolution                     | yes |
 | F-040   | Apply for merchant certification and have it reviewed           | Sell on Komtru                          | yes |
+| F-046   | Trust history, account and notification settings                | Account, trust & support                | yes |
 | F-052   | Fraud signals and restrictions                                  | TrustOps console                        | yes |
 | F-053   | Settlement operations, chargebacks and reconciliation           | TrustOps console                        | yes |
 | F-054   | Directory, roles, approvals and impersonation                   | TrustOps console                        | yes |
 | F-063   | Park fees, handover log, hub tools and stock count              | Park network                            | yes |
 | F-064   | Park network oversight in TrustOps                              | Park network                            | yes |
 | F-065   | Logistics companies, teams and the partner portal               | Logistics partner                       | yes |
+| F-067   | Desktop: arrive, home and discover                              | Desktop & tablet journeys               | yes |
 | F-068   | Desktop: propose, agree and fund                                | Desktop & tablet journeys               | yes |
 | F-069   | Desktop: fulfil, deliver, inspect and complete                  | Desktop & tablet journeys               | yes |
 | F-072   | Tablet: arrive, home, discover, propose and fund                | Desktop & tablet journeys               | yes |
@@ -73,7 +74,6 @@ None.
 | Feature | Title                                                           | Journey                                 | MVP |
 | ------- | --------------------------------------------------------------- | --------------------------------------- | --- |
 | F-005   | Deterministic integration test suite                            | Platform (not a user journey)           | yes |
-| F-016   | View a seller's profile and Trust Passport                      | Home & discover                         | yes |
 | F-021   | Hold a risky proposal for TrustOps review                       | Propose & agree                         | yes |
 | F-031   | Lifecycle exceptions: expiry, withdrawal and inspection updates | Issues & resolution                     | yes |
 | F-033   | Resolution execution: the return track                          | Issues & resolution                     | yes |

@@ -49,12 +49,12 @@ export const SIGN_IN: Readonly<Record<string, SignInProfile>> = Object.freeze({
   app: {
     path: '/login',
     submit: 'Log in',
-    identifier: (persona) => persona.username,
+    identifier: (persona) => (persona.signInWithEmail === true ? persona.email : persona.username),
   },
   ops: {
     path: '/sign-in',
     submit: 'Continue',
-    identifier: (persona) => persona.username,
+    identifier: (persona) => (persona.signInWithEmail === true ? persona.email : persona.username),
     mfa: { required: true, submit: 'Sign in' },
   },
   /**

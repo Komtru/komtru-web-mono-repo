@@ -175,6 +175,16 @@ describe('Account', () => {
     ]);
   });
 
+  it('holds Your handle, which is the only way into a Trust Passport URL (F-016)', () => {
+    const items = accountItemsFor(viewer(), links);
+    expect(items.find((item) => item.id === 'handle')).toMatchObject({
+      label: 'Your handle',
+      href: '/account/handle',
+    });
+    // Appended, not placed among D9's five: that order is the reference's and this row is not in it.
+    expect(labels(items).slice(0, 5)).not.toContain('Your handle');
+  });
+
   it('holds Payouts for anyone who has sold, merchant or not', () => {
     expect(labels(accountItemsFor(viewer(), links))).not.toContain('Payouts');
     expect(labels(accountItemsFor(viewer({ hasSold: true }), links))).toContain('Payouts');
