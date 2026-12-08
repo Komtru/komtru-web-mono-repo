@@ -529,6 +529,51 @@ export const WALKTHROUGHS: Readonly<Record<string, Walkthrough>> = {
       { waitFor: "text=PIN doesn't match" },
     ],
   },
+  // F-063 hub tools, the handover log and the count (T-174, T-206). Reads only, except that the count lives on
+  // the phone: M44 and M45 are reached by starting a count and scanning, which the app keeps in local storage.
+  PE1: { screen: 'PE1', persona: 'park-agent', scenario: 'with-trades', path: '/handovers' },
+  PA9: { screen: 'PA9', persona: 'park-agent', scenario: 'with-trades', path: '/hub' },
+  'SP-M30': {
+    screen: 'SP-M30',
+    persona: 'park-agent',
+    scenario: 'with-trades',
+    path: '/scan',
+    steps: [
+      { fill: 'role=textbox[name="Waybill or trade code"]', value: 'KMT-88213' },
+      { waitFor: 'text=matched' },
+    ],
+  },
+  'SP-M31': { screen: 'SP-M31', persona: 'park-agent', scenario: 'with-trades', path: '/shift' },
+  'SP-M32': { screen: 'SP-M32', persona: 'park-agent', scenario: 'with-trades', path: '/statement' },
+  'SP-M43': { screen: 'SP-M43', persona: 'park-agent', scenario: 'with-trades', path: '/count' },
+  'SP-M44': {
+    screen: 'SP-M44',
+    persona: 'park-agent',
+    scenario: 'with-trades',
+    path: '/count',
+    steps: [
+      { click: 'role=button[name="Start counting"]' },
+      { waitFor: 'text=0 of 3 found' },
+      { fill: 'role=textbox[name="Type a waybill or trade code"]', value: 'KMT-88213' },
+      { click: 'role=button[name="Add to the count"]' },
+      { waitFor: 'text=1 of 3 found' },
+    ],
+  },
+  'SP-M45': {
+    screen: 'SP-M45',
+    persona: 'park-agent',
+    scenario: 'with-trades',
+    path: '/count',
+    steps: [
+      { click: 'role=button[name="Start counting"]' },
+      { waitFor: 'text=0 of 3 found' },
+      { fill: 'role=textbox[name="Type a waybill or trade code"]', value: 'KMT-88213' },
+      { click: 'role=button[name="Add to the count"]' },
+      { waitFor: 'text=1 of 3 found' },
+      { click: 'role=button[name="Finish the count"]' },
+      { waitFor: 'text=Almost done' },
+    ],
+  },
 };
 
 /** The walk for a screen, or a message listing the ones that exist. */

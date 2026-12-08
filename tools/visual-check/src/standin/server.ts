@@ -47,6 +47,7 @@ import {
   PARK_PICKUP_PIN,
   PARK_PIN_REFUSAL,
   parkAgentEvents,
+  parkAgentHandovers,
   parkAgentFrozenArrival,
   parkAgentRelease,
   parkAgentHubs,
@@ -219,6 +220,12 @@ const ROUTES: readonly Route[] = [
     path: '/park/agent/parcels',
     kind: 'logistics',
     handle: (_identity, _params, query) => ({ status: 200, body: parkAgentParcels(query.get('status')) }),
+  },
+  {
+    method: 'GET',
+    path: '/park/agent/handovers',
+    kind: 'logistics',
+    handle: () => ({ status: 200, body: parkAgentHandovers() }),
   },
   {
     method: 'GET',
