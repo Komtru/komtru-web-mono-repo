@@ -207,6 +207,14 @@ const F065_COMPANY = 'Local Check Couriers';
  */
 const WALK_ADDRESS_LABELS = ['Local check Aba address', 'Local check Aba shop'];
 
+/**
+ * Paystack's own published test account, and the bank code it answers for. Declared up here with
+ * the other constants rather than beside `seedVerifiedPayoutAccount`, because the top-level run
+ * below calls that function long before a `const` further down the file is initialised.
+ */
+const TEST_BANK_CODE = '057';
+const TEST_ACCOUNT_NUMBER = '0000000000';
+
 const report = new Map();
 const note = (id, half, line) => report.get(id)[half].push(line);
 
@@ -232,6 +240,7 @@ try {
   // because every one of these needs an account that can sign in.
   for (const persona of personas) await decideIdentity(persona);
   for (const persona of personas) await grantMerchant(persona);
+  for (const persona of personas) await resetMerchantApplicant(persona);
   for (const persona of personas) await seedParkAgent(persona);
   printReport();
 } catch (error) {
@@ -837,6 +846,148 @@ async function grantMerchant(persona) {
     persona.id,
     'written',
     'ACTIVE MERCHANT capability — the end state of an approved application, not an application driven',
+  );
+}
+
+/**
+ * Puts an applicant back to "never applied", which is what F-040's walk needs to be re-runnable.
+ *
+ * The inverse of `grantMerchant`, and the reason it exists: `merchant: true` writes the END STATE
+ * of an approved application, and LOCAL.md says plainly that nothing about the APPLICATION is
+ * proven by it. This persona is the one the application is actually DRIVEN on, so everything an
+ * earlier run earned has to go, or the second run opens on a certified account with nothing to do.
+ *
+ * It removes three things, all of them this persona's own:
+ *
+ *  - the MERCHANT capability, so `Live.tsx` says "You’re not a merchant yet" again;
+ *  - the application, its documents and its event log, so `GET /merchant/applications/me` is null
+ *    and the flow starts at SO1 rather than resuming a draft;
+ *  - the payout accounts, because the payout step is part of the application and a resolved
+ *    account left behind would skip the half that waits on the bank.
+ *
+ * The identity level is deliberately NOT touched: level 2 is what the platform decided and
+ * `decideIdentity` never lowers one. Certification sits on top of it.
+ */
+async function resetMerchantApplicant(persona) {
+  if (persona.localState?.merchantApplicant !== true) return;
+  const userId = report.get(persona.id).userId;
+  await client.query('begin');
+  await client.query(
+    "delete from identity.user_capabilities where user_id = $1 and capability = 'MERCHANT'",
+    [userId],
+  );
+  // Badges BEFORE the profile they hang off: `merchant_badges_user_id_merchant_profiles_user_id_fk`
+  // is a real FK inside the schema, and an approved run leaves one badge behind.
+  await client.query('delete from merchant.merchant_badges where user_id = $1', [userId]);
+  await client.query('delete from merchant.merchant_profiles where user_id = $1', [userId]);
+  const apps = await client.query('select id from merchant.merchant_applications where user_id = $1', [
+    userId,
+  ]);
+  const ids = apps.rows.map((row) => row.id);
+  if (ids.length > 0) {
+    await client.query(
+      'delete from merchant.merchant_application_documents where application_id = any($1::uuid[])',
+      [ids],
+    );
+    // The event log is APPEND-ONLY (`komtru_append_only`, KT001 for everybody, the owner
+    // included). The trigger is right and is not being argued with: it stops the PRODUCT from
+    // editing its own audit trail. A local fixture reset is the one thing outside that promise,
+    // and without it the SECOND run of F-040 cannot start at all — the first run's application is
+    // still on the account, and the walk's whole premise is one that has never applied.
+    //
+    // `SET LOCAL`, which is the pattern the backend's own integration tests already use for these
+    // guards (`merchant/review.service.int.test.ts`, `ledger/refund.int.test.ts`). It is scoped to
+    // this transaction and reverts at COMMIT, so unlike `ALTER TABLE … DISABLE TRIGGER` it cannot
+    // leave a trigger switched off behind it — which is the state `tools/migration-safety` exists
+    // to catch, and which this must never become a source of. The owner allowed it on 2026-12-08.
+    await client.query('set local session_replication_role = replica');
+    await client.query(
+      'delete from merchant.merchant_application_events where application_id = any($1::uuid[])',
+      [ids],
+    );
+    await client.query('set local session_replication_role = default');
+    await client.query('delete from merchant.merchant_applications where id = any($1::uuid[])', [ids]);
+  }
+  // DISABLED, not deleted. `komtru_no_delete` forbids removing a payout account at all, and the
+  // platform's own retirement is exactly this: `guard_payout_account` allows PENDING/VERIFIED/FAILED
+  // to move to DISABLED and nothing else. `is_default` goes in the same statement because a check
+  // constraint refuses a default that is not VERIFIED. A disabled row is invisible to the API and
+  // does not hold the one-live-account index, so the next run adds its own.
+  const payouts = await client.query(
+    `update ledger.payout_accounts
+        set status = 'DISABLED', disabled_at = now(), is_default = false, updated_at = now()
+      where user_id = $1 and status in ('PENDING_VERIFICATION', 'VERIFIED', 'FAILED')`,
+    [userId],
+  );
+  await client.query('commit');
+  note(
+    persona.id,
+    'written',
+    `reset to "never applied" — MERCHANT capability, ${ids.length} application(s) removed and ` +
+      `${payouts.rowCount ?? 0} payout account(s) retired, so F-040 can apply from the start`,
+  );
+  await seedVerifiedPayoutAccount(persona);
+}
+
+/**
+ * A VERIFIED payout account, mostly DECIDED and deliberately part WRITTEN — the one fixture in this
+ * file that exists because an external provider refuses, not because the path is unbuilt.
+ *
+ * SO4 will not let a merchant application be sent until a payout account is VERIFIED, and
+ * `verifyPayoutAccount` only reaches VERIFIED after `createTransferRecipient` answers. On this
+ * laptop Paystack answers that call 403 — "Sorry, We can't make the transfer to this recipient at
+ * the moment" — for every test account and bank tried, because transfers are not enabled on the
+ * business behind this test key. The name RESOLVES; it is the recipient that is refused. So the
+ * account stays PENDING_VERIFICATION for ever, the screen says "Checking with your bank", and
+ * F-040 cannot be walked past step four by anybody on this machine.
+ *
+ * What is split, exactly:
+ *   DECIDED — the row itself. It is added through `POST /v1/me/payout-accounts` as the persona, so
+ *             the encryption, the HMAC de-duplication key, the mask and the bank-code check against
+ *             the platform's own bank list are all the platform's work, and the verify job is
+ *             genuinely queued.
+ *   WRITTEN — the three columns the refused provider call would have filled: `account_name`,
+ *             `provider_recipient_id` and `verified_at`, plus the status they carry. Nothing else.
+ *
+ * The recipient id is marked as a fixture in its own text rather than made to look like Paystack's
+ * `RCP_…`, because a payout dispatched against it would fail at the provider and the reader of that
+ * failure should be able to see why at a glance. No walk pays anything out.
+ */
+async function seedVerifiedPayoutAccount(persona) {
+  let added;
+  try {
+    const token = await sessionFor(persona);
+    added = await api(
+      'POST',
+      '/v1/me/payout-accounts',
+      { bankCode: TEST_BANK_CODE, accountNumber: TEST_ACCOUNT_NUMBER },
+      token,
+    );
+  } catch (error) {
+    note(persona.id, 'written', `SKIPPED the payout account: ${error.message}`);
+    return;
+  }
+  const done = await client.query(
+    `update ledger.payout_accounts
+        set status = 'VERIFIED', account_name = $2, provider_recipient_id = $3,
+            verified_at = now(), is_default = true, updated_at = now()
+      where id = $1 and status = 'PENDING_VERIFICATION'`,
+    [added.id, persona.displayName, 'RCP_LOCAL_CHECK_FIXTURE_NOT_A_PAYSTACK_RECIPIENT'],
+  );
+  note(
+    persona.id,
+    'decided',
+    `payout account added through POST /v1/me/payout-accounts — the platform encrypted, hashed, ` +
+      `masked (${added.accountNumberMasked}) and checked the bank code`,
+  );
+  note(
+    persona.id,
+    'written',
+    done.rowCount === 1
+      ? 'that account marked VERIFIED, with the account name and recipient id the provider call ' +
+          'would have filled. Paystack answers createTransferRecipient 403 on this key, so SO4 ' +
+          'could never be passed otherwise — see the F-040 record'
+      : 'the payout account was NOT marked verified: it was no longer pending when this ran',
   );
 }
 

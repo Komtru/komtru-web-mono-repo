@@ -128,6 +128,16 @@ export interface Persona {
     identity?: 'IDENTITY_VERIFIED';
     /** Give the account an ACTIVE MERCHANT capability and a certified storefront. */
     merchant?: boolean;
+    /**
+     * The opposite of `merchant`, and the state a real applicant is in: the seeder CLEARS any
+     * MERCHANT capability, any merchant application and any payout account on this persona, so
+     * F-040's walk starts from "never applied" on every run.
+     *
+     * It is a reset rather than a grant, which is why it is its own flag. `merchant: true` writes
+     * the END STATE of an approved application and LOCAL.md is explicit that nothing about the
+     * APPLICATION is proven by it. This is the fixture that lets a walk prove it instead.
+     */
+    merchantApplicant?: boolean;
     /** Leave a contact deliberately unconfirmed, which is the state F-084's email/phone steps need. */
     unverifiedContact?: 'phone' | 'email';
     /**
@@ -280,7 +290,9 @@ export const PERSONAS: readonly Persona[] = Object.freeze([
     // SUPER_ADMIN, OPERATIONS_ADMIN and PARK_OPERATIONS, and PARK_OPERATIONS is the narrowest.
     // `logistics.manage` (F-065's console half) is held by SUPER_ADMIN, OPERATIONS_ADMIN and
     // LOGISTICS_OPERATOR, and LOGISTICS_OPERATOR is likewise the narrowest of the three.
-    localStaffRoles: ['PARK_OPERATIONS', 'LOGISTICS_OPERATOR'],
+    // `KYC_ANALYST` is likewise the narrowest holder of `merchant.application.view` and
+    // `.decide` (F-040's console half); the other two are SUPER_ADMIN and OPERATIONS_ADMIN.
+    localStaffRoles: ['PARK_OPERATIONS', 'LOGISTICS_OPERATOR', 'KYC_ANALYST'],
     authenticator: true,
   },
   {
@@ -345,6 +357,26 @@ export const PERSONAS: readonly Persona[] = Object.freeze([
     localOnly: true,
     // The whole point. See `account: 'none'`.
     localState: { account: 'none' },
+  },
+  {
+    id: 'applicant',
+    username: 'localcheckapplicant',
+    email: inbox('applicant', 'oy689psi8rnsyirehuagx7vgre'),
+    phone: `${SAFE_PHONE_PREFIX}110`,
+    displayName: 'Local Check Applicant',
+    app: 'app',
+    role: 'Identity-verified, and NOT a merchant: the account F-040 applies for certification on.',
+    provisioned: false,
+    localOnly: true,
+    // Level 2 and no capability, which is exactly the state a real applicant is in.
+    //
+    // It needs its OWN account rather than reusing one. `merchant` already holds the capability, so
+    // nothing could be applied for on it; and granting it to `seller` would quietly break F-082,
+    // whose whole subject is the ₦2,000,000 daily cap that `sellLimitFor` lifts for an ACTIVE
+    // MERCHANT. The certification itself sits ON TOP of level 2
+    // (`merchant/domain/evidence.ts`), so the identity half is a prerequisite and not decoration —
+    // `Start.tsx` draws "Verify your ID first" and refuses to begin without it.
+    localState: { identity: 'IDENTITY_VERIFIED', merchantApplicant: true },
   },
   {
     id: 'parkagent',

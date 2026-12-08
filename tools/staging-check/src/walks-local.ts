@@ -2891,6 +2891,366 @@ const shipThroughACompanyLocally = (stagingWalks: Readonly<Record<string, Walk>>
   };
 };
 
+// ---------------------------------------------------------------------------------------------
+// F-040 — merchant certification: applying for it, and a reviewer granting it
+// ---------------------------------------------------------------------------------------------
+
+/** The business this run applies as. The queue row, the case and the applicant all name it. */
+const APPLICANT_BUSINESS = 'Local Check Trading Co';
+
+/** A registration number in the shape SO3's own placeholder asks for, spaced as a person types it. */
+const CAC_NUMBER_TYPED = 'RC 1487001';
+
+/** The same number as the PLATFORM keeps it: it closes the space up before storing it. */
+const CAC_NUMBER = 'RC1487001';
+
+/**
+ * SO1–SO4 and M2: an account that has never applied sends a merchant application.
+ *
+ * The `merchant` persona's ACTIVE MERCHANT capability is WRITTEN by the seeder, and LOCAL.md says
+ * in as many words that "nothing about the APPLICATION is proven by them". This is the run that
+ * drives it, on an account of its own — `applicant`, which the seeder puts back to "never applied"
+ * every time, so the walk starts at SO1 rather than resuming somebody else's draft.
+ *
+ * It applies on a SEPARATE persona deliberately. `merchant` already holds the capability, so there
+ * would be nothing to apply for; and certifying `seller` would quietly break F-082, whose whole
+ * subject is the ₦2,000,000 daily cap that an ACTIVE MERCHANT lifts.
+ *
+ * The identity half is a real prerequisite, not decoration: §6.3 puts certification on top of
+ * level 2, SO1 draws "Verify your ID first" and the application cannot be sent without it, and
+ * this persona reached level 2 the honest way — a NIN and a liveness check the platform's own jobs
+ * decided. The walk asserts the screen agrees rather than assuming it.
+ */
+const APPLY_FOR_CERTIFICATION: readonly Step[] = Object.freeze([
+  // ---- M2, on an account that has never applied ----------------------------------------------
+  { go: '/account/verification/merchant', as: 'the applicant opens merchant verification (M2)' },
+  { expectText: 'Merchant verification' },
+  {
+    expectText: 'Your business isn’t verified yet',
+    as: 'and the platform says so — this account has never applied, which the seeder guarantees',
+  },
+  {
+    expectText: 'Until you are a merchant, the amount you can transact as a default seller is limited.',
+    as: 'the screen says what certification is FOR before offering it',
+  },
+  { expectNoText: 'See your merchant status', as: 'there is no status to see yet' },
+  { expectNoText: 'With our team', as: 'and nothing of this account’s is with anybody' },
+  { shot: 'F-040-M2-never-applied' },
+  { click: 'link:Start merchant verification' },
+
+  // ---- SO1: the business ---------------------------------------------------------------------
+  { expectText: 'Your business', as: 'SO1, the first of four steps' },
+  {
+    expectText: 'Identity already verified',
+    as: 'the §6.3 prerequisite is MET, and met by a level the platform itself granted',
+  },
+  {
+    expectNoText: 'Verify your ID first',
+    as: 'so the screen never asks for the ID check again — the one thing that would stop this flow dead',
+  },
+  { fill: 'label:Business or shop name', value: APPLICANT_BUSINESS },
+  { fill: 'label:Registered address', value: '7 Local Check Way' },
+  { select: 'label:State', option: 'Lagos' },
+  { select: 'label:City', option: 'Ikeja', as: 'from the platform’s own catalogue, not typed' },
+  { shot: 'F-040-SO1-business' },
+  { click: 'button:Continue to category' },
+
+  // ---- SO2: what they sell -------------------------------------------------------------------
+  { expectText: 'What you sell', as: 'SO2' },
+  {
+    expectText: 'This decides the inspection window and refund terms buyers see on your listings',
+    as: 'the choice is told what it decides, because it is not a preference',
+  },
+  {
+    click: 'button:Electronics 48h inspection standard',
+    as: 'choose a category — the tile names the standard it carries',
+  },
+  { shot: 'F-040-SO2-category' },
+  { click: 'button:Continue to verification' },
+
+  // ---- SO3: the registration and its three documents -----------------------------------------
+  { expectText: 'Business verification', as: 'SO3' },
+  {
+    expectText:
+      'All three are required before you can send your application. A person checks them before any Verified Merchant badge is given.',
+    as: 'and the screen is explicit that a HUMAN reads them',
+  },
+  {
+    fill: 'label:CAC registration number',
+    value: CAC_NUMBER_TYPED,
+    as: 'typed with the space the placeholder shows',
+  },
+  {
+    upload: 'section[aria-label="CAC certificate"] input[type="file"]',
+    file: 'staging-check-document.png',
+    as: 'the CAC certificate',
+  },
+  {
+    upload: 'section[aria-label="CAC status report or memorandum"] input[type="file"]',
+    file: 'staging-check-document.png',
+    as: 'the status report',
+  },
+  {
+    upload: 'section[aria-label="Proprietor or director ID"] input[type="file"]',
+    file: 'staging-check-document.png',
+    as: 'and the director’s ID — three real uploads through the files module, as KYC files',
+  },
+  { expectText: 'Attached. Tap to replace it', as: 'the platform took them' },
+  { shot: 'F-040-SO3-documents' },
+  {
+    pause: 6_000,
+    as: 'let the files finish: finalize answers 202 and the worker is a moment behind it (see F-061)',
+  },
+  { click: 'button:Continue to payout account' },
+
+  // ---- SO4: the payout account --------------------------------------------------------------
+  //
+  // The one step of F-040 this run does not drive itself, and the reason is the payment provider
+  // rather than the product: Paystack answers `createTransferRecipient` 403 on this key, so
+  // `verifyPayoutAccount` never reaches VERIFIED, the screen says "Checking with your bank" for
+  // ever, and NOBODY on this laptop can pass step four. The seeder therefore adds the account
+  // through the platform's own endpoint and writes only the three columns the refused call would
+  // have filled. See `seedVerifiedPayoutAccount`, and the findings below.
+  { expectText: 'Payout Account', as: 'SO4, the last step' },
+  {
+    expectText:
+      'Must match your verified name — this is what keeps payouts from being redirected if your account is ever compromised.',
+    as: 'the name-match rule, stated on the screen (what enforces it is in the findings)',
+  },
+  {
+    expectText: 'Pay into',
+    as: 'a confirmed account is offered to pay into, which an unresolved one never is',
+  },
+  { expectText: 'Zenith Bank', as: 'under its bank’s name' },
+  {
+    expectNoText: 'Checking with your bank',
+    as: 'the screen is not waiting on a bank',
+  },
+  {
+    expectNoText: 'Add a bank account',
+    as: 'nor asking for one — so the application can be sent, which is what this step gates',
+  },
+  { shot: 'F-040-SO4-payout' },
+  { click: 'button:Confirm payout account', as: 'which is also the press that SENDS the application' },
+
+  // ---- M2 again: with our team ---------------------------------------------------------------
+  {
+    expectText: 'With our team',
+    as: 'the application is SUBMITTED, and the applicant is told where it is',
+  },
+  {
+    expectText: 'The application can’t be changed while it is being reviewed.',
+    as: 'and that it is out of their hands now',
+  },
+  {
+    expectText: CAC_NUMBER,
+    as: `the registration is on the status list, and NORMALISED — "${CAC_NUMBER_TYPED}" was typed and "${CAC_NUMBER}" is kept`,
+  },
+  { expectNoText: 'Start merchant verification', as: 'there is nothing left to start' },
+  {
+    expectNoText: 'You’re a verified merchant',
+    as: 'and certification is NOT automatic — nothing has been granted',
+  },
+  { shot: 'F-040-M2-in-review' },
+] as Step[]);
+
+/**
+ * OP-61: a reviewer takes the case and certifies the account.
+ *
+ * The decision is the feature's other half and it is a staff one — "a human decides, always" is the
+ * console's own divider. Nothing here is a shortcut: the queue is the real queue, the case is the
+ * one this run submitted, ownership has to be taken before anything can be decided, and the
+ * approval needs both a reason and a cited policy before the button will fire. Both go to the Trust
+ * Trail and the admin action log.
+ *
+ * The reviewer is `trustops` holding **KYC_ANALYST**, the narrowest of the three roles carrying
+ * `merchant.application.view` and `.decide` (the others are SUPER_ADMIN and OPERATIONS_ADMIN). The
+ * two refusal screens are asserted ABSENT, which is the only way to tell the role is doing the work
+ * rather than the console being lax about it.
+ */
+const TRUSTOPS_CERTIFIES: readonly Step[] = Object.freeze([
+  { go: '/merchant-applications', actor: 'trustops', as: 'the reviewer opens the queue (OP-61)' },
+  { expectText: 'Merchant Applications', actor: 'trustops' },
+  {
+    expectNoText: 'Merchant applications are not part of your role',
+    actor: 'trustops',
+    as: 'KYC_ANALYST really does hold merchant.application.view',
+  },
+  {
+    expectText: APPLICANT_BUSINESS,
+    actor: 'trustops',
+    as: 'and this run’s application is waiting, under the name the applicant typed minutes ago',
+  },
+  { shot: 'F-040-OP-61-queue', actor: 'trustops' },
+
+  {
+    click: `a[aria-label^="Review ${APPLICANT_BUSINESS}"]`,
+    actor: 'trustops',
+    as: 'open the case — the row is named for its business and its case number, which no walk can know',
+  },
+  { expectText: 'Merchant application', actor: 'trustops' },
+  {
+    expectNoText: 'This application is not part of your role',
+    actor: 'trustops',
+    as: 'the case itself opens for this role too',
+  },
+  {
+    expectText: CAC_NUMBER,
+    actor: 'trustops',
+    as: 'the reviewer reads the number this run entered, not a fixture',
+  },
+  {
+    expectText: '7 Local Check Way',
+    actor: 'trustops',
+    as: 'and the address with it — the application crossed the apps intact',
+  },
+  { shot: 'F-040-OP-61-case', actor: 'trustops' },
+
+  {
+    expectText: 'Nobody owns this application yet. Take it to decide it.',
+    actor: 'trustops',
+    as: 'nothing may be decided by somebody who has not taken the case',
+  },
+  { expectNoText: 'Record decision', actor: 'trustops', as: 'so there is no decision to record yet' },
+  { click: 'button:Take this application', actor: 'trustops' },
+  {
+    expectNoText: 'Your role can read merchant applications but not decide them.',
+    actor: 'trustops',
+    as: 'KYC_ANALYST holds .decide as well as .view',
+  },
+  { expectText: 'Your decision', actor: 'trustops', as: 'and the panel is now theirs' },
+
+  { click: 'radio:Approve', actor: 'trustops', as: 'the outcome' },
+  {
+    expectText: 'Certifies this account in one step',
+    actor: 'trustops',
+    as: 'the console says what approving will do before it is done',
+  },
+  {
+    fill: 'label:Reason',
+    value: 'Local check: CAC number and all three documents present and consistent with the account.',
+    actor: 'trustops',
+  },
+  {
+    fill: 'label:Policy cited',
+    value: 'Design §6.3, trade roles and certification',
+    actor: 'trustops',
+    as: 'a decision with no policy cited cannot be recorded — the button stays disabled without it',
+  },
+  { shot: 'F-040-OP-61-decision', actor: 'trustops' },
+  { click: 'button:Record decision', actor: 'trustops' },
+  { expectText: 'Decision recorded', actor: 'trustops', as: 'the platform took it' },
+  {
+    expectText: 'Design §6.3, trade roles and certification',
+    actor: 'trustops',
+    as: 'and the case now carries the policy this reviewer cited, which is the point of citing one',
+  },
+  { shot: 'F-040-OP-61-decided', actor: 'trustops' },
+] as Step[]);
+
+/** SO5 and M2: the applicant is a merchant, because a person said so. */
+const THE_APPLICANT_IS_A_MERCHANT: readonly Step[] = Object.freeze([
+  { go: '/account/verification/merchant', as: 'the applicant looks again' },
+  {
+    expectText: 'See your merchant status',
+    as: 'M2 has changed, and only the staff decision could have changed it',
+  },
+  { expectNoText: 'With our team', as: 'it is no longer with anybody' },
+  { shot: 'F-040-M2-approved' },
+
+  { click: 'link:See your merchant status' },
+  {
+    expectText: 'You’re a verified merchant',
+    as: 'SO5 — the capability is ACTIVE, earned by an application this run actually made',
+  },
+  {
+    expectNoText: 'You’re not a merchant yet',
+    as: 'and the screen that was true ten minutes ago is gone',
+  },
+  { shot: 'F-040-SO5-verified' },
+] as Step[]);
+
+const certifyAMerchantLocally = (): Walk => ({
+  feature: 'F-040',
+  title: 'Apply for merchant certification, and have a reviewer grant it',
+  target: 'app',
+  persona: 'applicant',
+  alsoAs: ['trustops'],
+  proves:
+    'An account that has never applied becomes a certified merchant by applying — the whole of F-040 in one ' +
+    'run, and the first time anything in this repository has driven a merchant APPLICATION rather than ' +
+    'writing its end state. LOCAL.md asks for exactly this: the `merchant` persona’s capability is WRITTEN ' +
+    'by the seeder, and the file says plainly that "nothing about the APPLICATION is proven by them". ' +
+    'The applicant walks SO1 to SO4 — the business, the category and the inspection standard it carries, the ' +
+    'CAC number with three real uploads, and the payout account SO4 will not send an application without — ' +
+    'and the press that chooses the account is the same one that sends it. M2 then says it is with the team ' +
+    'and refuses to be changed, and says nothing about a badge. ' +
+    'A reviewer holding KYC_ANALYST — the narrowest role carrying `merchant.application.view` and `.decide` ' +
+    '— finds it in the real queue under the name the applicant typed, reads the number and the address back, ' +
+    'takes the case (nothing can be decided before that, which the walk asserts both ways), and approves it ' +
+    'with a reason and a cited policy, neither of which the button will fire without. The applicant’s own ' +
+    'screen then says "You’re a verified merchant". The certification is therefore DECIDED by the platform ' +
+    'on a staff instruction, never asserted by a seeder. ' +
+    'The identity prerequisite is satisfied rather than bypassed: §6.3 puts certification on top of level 2, ' +
+    'and this persona reached level 2 the way `seller` does — a NIN and a liveness check the platform’s own ' +
+    'jobs decided. SO1 is asserted to say "Identity already verified" and NOT "Verify your ID first". ' +
+    'It does NOT prove: that a payout account can be ADDED. That is F-037’s feature, and it cannot be ' +
+    'driven on this laptop at all — Paystack answers `createTransferRecipient` 403 for every test account ' +
+    'tried, so `verifyPayoutAccount` never reaches VERIFIED and SO4 says "Checking with your bank" for ' +
+    'ever. The seeder adds the account through the platform’s own endpoint and writes ONLY the three ' +
+    'columns that refused call would have filled; everything else about the row is the platform’s. ' +
+    'Nor does it prove: the CHANGES_REQUESTED or REJECTED branches (each one ends or rewinds the ' +
+    'application, and this run needs the one that certifies); that a document is READ, since all three ' +
+    'uploads are the same placeholder image and no criterion inspects them; the storefront and the Trust ' +
+    'Passport badge that approval also creates, which belong to F-041 and F-043; or anything about a real ' +
+    'CAC registry, which Komtru does not call.',
+  sideEffects: [
+    'Writes: one merchant application on the `applicant` persona, carried to APPROVED, with its three ' +
+      'documents, its event log, a merchant profile, a badge and an ACTIVE MERCHANT capability. ' +
+      '`pnpm local-check:seed` removes all of it before the next run — the walk itself deletes nothing, ' +
+      'because deciding what may leave the database is the seeder’s job and not a walk’s.',
+    'Writes: nothing about the payout account — the SEEDER makes that, before the walk starts, against the ' +
+      'payment provider’s own published test account number. No real account is named and no money moves.',
+    'Writes: one admin action log entry and one Trust Trail entry for the approval, carrying the reason and ' +
+      'the policy the reviewer cited. Those are the record of a staff decision, and are deliberately kept.',
+    'The `merchant` persona is untouched, and so is `seller`: this walk applies on an account of its own ' +
+      'precisely so that F-082’s daily-cap fixture goes on meaning what it means.',
+    'No trade, and no money.',
+  ],
+  status: 'implemented',
+  steps: [...APPLY_FOR_CERTIFICATION, ...TRUSTOPS_CERTIFIES, ...THE_APPLICANT_IS_A_MERCHANT],
+  findings: [
+    'SO4 CANNOT BE PASSED on this laptop, and the cause is the payment provider rather than Komtru. ' +
+      '`verifyPayoutAccount` resolves the account name, reads the name-match verdict and then calls ' +
+      '`createTransferRecipient`, which Paystack answers 403 — "Sorry, We can’t make the transfer to this ' +
+      'recipient at the moment" — for 0000000000/057, 0000000000/044 and every other test pair tried ' +
+      'directly against the API with this key. The call that fails is the RECIPIENT one; the name resolves ' +
+      'fine. So the account stays PENDING_VERIFICATION, SO4 draws "Checking with your bank" and never ' +
+      'leaves it, and the merchant application can never be sent. It is a Paystack business setting — ' +
+      'transfers are not enabled behind this test key — and not a line of code here, but it stops F-037 ' +
+      'dead locally, and it would stop F-040 dead on any deployment whose Paystack business is in the same ' +
+      'state. Worth confirming on staging before F-040 is called released.',
+    'A retry storm sits behind that 403. The verify job THROWS rather than failing the account — rightly, ' +
+      'because an outage must be retried — so BullMQ re-runs it, and the retry calls `bank.resolve` again, ' +
+      'which Paystack then answers 429. The worker log for one run of this walk holds six provider ' +
+      'failures for one account: three 403s on the recipient and three 429s on the resolve behind them. ' +
+      'Nothing on any screen says so; the applicant sees "Checking with your bank" and waits.',
+    'The name-match promise on SO4 is kept only when there is something to match against. The screen says ' +
+      '"Must match your verified name", and `verifyPayoutAccount` does refuse a MISMATCH — but only when ' +
+      '`readNameMatch` finds a verdict on record. For a first-time applicant there is none, and the ' +
+      'account is then accepted on the provider’s resolution alone, which is what the owner decided. The ' +
+      'sentence is stronger than the rule for exactly the people most likely to read it.',
+    'HARNESS, fixed in this branch: `guardFunding` installed its route with `void page.route(...)`, and an ' +
+      'un-handled rejection there kills the process. It fires only when the page has gone — which on this ' +
+      'runner means the browser is closing because the run ALREADY failed — so Node killed the process ' +
+      'while the real error was still unwinding, and nothing was written at all. The first run of this ' +
+      'walk printed "page.route: Target page, context or browser has been closed" and left an empty record ' +
+      'directory; the actual message, once the rejection was caught, was that ' +
+      'KOMTRU_STAGING_CHECK_PASSWORD had not been exported. The guard now records an install failure as a ' +
+      'refusal while the page is still open, and stays quiet once it is not.',
+  ],
+});
+
 export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readonly<Record<string, Walk>> =>
   Object.freeze({
     'F-016': claimAHandleLocally(),
@@ -2902,6 +3262,8 @@ export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readon
     'F-035': decideADisputeLocally(stagingWalks),
 
     'F-038': leaveAReviewLocally(stagingWalks),
+
+    'F-040': certifyAMerchantLocally(),
 
     'F-046': notificationPreferencesLocally(),
 

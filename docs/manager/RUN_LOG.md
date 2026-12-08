@@ -1500,3 +1500,83 @@ PROVIDER_AUTO`. I verified that by reading the seeder rather than taking the cla
   `SEAM(T-087): logistics.package.delivered is not published by anything yet`. It is — `logistics/module.ts`
   subscribes and calls `applyDeliverySignalIn`. As written it tells the next reader the courier path is
   unfinished.
+
+## 2026-12-08 — F-040 walked end to end, and Paystack will not make a recipient
+
+F-040 now has a local end-to-end record: **79/79, twice, with a full fixture reset between the two
+runs** (`docs/local-check/F-040/result.md`). An account that had never applied walked SO1–SO4, a
+reviewer holding KYC_ANALYST found it in the real queue, took the case and approved it with a reason
+and a cited policy, and the applicant's own SO5 then said "You're a verified merchant". Checked in
+Postgres independently of the screens: APPROVED, four events in order (DRAFT → SUBMITTED → IN_REVIEW
+→ APPROVED, the last two by STAFF and carrying the reason and the policy), three documents, one
+badge, MERCHANT ACTIVE. It is the first time anything in this repository has driven a merchant
+APPLICATION rather than writing its end state — which is exactly what LOCAL.md said was missing.
+
+The feature is **Built, check passed**, not Done, for one reason:
+
+- **Paystack refuses to make a transfer recipient on this key.** `verifyPayoutAccount` resolves the
+  account name fine, then calls `createTransferRecipient`, which answers **403** — "Sorry, We can't
+  make the transfer to this recipient at the moment" — for 0000000000/057, 0000000000/044 and every
+  other test pair tried directly against the API, outside the app. The account therefore never
+  leaves PENDING_VERIFICATION, SO4 draws "Checking with your bank" for ever, and the merchant
+  application can never be sent. **No real person can pass step four of F-040 on this stack, and
+  F-037 cannot be checked at all.** It is a Paystack business setting (transfers are not enabled
+  behind this test key), not a line of Komtru code — but it would stop F-040 dead on any deployment
+  whose Paystack business is in the same state. **For the owner: please confirm transfers are
+  enabled on the staging and production Paystack businesses before F-040 is called released.**
+- Behind the 403 is a retry storm nobody can see. The verify job throws rather than failing the
+  account — rightly, since an outage must be retried — so BullMQ re-runs it and the retry calls
+  `bank.resolve` again, which Paystack then answers 429. One run left six provider failures in the
+  worker log for one account. Nothing on any screen says so; the applicant just waits.
+
+The walk works around it the narrowest way available: the seeder adds the account through the
+platform's own `POST /v1/me/payout-accounts` as the persona, so the encryption, the HMAC
+de-duplication key, the mask and the bank-code check are all the platform's work and the verify job
+is genuinely queued — and then writes **only** the three columns the refused provider call would
+have filled (`account_name`, `provider_recipient_id`, `verified_at`). The record quotes that split.
+
+### Retracted: "the T-055 bank name-match is unsigned"
+
+F-040's 2026-11-28 progress note says the criterion is unsigned, "SO4 shows the banner but nothing
+checks the name". **That is not true.** `verifyPayoutAccount` reads `readNameMatch` before it creates
+a recipient and fails the account with "The name on this account does not match your verified
+business name." on a MISMATCH. What is true, and much narrower, is that the rule needs a verdict on
+record to act on: a first-time applicant has none, so the account is accepted on the provider's
+resolution alone, which is the owner's own decision 3 and not a gap. SO4's sentence is still stronger
+than the rule for exactly the people most likely to read it. The feature map now carries the
+correction; the old claim read as an open blocker on something that is built.
+
+### The fixture reset, and the one permission it needed
+
+`merchant.merchant_application_events` is append-only (`komtru_append_only`, KT001 for everybody, the
+owner included), so a second run of F-040 could not start: the first run's application was still on
+the account and the walk's premise is one that has never applied. The seeder now clears it inside
+`SET LOCAL session_replication_role = replica`, which is the pattern the backend's own integration
+tests already use for these guards (`merchant/review.service.int.test.ts`, `ledger/refund.int.test.ts`)
+and which reverts at COMMIT, so unlike `ALTER TABLE … DISABLE TRIGGER` it cannot leave a trigger
+switched off behind it. **The owner approved this on 2026-12-08**, after it was raised rather than
+assumed. Payout accounts are retired the way the platform retires them — moved to DISABLED, which
+`guard_payout_account` allows — rather than deleted, which `komtru_no_delete` forbids outright.
+
+### Harness, fixed in this branch
+
+- `guardFunding` installed its route with `void page.route(...)`, and an un-handled rejection there
+  kills the process. It fires only when the page has gone — which on this runner means the browser is
+  closing because the run **already** failed — so Node killed the process while the real error was
+  still unwinding, and nothing was written at all. The first run of this walk printed
+  "page.route: Target page, context or browser has been closed" and left an empty record directory;
+  once the rejection was caught, the actual message was that `KOMTRU_STAGING_CHECK_PASSWORD` had not
+  been exported. Same shape as the `--app` defect found on F-066: the harness was hiding its own
+  cause and the symptom looked like something else entirely.
+- The persona guard's exception for the provider's test bank account is gone again, with its tests.
+  It was added so SO4 could be typed into; SO4 is no longer typed into, and a hole kept for a case
+  that no longer exists is just a hole.
+
+### Two smaller things, neither chased
+
+- The platform **normalises** the CAC number: "RC 1487001" goes in, `RC1487001` is kept and shown on
+  M2 and in the console. Good behaviour; the walk asserts the normalised form so it stays true.
+- The T- ticket table at the bottom of FEATURE_MAP.md is stale **repo-wide**, not just for F-040:
+  T-087, T-102, T-114, T-149, T-162 and others all read "Not started" against features that are Done
+  or check-passed. Left alone deliberately — fixing it for F-040 alone would make one row lie less
+  than its neighbours. It wants one pass by whoever owns that table.

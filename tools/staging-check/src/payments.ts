@@ -135,39 +135,55 @@ async function declinedBy(response: { status: () => number; json: () => Promise<
  */
 export function guardFunding(page: Page): FundingGuardReport {
   const report: FundingGuardReport = { seen: false, mode: 'unknown' };
-  void page.route(
-    (url) => INITIATE_PATH.test(url.pathname),
-    async (route) => {
-      const response = await route.fetch();
-      if (!response.ok()) {
-        report.declined = await declinedBy(response);
-        await route.fulfill({ response });
-        return;
-      }
-      let body: InitiateBody;
-      try {
-        body = (await response.json()) as InitiateBody;
-      } catch {
-        await route.fulfill({ response });
-        return;
-      }
-      const key = typeof body.inline?.key === 'string' ? body.inline.key : '';
-      report.seen = true;
-      try {
-        assertTestPaymentKey(key);
-        report.mode = 'test';
-        await route.fulfill({ response });
-      } catch (error) {
-        report.refusal = error instanceof Error ? error.message : String(error);
-        // Not `route.abort()`: an aborted request reads to the app as "the network went down", and
-        // the screen then says so, which is a lie about what happened. The platform's own answer
-        // with an unusable key leaves the app on the funding screen and the reason in the record.
-        await route.fulfill({
-          response,
-          json: { ...body, inline: { ...(body.inline ?? {}), key: 'refused-by-staging-check' } },
-        });
-      }
-    },
-  );
+  // `.catch`, not `void`: an un-handled rejection here is a process-level crash, and the one time
+  // it fires is the one time it must not. `page.route` rejects when the page has gone, which on
+  // this runner means the browser is being closed — so the REAL error, the one that sent the run
+  // into its `finally`, is still unwinding when Node kills the process for the rejection and
+  // nothing is ever written. One run of F-040 reported "page.route: Target page, context or
+  // browser has been closed" and an empty record about a walk that had failed for its own reasons.
+  //
+  // A page that is still open and refused the route is the opposite case: this page is NOT
+  // guarded, which is a refusal to vouch and must turn the run red rather than pass quietly.
+  page
+    .route(
+      (url) => INITIATE_PATH.test(url.pathname),
+      async (route) => {
+        const response = await route.fetch();
+        if (!response.ok()) {
+          report.declined = await declinedBy(response);
+          await route.fulfill({ response });
+          return;
+        }
+        let body: InitiateBody;
+        try {
+          body = (await response.json()) as InitiateBody;
+        } catch {
+          await route.fulfill({ response });
+          return;
+        }
+        const key = typeof body.inline?.key === 'string' ? body.inline.key : '';
+        report.seen = true;
+        try {
+          assertTestPaymentKey(key);
+          report.mode = 'test';
+          await route.fulfill({ response });
+        } catch (error) {
+          report.refusal = error instanceof Error ? error.message : String(error);
+          // Not `route.abort()`: an aborted request reads to the app as "the network went down", and
+          // the screen then says so, which is a lie about what happened. The platform's own answer
+          // with an unusable key leaves the app on the funding screen and the reason in the record.
+          await route.fulfill({
+            response,
+            json: { ...body, inline: { ...(body.inline ?? {}), key: 'refused-by-staging-check' } },
+          });
+        }
+      },
+    )
+    .catch((error: unknown) => {
+      if (page.isClosed()) return;
+      report.refusal = `the money guard could not be installed on this page: ${
+        error instanceof Error ? error.message : String(error)
+      }`;
+    });
   return report;
 }

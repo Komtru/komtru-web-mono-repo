@@ -2,7 +2,7 @@
 // consumer-only one. No browser is started; these are about the runner's logic.
 import { describe, expect, it, vi } from 'vitest';
 
-import { PERSONAS, personaFor } from '../src/personas.ts';
+import { PERSONAS, UnsafeRecipient, assertSafeRecipient, personaFor } from '../src/personas.ts';
 import { NoSignInProfile, SIGN_IN, signInProfile } from '../src/signin.ts';
 import { TARGET_IDS } from '../src/targets.ts';
 import {
@@ -343,3 +343,15 @@ describe('secrets', () => {
 
 // Keeps vitest from complaining about an unused import when a test above is skipped.
 expect(vi).toBeDefined();
+
+describe('a bank account number', () => {
+  // The guard briefly carried an exception for the provider's published test account, because
+  // F-040's SO4 looked as though it had to be typed into the app. It does not: Paystack refuses
+  // to make a recipient of it at all, so the seeder adds the account through the platform's own
+  // endpoint and no walk ever types a ten-digit number. The exception went with the need for it —
+  // a guard with a hole in it for a case that no longer exists is just a hole.
+  it('is refused like any other bare run of digits, test fixture or not', () => {
+    expect(() => assertSafeRecipient('0000000000')).toThrow(UnsafeRecipient);
+    expect(() => assertSafeRecipient('0000000000@example.com')).toThrow(UnsafeRecipient);
+  });
+});
