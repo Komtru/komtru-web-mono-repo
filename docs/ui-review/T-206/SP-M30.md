@@ -15,3 +15,4 @@
 - The match shows the trade code and the waybill on record, never "for Amaka O.": an agent is not given a party's name (§7.3; the same owner question parked on T-171). Intended.
 - A code the hub does not expect says "Not expected at this hub" and "Log arrival" stays disabled. "Log arrival" opens U2 with the code filled in; the seller's PIN is still asked for there.
 - The shell's hub header row (hub name, code, role, sign-out) and the back/title bar sit above the content, as on every screen in this app; the reference frame starts at its own title bar. Intended, shell-wide.
+- The typed field and the "Type the code instead" link both go to the same place: U2 (`/arrival`) with the code filled in. The link is there for an agent whose camera is refused or absent and who has not noticed the field; it is not a second, different path. Intended.

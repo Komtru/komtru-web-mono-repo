@@ -15,3 +15,4 @@
 - A progress bar with a real `progressbar` role instead of the reference's `.p2-stepbar`; the header's "7 / 12" counter is not repeated (the body says "1 of 3 found").
 - Found, "Not on our list" and "Still to find" lists are drawn as bordered rows without the reference's icon tiles. "Frozen · counted, not opened" is the reference's own wording. The tally lives on the phone and nothing is sent to Komtru while counting.
 - The shell's hub header row (hub name, code, role, sign-out) and the back/title bar sit above the content, as on every screen in this app; the reference frame starts at its own title bar. Intended, shell-wide.
+- The screen compared is `/count/scan`, not `/count`: the walk starts at `/count` (SP-M43), presses "Start counting" and lands on `/count/scan`, and the "Built" line above names only the walk's start path. Recorded so the route is not misread.
