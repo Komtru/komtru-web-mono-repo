@@ -318,9 +318,12 @@ describe('the console’s Team & access screens (F-054)', () => {
   it('serves a directory it can narrow, one person, and 404s a stranger', async () => {
     const standin = await startStandin({ port: 0, log: () => undefined });
     try {
-      const all = await read<{ items: { id: string }[] }>(standin.apiUrl, '/admin/users');
+      const all = await read<{ items: { id: string }[] }>(standin.apiUrl, '/admin/users?reason=Looking');
       expect(all.items).toHaveLength(3);
-      const narrowed = await read<{ items: { username: string }[] }>(standin.apiUrl, '/admin/users?q=amina');
+      const narrowed = await read<{ items: { username: string }[] }>(
+        standin.apiUrl,
+        '/admin/users?q=amina&reason=Looking',
+      );
       expect(narrowed.items.map((item) => item.username)).toEqual(['amina.yusuf']);
       const one = await read<{ mfaEnrolled: boolean }>(standin.apiUrl, `/admin/users/${all.items[0]!.id}`);
       expect(one.mfaEnrolled).toBe(true);
@@ -328,6 +331,22 @@ describe('the console’s Team & access screens (F-054)', () => {
         headers: await staffAuth(standin.apiUrl),
       });
       expect(missing.status).toBe(404);
+    } finally {
+      await standin.close();
+    }
+  });
+
+  it('answers 400 to a search with no reason, as the platform does, and does not certify a call that would fail', async () => {
+    const standin = await startStandin({ port: 0, log: () => undefined });
+    try {
+      const headers = await staffAuth(standin.apiUrl);
+      expect((await fetch(`${standin.apiUrl}/admin/users?q=amina`, { headers })).status).toBe(400);
+      expect((await fetch(`${standin.apiUrl}/admin/users?q=amina&reason=%20%20`, { headers })).status).toBe(
+        400,
+      );
+      expect((await fetch(`${standin.apiUrl}/admin/users?q=amina&reason=Looking`, { headers })).status).toBe(
+        200,
+      );
     } finally {
       await standin.close();
     }

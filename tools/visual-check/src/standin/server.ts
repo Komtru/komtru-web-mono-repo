@@ -305,7 +305,12 @@ const ROUTES: readonly Route[] = [
     method: 'GET',
     path: '/admin/users',
     kind: 'staff',
-    handle: (_identity, _params, query) => ({ status: 200, body: directoryFor(query.get('q')) }),
+    // The platform answers 400 to a search with no reason (every admin read is logged with one), so the
+    // stand-in does too: a walk must not pass on a call the real API would refuse.
+    handle: (_identity, _params, query) =>
+      (query.get('reason') ?? '').trim() === ''
+        ? problem(400, 'A reason is required', 'Say why you are doing this')
+        : { status: 200, body: directoryFor(query.get('q')) },
   },
   {
     method: 'GET',

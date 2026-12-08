@@ -7,7 +7,7 @@ import {
   getAdminUser,
   listApprovals,
   listStaffInvitations,
-  searchDirectory,
+  searchStaffUsers,
   type Approval,
   type AdminUser,
   type AdminUserSummary,
@@ -159,7 +159,7 @@ export const approvalsFor = (status: string | null) =>
   paged(APPROVALS.filter((approval) => approval.state === (status ?? 'PENDING')));
 
 export function checkTeamOpsFixtures(failures: string[], check: Check): void {
-  check(failures, 'team directory', searchDirectory.schema.response, directoryFor(null));
+  check(failures, 'team directory', searchStaffUsers.schema.response, directoryFor(null));
   for (const person of PEOPLE) {
     check(failures, `team person ${person.publicId}`, getAdminUser.schema.response, adminUserFor(person.id));
   }
