@@ -73,8 +73,20 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
     const theirTarget = targetFor(persona.app, env);
     return {
       persona,
-      // The primary actor honours --app; a second actor is on its own app and is never overridden.
-      origin: name === walk.persona ? origin : assertSafeUrl(theirTarget.app, env).origin,
+      // `--app` moves the WALK'S APP, so every actor standing on that app moves with it; an actor
+      // on a different one (the portal, the console, the Park app) keeps its own and is never
+      // overridden.
+      //
+      // It used to read `name === walk.persona`, and that silently split a multi-actor consumer
+      // walk across TWO BUILDS. F-066 is the seller's feature with the buyer as primary, so the
+      // buyer funded on the overridden port while the seller — who does all of F-066 — was pinned
+      // to 3001, which on this laptop was ANOTHER WORKTREE'S app, three days stale and without the
+      // ship chooser. The walk failed on "the company is offered by name" and the screenshot showed
+      // a chooser with the company genuinely missing, which reads exactly like a product defect.
+      // The API was returning it the whole time. This is the other half of the trap
+      // `LOCAL_ALTERNATE_PORTS` in `targets.ts` was added for: naming the port is no use if only
+      // one actor is sent to it.
+      origin: persona.app === walk.target ? origin : assertSafeUrl(theirTarget.app, env).origin,
       targetId: persona.app,
     };
   });
