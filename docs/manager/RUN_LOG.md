@@ -1964,6 +1964,23 @@ DX-32's tiles, DX-21/TX-13's trade list, TX-22's pill switch and DX-22's `expect
 closed by reading the source instead: `tier` is a JS branch, not a media query, so at 390px neither string
 is in the DOM and the label reads "Waybill and driver". The other four are recorded as unproved.
 
+### CI caught what the hand-back's own numbers hid
+
+**The merge turned `staging` red**, on `tools/staging-check/test/walks.test.ts`: the local walk table's
+invariant is that a walk's key and its `feature` field are the same string, and the DX-22 walk was keyed
+`F-069-DX-22` with `feature: 'DX-22'`. Fixed in `fdad30ad`; the repo workflow is green on it.
+
+**The implementer reported “all 193 tests pass” and that was true when it ran them.** It ran the walk
+package's suite after `c04a03d3`, then added the DX-22 walk in `efc5c059` and did not run it again. So the
+number in the hand-back was stale rather than wrong — which is harder to catch than a gap it declares,
+because nothing in the report looks like a gap. The six files it _said_ it had not run were all fine.
+**A pass count is only worth the commit it was taken at**, and a hand-back should name that commit.
+
+The fix was not cosmetic. `run.ts` builds the record directory by joining the record root with `feature`,
+so `'DX-22'` would have written the record to `docs/local-check/DX-22/`, not `docs/local-check/F-069/DX-22/`
+where it was committed — **the record had been filed by hand and could not have been reproduced by re-running
+the walk.** Both strings are now `F-069/DX-22`, and `mkdir` is recursive, so a re-run writes it where it sits.
+
 ### Still open
 
 - **The visual-check harness compares tablet screens at 560px**, below the app's 768px `md` breakpoint, so
