@@ -89,6 +89,7 @@ describe('the words around the catalogue', () => {
 
   it('says an action in words, and falls back to a readable form of one it does not know', () => {
     expect(actionLabel('ROLE_GRANT')).toBe('Grant a staff role');
+    expect(actionLabel('LARGE_REFUND')).toBe('Release a refund');
     expect(actionLabel('SOME_NEW_ACTION')).toBe('Some new action');
   });
 

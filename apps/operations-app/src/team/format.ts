@@ -109,7 +109,9 @@ const ACTION_LABELS: Record<string, string> = {
   MFA_RESET: 'Reset two-step sign-in',
   USERNAME_FORCE_CHANGE: 'Force a username change',
   VERIFICATION_OVERRIDE: 'Override a verification level',
-  REFUND: 'Release a refund',
+  LARGE_REFUND: 'Release a refund',
+  PAYOUT_RETRY: 'Retry a payout',
+  RECONCILIATION_RESOLVE: 'Resolve a reconciliation break',
 };
 
 export const actionLabel = (action: string): string =>
