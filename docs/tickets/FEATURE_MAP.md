@@ -963,7 +963,7 @@ list a trade.
 - **Absorbs:** T-207 (todo)
 - **Backend scope:** Served by F-011, F-015, F-016 and F-045.
 - **Frontend scope:** Desktop · 01 · Arrive & verify (DX-01, DX-02), · 02 · Home (DX-03–DX-05) and · 03 · Discover (DX-06, DX-08, DX-09). _8 v2 screens._ DX-03 and DX-04, the Buy and Sell dashboards, moved to F-083 on 2026-11-22. **DX-07 browse categories was cut on 2026-12-08 by the owner:** it browses a catalogue, and listings went with the F-041 withdrawal on 2026-11-20 — the same cut that took DX-20 and the DX-31/DX-32 shop panels out of F-069. It had been counted in scope for eighteen days, which is eighteen days in which F-067 could not have reached Done whatever was built.
-- **Status:** Built, check passed
+- **Status:** Done
 - **Depends on:** F-015, F-016
 - **MVP:** yes
 - **Progress note (2026-11-19), entry screens:** DX-01 Welcome — Log in is built and merged to `staging` (6.2% of pixels differ through the stand-in). By the owner's direction, every other entry screen (welcome, sign up, verify, terms, terms updated, reset and set password, session expired, service notice, update required, too many attempts) uses DX-01's two-column frame on desktop, and the onboarding walkthrough OB1–OB5 a centred card; none of those is drawn wide, so they are read by eye (`docs/ui-review/entry-wide.md`, `docs/ui-review/onboarding-wide.md`). Phone is pixel-identical to staging on all 24 captures. The Trade Code box needs a session (`/find` and `GET /trades/by-code` are authenticated), so a logged-out visitor goes through log in, or sign up, and lands on the trade. "Keep me signed in" is not built: the platform has no session-length option. **Not started:** DX-02 (identity verification, being rebuilt in the F-045 YouVerify work), DX-03–DX-09.
@@ -1016,6 +1016,27 @@ list a trade.
   phone. `ReportOrBlock` (I4), `PassportTabs` (I2) and `MyPassport` (Customer-6) carry not one `md:` or
   `lg:` rule between them, so the journey is wide for DX-08 and 480px for all three screens reached from
   it.
+- **Progress note (2026-12-08), DX-02 at width — `Done`.** The last named gap is closed and the feature moves from
+  `Built, check passed` to `Done`: `pnpm local-check --feature F-067` passes **44/44**
+  (`docs/local-check/F-067/result.md`). **Three claims in the note above this one were stale.**
+  (1) DX-02 is **not undrawn above a phone.** Its app counterpart is `/account/verification`, not `/verify`
+  (which is the SMS-code entry screen), and `Verification.tsx` had carried a wide treatment since F-045:
+  `md:max-w-[760px]`, and from `lg` the form beside a "What's needed" checklist. Nobody had opened it above
+  390px, so nobody knew. (2) What it **lacked** was the reference's right-column trust content. It now has
+  **"Why we ask"** from `md` up: the licensed provider, "Who sees it → Only a Verified badge", "What we store
+  → The outcome, not the raw numbers". Each line was checked against what the platform does (module 6 D1 keeps a
+  masked value, a keyed hash and the outcome and never the raw NIN or BVN; the public passport shows
+  "Verified Identity" and no number). (3) The `buyer` persona is below IDENTITY_VERIFIED, so the submission
+  start is the state the screen draws; `halfverified` is for F-084's contact steps and is not needed.
+  **The walk asserts it both ways:** "Only a Verified badge" present at 1280px and at 834px and **absent at
+  390px**, the same words each time (the copy is `hidden md:block`, so it sits in the phone's DOM). **The
+  negative was proved by making it fail**, by pointing the phone check at a desktop window: it refuses with
+  "'Only a Verified badge' is on the screen, and a pass means it is not".
+  **Left out, deliberately:** the reference's "Progress · Step 2 of 4 · about 2 minutes left" panel, because
+  nothing supplies a step count or a time estimate and a plausible number on a trust page is worse than none;
+  and the reference's date-of-birth field and "photo of a government ID" upload, because identity here is a NIN
+  or BVN and a selfie through the provider's own SDK, which is what F-045 built. **Not proved:** the form once
+  opened (the NIN and BVN fields) at width, and the selfie step, which is the provider's own camera.
 
 #### F-068 — Desktop: propose, agree and fund
 
@@ -1089,7 +1110,7 @@ list a trade.
 - **Absorbs:** T-212 (todo)
 - **Backend scope:** Served by F-015, F-017, F-023 and F-024.
 - **Frontend scope:** Tablet · 01 Arrive (TX-01), · 02 Home (TX-02–TX-04), · 03 Discover (TX-05, TX-06), · 04 Propose & agree (TX-07, TX-07B, TX-08, TX-09) and · 05 Fund & protect (TX-10). _11 v2 screens._
-- **Status:** Built, check passed
+- **Status:** Done
 - **Progress note (2026-11-19):** Merged to `staging` as part of the F-068 responsive pass — see that feature's note. **Not Done.**
 - **Progress note (2026-11-19), entry screens:** TX-01 Log in is built and merged to `staging` (3.4% of pixels differ at 820px; the harness's own 560px tablet frame measures the phone layout). Every other entry screen and the onboarding walkthrough use TX-01's centred card on tablet; see F-067's entry note. TX-02–TX-06 not started.
 - **Depends on:** F-015, F-018, F-019, F-023, F-024
@@ -1120,6 +1141,28 @@ list a trade.
   the local check only, and F-073's remains open.**
   **Not Done:** TX-07 to TX-10 (propose, agree and fund) were built in the 2026-11-22 batch and are still
   asserted by nothing at any width, and TX-01 has only ever been read by eye.
+- **Progress note (2026-12-08), propose, agree and fund at 834px — `Done`.** The two named gaps are closed:
+  `pnpm local-check --feature F-072` passes **140/140** (`docs/local-check/F-072/result.md`). It is F-024's own
+  walk, a real trade funded through the provider's test checkout with the real API and worker, run with both
+  people in an 834px window and an `expectTablet` at each screen: TX-07 (item and delivery), TX-08 (the seller's
+  review), TX-07B (the seller completes it), the buyer's acceptance, TX-09 (the agreed trade, opened before it is
+  paid for) and TX-10 (Fund & Protect). TX-01 is asserted by signing out: the headline and "Have a Trade Code?"
+  present at 834px and **absent at 390px**. TX-07's contract preview is asserted both ways on the same stage
+  narrowed from 834px to 390px.
+  **The walk found two real defects on its first run, which is what it was for.** The seller's request review
+  (`SellerRequest`) and the buyer's acceptance (`ReviewAccept`) were `ScreenColumn`, a 480px phone column in an
+  834px window, merged on 2026-11-22 and asserted by nothing. Both now use `ProposeWorkspace` (the frame
+  `AnswerProposal` uses), the decision beside what is decided; a phone stacks them as it always did.
+  **The negatives were proved by making them fail**, by removing the narrowing step: "'Updates as you type' is on
+  the screen, and a pass means it is not", and "'Have a Trade Code?' is on the screen, and a pass means it is not".
+  **Not proved, and stated on the record:** `expectTablet` measures the widest block under `<main>`, not whether two
+  panels are side by side, so "the preview beside the stage" is shown by the contract-preview pair and by the
+  screenshots, not by geometry. **TX-08's own drawing (Accept proposal / Counter-proposal / Decline) is
+  `AnswerProposal`, a counter-proposal received, and no journey a buyer can take reaches it**: the buyer's start
+  screens only send requests, so the walk asserts TX-08 on `SellerRequest`. `AnswerProposal` is still asserted by
+  nothing at any width. The sticky pay bar is not asserted. The visual check still scores tablet screens at
+  560px (F-073's note), so nothing here is a pixel comparison with the reference.
+  **Not part of this feature, found on the way:** the walk also asserts DX-01's headline at 1280px.
 
 #### F-073 — Tablet: fulfil, deliver, inspect and payouts
 

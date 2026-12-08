@@ -7,11 +7,11 @@ behind it is [`BUILD_PLAN.md`](BUILD_PLAN.md). The unit of work is the feature, 
 thing in an app.
 
 ```
-MVP   ███████████████████████···········  46/67   (69%)
-Total ███████████████████···············  46/84   (55%)
+MVP   ████████████████████████··········  48/67   (72%)
+Total ███████████████████···············  48/84   (57%)
 ```
 
-21 MVP features left, 17 deferred past it.
+19 MVP features left, 17 deferred past it.
 
 ## Backend done, UI outstanding
 
@@ -38,7 +38,7 @@ None.
 | TrustOps console                        | 3    | 11    | 3        | 7         |
 | Park network                            | 3    | 5     | 3        | 5         |
 | Logistics partner                       | 2    | 2     | 2        | 2         |
-| Desktop & tablet journeys               | 0    | 8     | 0        | 6         |
+| Desktop & tablet journeys               | 2    | 8     | 2        | 6         |
 | Launch & assurance (not a user journey) | 5    | 10    | 5        | 8         |
 
 ## Ready features (every dependency done), MVP first
@@ -53,10 +53,8 @@ None.
 | F-054   | Directory, roles, approvals and impersonation                   | TrustOps console                        | yes |
 | F-063   | Park fees, handover log, hub tools and stock count              | Park network                            | yes |
 | F-064   | Park network oversight in TrustOps                              | Park network                            | yes |
-| F-067   | Desktop: arrive, home and discover                              | Desktop & tablet journeys               | yes |
 | F-068   | Desktop: propose, agree and fund                                | Desktop & tablet journeys               | yes |
 | F-069   | Desktop: fulfil, deliver, inspect and complete                  | Desktop & tablet journeys               | yes |
-| F-072   | Tablet: arrive, home, discover, propose and fund                | Desktop & tablet journeys               | yes |
 | F-073   | Tablet: fulfil, deliver, inspect and payouts                    | Desktop & tablet journeys               | yes |
 | F-078   | Definition-of-done audit and first push                         | Launch & assurance (not a user journey) | yes |
 | F-014   | Sign in with Google, Apple or Facebook                          | Arrive & verify                         |     |
@@ -82,11 +80,9 @@ None.
 | F-055   | Audit, compliance and the trust trail                           | TrustOps console                        | yes |
 | F-063   | Park fees, handover log, hub tools and stock count              | Park network                            | yes |
 | F-064   | Park network oversight in TrustOps                              | Park network                            | yes |
-| F-067   | Desktop: arrive, home and discover                              | Desktop & tablet journeys               | yes |
 | F-068   | Desktop: propose, agree and fund                                | Desktop & tablet journeys               | yes |
 | F-069   | Desktop: fulfil, deliver, inspect and complete                  | Desktop & tablet journeys               | yes |
 | F-070   | Desktop and tablet: issues and resolution                       | Desktop & tablet journeys               | yes |
-| F-072   | Tablet: arrive, home, discover, propose and fund                | Desktop & tablet journeys               | yes |
 | F-073   | Tablet: fulfil, deliver, inspect and payouts                    | Desktop & tablet journeys               | yes |
 | F-076   | End-to-end critical paths                                       | Launch & assurance (not a user journey) | yes |
 | F-077   | Security review                                                 | Launch & assurance (not a user journey) | yes |
