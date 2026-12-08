@@ -30,7 +30,7 @@ describe('the permission list', () => {
 });
 
 describe('the sidebar table', () => {
-  it('has T-140’s twelve, T-154’s Merchant Applications and T-149’s Logistics, in its order', () => {
+  it('has T-140’s twelve, T-154’s Merchant Applications, T-149’s Logistics and T-150’s Team & access, in its order', () => {
     expect(SECTIONS.map((section) => section.label)).toEqual([
       'Work Queue',
       'Trades',
@@ -46,6 +46,7 @@ describe('the sidebar table', () => {
       'Payments / Settlement',
       'Trust Graph',
       'Audit / Trust Trail',
+      'Team & access',
       'Policies',
       'Reports',
     ]);
@@ -75,6 +76,14 @@ describe('permission filtering', () => {
     // T-149: `logistics.manage` is the only key to Logistics, and it already opened Parcels / Custody.
     expect(labels(held('logistics.manage'))).toEqual(['Parcels / Custody', 'Logistics']);
     expect(labels(held('park.view'))).toEqual(['Park Hubs', 'Parcels / Custody']);
+  });
+
+  it('opens Team & access for whoever may read or change roles, or impersonate, and not for a plain search', () => {
+    for (const code of ['role.view', 'role.grant', 'role.revoke', 'user.impersonate'] as const) {
+      expect(labels(held(code))).toEqual(['Team & access']);
+    }
+    // `user.search` is held by every staff role; it is the directory's key, not the section's.
+    expect(labels(held('user.search', 'user.view'))).toEqual([]);
   });
 
   it('does not open a section for a permission that merely sounds related', () => {
