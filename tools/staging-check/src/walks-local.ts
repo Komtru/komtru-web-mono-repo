@@ -3894,6 +3894,12 @@ const proposeAndFundOnDesktopLocally = (stagingWalks: Readonly<Record<string, Wa
         'block under `<main>`, so a frame whose “rail” sits UNDER its stage passes it; nothing in the ' +
         'harness could see two panels side by side. `expectBeside` was added for that, with a `stacked` ' +
         'form for the phone, and every pair here has both.',
+      'The assertion was made to fail on the real screen before it was trusted. With the decision column’s ' +
+        'grid rule removed from `ProposeWorkspace` (so the seller’s response fell under the offer), this walk ' +
+        'failed at DX-12 on `expectBeside`: “What the buyer asked for” (x 204–1256) is not in a column to the ' +
+        'left of “What you confirm becomes the accepted specification” (from x 243). `expectDesktop` on the ' +
+        'step before it PASSED on that broken frame, because a stacked frame is still wide. The change was ' +
+        'reverted and the walk re-run.',
       'The recorded blockers were stale. DX-13’s O2 route, `GET /trades/:id/terms/versions`, has existed since ' +
         '2026-12-05 (201ecf4f) and DX-13 has been the reference’s three-panel comparison since the same ' +
         'afternoon (e44c7774, which also drew DX-14, DX-16 and DX-17). FEATURE_MAP’s F-068 notes were written ' +
