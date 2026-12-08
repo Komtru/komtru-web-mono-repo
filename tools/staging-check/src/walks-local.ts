@@ -3612,6 +3612,305 @@ const proposeAndFundAtWidthLocally = (stagingWalks: Readonly<Record<string, Walk
   };
 };
 
+/**
+ * DX-13: a counter-proposal received, and the comparison that reads it.
+ *
+ * The buyer is on "Review & Accept", having been handed the seller's completed terms. Instead of accepting,
+ * the buyer proposes a lower price; the seller opens the trade, reads the comparison, and proposes the
+ * original price back; the buyer is returned to "Review & Accept" for that version and carries on to accept
+ * it. Nothing is skipped to get there: both counters are the platform's own `POST /trades/:id/counter`, the
+ * comparison is drawn from its own `GET /trades/:id/terms/versions`, and the trade that is funded at the end
+ * of the walk is the same one, at the same ₦50,000 it began with.
+ */
+const counterDetour: readonly Step[] = Object.freeze([
+  {
+    captureUrl: '/trade/([0-9a-f-]{36})',
+    into: 'TRADE_ID',
+    as: 'remember which trade this run created',
+  },
+  { click: 'link:Propose a change', as: 'the buyer would rather propose a change than accept' },
+  { expectText: 'Propose a Change' },
+  { expectDesktop: true, as: 'DX-13 — the buyer’s change form uses the window' },
+  {
+    expectBeside: 'Only the terms you change are different',
+    and: 'Revised terms summary',
+    as: 'DX-13 — the terms being changed in one column and what changes in the next',
+  },
+  { fill: 'label:Item price', value: '48000', as: 'ask for ₦48,000 instead of ₦50,000' },
+  { expectText: 'Send counter-proposal' },
+  { shot: 'F-068-DX-13-propose-a-change' },
+  { click: 'button:Send counter-proposal' },
+  { expectText: 'Request sent', as: 'the counter went to the seller' },
+  { expectDesktop: true, as: 'the buyer’s “request sent” wait is not a phone column on a desktop either' },
+
+  // The seller reads it.
+  { go: '/trade/{{TRADE_ID}}', actor: 'seller', as: 'the seller opens the trade the buyer countered' },
+  {
+    expectText: 'Version history',
+    actor: 'seller',
+    as: 'DX-13 — the comparison, from the platform’s own version list',
+  },
+  { expectDesktop: true, actor: 'seller', as: 'DX-13 — the counter-proposal comparison uses the window' },
+  {
+    expectBeside: 'Your proposal',
+    and: 'If you accept',
+    actor: 'seller',
+    as: 'DX-13 — what the seller asked and what they would be accepting, in two columns',
+  },
+  { expectText: '₦48,000.00', actor: 'seller', as: 'the buyer’s counter, in the platform’s own money' },
+  { shot: 'F-068-DX-13-counter-comparison', actor: 'seller' },
+  { viewport: 'phone', actor: 'seller', as: 'the seller’s window, narrowed to 390px' },
+  {
+    expectBeside: 'Your proposal',
+    and: 'If you accept',
+    stacked: true,
+    actor: 'seller',
+    as: 'and on a phone the three panels are stacked — the same two the desktop put side by side',
+  },
+  { viewport: 'desktop', actor: 'seller', as: 'and back to the desktop to carry on' },
+
+  // The seller does not take it, and offers the original price back.
+  { click: 'link:Propose a change', actor: 'seller' },
+  { expectText: 'Propose a Change', actor: 'seller' },
+  { expectDesktop: true, actor: 'seller', as: 'DX-13 — the seller’s change form uses the window' },
+  { fill: 'label:Item price', value: '50000', actor: 'seller', as: 'offer ₦50,000 back' },
+  { click: 'button:Send counter-proposal', actor: 'seller' },
+  { expectText: 'Request sent', actor: 'seller', as: 'the seller’s counter went back to the buyer' },
+
+  // The buyer is returned to the review, at the new version.
+  { go: '/trade/{{TRADE_ID}}', as: 'the buyer opens the trade again' },
+  { expectText: 'Review & Accept', as: 'the buyer is asked to accept the seller’s answer' },
+  { expectText: '₦50,000.00', as: 'at the price the trade began with' },
+] as Step[]);
+
+/**
+ * F-068's walk: propose, agree and fund a trade on a desktop (DX-10, DX-10B, DX-12, DX-14, DX-15, DX-17).
+ *
+ * The 1280px counterpart of `proposeAndFundAtWidthLocally`, built from the same F-024 journey so the
+ * trade it asserts at width is the trade F-024 proves end to end, funded through the provider's own
+ * test checkout. Both people are in a 1280px window from the first step.
+ */
+const proposeAndFundOnDesktopLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk => {
+  const fund = fundEscrowLocally(stagingWalks);
+  const steps: Step[] = [
+    { viewport: 'desktop', as: 'the buyer is on a desktop' },
+    { viewport: 'desktop', actor: 'seller', as: 'and so is the seller' },
+  ];
+  const seen = new Set<string>();
+  const once = (key: string, ...add: Step[]): Step[] => {
+    seen.add(key);
+    return add;
+  };
+  for (const step of fund.steps) {
+    steps.push(step);
+    const seller = step.actor === 'seller';
+    if (!('expectText' in step)) continue;
+    const text = step.expectText;
+    if (!seller && text === 'Tell us what you’re buying') {
+      steps.push(
+        ...once('DX-10 start', {
+          expectDesktop: true,
+          as: 'DX-10 — the first stage is not a phone column on a desktop',
+        }),
+      );
+    }
+    if (!seller && text === 'Item & delivery') {
+      steps.push(
+        ...once(
+          'DX-10',
+          { expectDesktop: true, as: 'DX-10 — item and delivery, the stage the reference draws' },
+          { expectText: 'Updates as you type', as: 'with the contract so far beside it' },
+          {
+            expectBeside: 'How should this item get to you?',
+            and: 'Updates as you type',
+            as: 'DX-10 — the stage in one column and the contract so far in the next, not one under the other',
+          },
+          { shot: 'F-068-DX-10-item-and-delivery' },
+          { viewport: 'phone', as: 'the same stage, narrowed to 390px' },
+          { expectText: 'Item & delivery', as: 'it is still the stage the buyer was on' },
+          {
+            expectNoText: 'Updates as you type',
+            as: 'and the contract preview’s “Updates as you type” is NOT on the phone — the same words the desktop asserted',
+          },
+          { viewport: 'desktop', as: 'and back to the desktop to carry on' },
+        ),
+      );
+    }
+    if (seller && text === 'Trade Request') {
+      steps.push(
+        ...once(
+          'DX-12',
+          { expectDesktop: true, actor: 'seller', as: 'DX-12 — the seller reviews the request on a desktop' },
+          {
+            expectBeside: 'What the buyer asked for',
+            and: 'What you confirm becomes the accepted specification',
+            actor: 'seller',
+            as: 'DX-12 — the offer in one column and the seller’s response in the next',
+          },
+          { shot: 'F-068-DX-12-request-review', actor: 'seller' },
+          // The control: the same two things on the seller's own phone-width window are one above the other.
+          { viewport: 'phone', actor: 'seller', as: 'the seller’s window, narrowed to 390px' },
+          {
+            expectBeside: 'What the buyer asked for',
+            and: 'What you confirm becomes the accepted specification',
+            stacked: true,
+            actor: 'seller',
+            as: 'and on a phone the response is under the offer — the same two things the desktop put side by side',
+          },
+          { viewport: 'desktop', actor: 'seller', as: 'and back to the desktop to carry on' },
+        ),
+      );
+    }
+    if (seller && text === 'Item Details') {
+      steps.push(
+        ...once(
+          'DX-10B',
+          {
+            expectDesktop: true,
+            actor: 'seller',
+            as: 'DX-10B — the seller completes the trade on a desktop',
+          },
+          { shot: 'F-068-DX-10B-complete', actor: 'seller' },
+        ),
+      );
+    }
+    if (!seller && text === 'Review & Accept') {
+      steps.push(
+        ...once(
+          'accept',
+          { expectDesktop: true, as: 'DX-11 — the buyer’s acceptance of the completed terms' },
+          {
+            expectBeside: 'Staging Check Seller confirmed the details',
+            and: 'Accepting locks this version as the agreement',
+            as: 'DX-11 — the terms in one column and the decision in the next',
+          },
+          { shot: 'F-068-DX-11-review-and-accept' },
+          { viewport: 'phone', as: 'the same screen, narrowed to 390px' },
+          {
+            expectBeside: 'Staging Check Seller confirmed the details',
+            and: 'Accepting locks this version as the agreement',
+            stacked: true,
+            as: 'DX-11 — on a phone they are one above the other, the same two things the desktop put side by side',
+          },
+          { viewport: 'desktop', as: 'and back to the desktop to carry on' },
+          ...counterDetour,
+        ),
+      );
+    }
+    if (!seller && text === 'Fund & Protect') {
+      steps.push(
+        ...once(
+          'DX-15',
+          { expectDesktop: true, as: 'DX-15 — Fund & Protect, the methods and the order summary' },
+          { expectText: 'Total to pay', as: 'and the order summary the reference draws beside the methods' },
+          {
+            expectBeside: 'Choose how to pay',
+            and: 'Total to pay',
+            as: 'DX-15 — the methods in one column and the order summary in the next, which was a 200px squeeze once',
+          },
+          { shot: 'F-068-DX-15-fund-and-protect' },
+          { viewport: 'phone', as: 'the same screen, narrowed to 390px' },
+          {
+            expectBeside: 'Choose how to pay',
+            and: 'Total to pay',
+            stacked: true,
+            as: 'DX-15 — on a phone they are one above the other, the same two things the desktop put side by side',
+          },
+          { viewport: 'desktop', as: 'and back to the desktop to carry on' },
+        ),
+      );
+    }
+  }
+  const radio = steps.findIndex((step) => 'click' in step && step.click.startsWith('radio:Debit card'));
+  if (radio === -1) throw new Error('F-024 no longer chooses a card.');
+  steps.splice(
+    radio,
+    0,
+    { go: '/trade/{{TRADE_ID}}', as: 'DX-14 — the agreed trade, before it is paid for' },
+    { expectText: 'Agreed terms' },
+    { expectDesktop: true, as: 'DX-14 — terms agreed is not a phone column on a desktop' },
+    {
+      expectBeside: 'Both parties accepted this version',
+      and: 'The next step is for you to fund the trade',
+      as: 'DX-14 — the agreement in one column and the next step beside it',
+    },
+    { shot: 'F-068-DX-14-terms-agreed' },
+    { viewport: 'phone', as: 'the same screen, narrowed to 390px' },
+    {
+      expectBeside: 'Both parties accepted this version',
+      and: 'The next step is for you to fund the trade',
+      stacked: true,
+      as: 'DX-14 — on a phone they are one above the other, the same two things the desktop put side by side',
+    },
+    { viewport: 'desktop', as: 'and back to the desktop to carry on' },
+    { go: '/trade/{{TRADE_ID}}/fund', as: 'back to the payment' },
+    { expectText: 'Choose how to pay' },
+  );
+  for (const key of ['DX-10 start', 'DX-10', 'DX-12', 'DX-10B', 'accept', 'DX-15']) {
+    if (!seen.has(key)) throw new Error(`F-024 no longer has the screen the “${key}” assertion hangs off.`);
+  }
+  steps.push(
+    { expectDesktop: true, as: 'DX-17 — funds protected uses the window' },
+    {
+      expectBeside: 'Protected amount',
+      and: 'What happens next',
+      as: 'DX-17 — the protected money in one column and what happens next in the next',
+    },
+    { shot: 'F-068-DX-17-funds-protected' },
+    { viewport: 'phone', as: 'the same screen, narrowed to 390px' },
+    {
+      expectBeside: 'Protected amount',
+      and: 'What happens next',
+      stacked: true,
+      as: 'DX-17 — on a phone they are one above the other, the same two things the desktop put side by side',
+    },
+    { viewport: 'desktop', as: 'and back to the desktop to carry on' },
+  );
+
+  return {
+    ...fund,
+    feature: 'F-068',
+    title: 'Propose, agree and fund a trade on a desktop (DX-10, DX-10B, DX-12, DX-14, DX-15, DX-17)',
+    proves:
+      'The propose-and-fund screens have a layout for a 1280px desktop, on a real trade. Both people are in a ' +
+      'desktop window from the first step and the journey is F-024’s: a buyer asks a seller for an item (DX-10), ' +
+      'the seller reviews the request (DX-12) and completes it (DX-10B), the buyer reads the completed terms ' +
+      '(DX-11) and proposes a lower price instead of accepting, the seller reads the counter-proposal ' +
+      'comparison (DX-13, drawn from the platform’s own terms-versions route) and offers the original price ' +
+      'back, the buyer accepts, the agreed trade is opened before it is paid for (DX-14) and then funded ' +
+      'through the provider’s own test checkout (DX-15), ending on the protected screen (DX-17). Every screen ' +
+      'is asserted with `expectDesktop` (no 480px phone column in a desktop window, no action drawn as a bar), ' +
+      'and the frames the reference draws in columns are asserted with `expectBeside`, which names one thing ' +
+      'from each panel and fails when the second is not in a column to the right of the first. Each of those ' +
+      'pairs is then asserted STACKED at 390px, the same two things, so the arrangement is shown to be ' +
+      'something the width bought and the assertion is shown to be able to fail on the real screen. DX-10’s ' +
+      'preview is asserted present at 1280px and absent at 390px, the same words. It does NOT reach DX-16 ' +
+      '(“Verifying your payment”): that state lasts until the provider confirms, which is seconds, so a ' +
+      'walk cannot stand on it; it is covered by a component test only. It is not a pixel check against the ' +
+      'reference, which is `pnpm visual-check`.',
+    steps,
+    findings: [
+      'The first run passed 126 of 126 and proved less than it read. `expectDesktop` measures the widest ' +
+        'block under `<main>`, so a frame whose “rail” sits UNDER its stage passes it; nothing in the ' +
+        'harness could see two panels side by side. `expectBeside` was added for that, with a `stacked` ' +
+        'form for the phone, and every pair here has both.',
+      'The recorded blockers were stale. DX-13’s O2 route, `GET /trades/:id/terms/versions`, has existed since ' +
+        '2026-12-05 (201ecf4f) and DX-13 has been the reference’s three-panel comparison since the same ' +
+        'afternoon (e44c7774, which also drew DX-14, DX-16 and DX-17). FEATURE_MAP’s F-068 notes were written ' +
+        'before either and never updated. What was never done was prove any of it on a real trade, which this ' +
+        'walk does.',
+      'The one real defect found: after a buyer sent a request, or a counter-proposal, the “Request sent” ' +
+        'screen (`WaitingOnThem`) was a 480px phone column in a 1100px window, which the walk’s second run ' +
+        'failed on. It now uses `ProposeWorkspace`, with the Trade Code and the way out beside the status; a ' +
+        'phone stacks them in the order it always did. It is the screen every proposal ends on, so it was in ' +
+        'the middle of the journey this feature is.',
+      'Not asserted, and why. DX-16 is transient (see above). `ClaimInvitation` (the invited person’s ' +
+        'first screen) is still a phone column; it is reached by an invitation, which this journey never ' +
+        'sends, and it belongs to the invitation feature rather than to propose, agree and fund.',
+    ],
+  };
+};
+
 export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readonly<Record<string, Walk>> =>
   Object.freeze({
     'F-016': claimAHandleLocally(),
@@ -3619,6 +3918,8 @@ export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readon
     'F-067': discoverAtWidthLocally(),
 
     'F-072': proposeAndFundAtWidthLocally(stagingWalks),
+
+    'F-068': proposeAndFundOnDesktopLocally(stagingWalks),
 
     'F-024': fundEscrowLocally(stagingWalks),
 

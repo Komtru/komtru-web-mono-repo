@@ -197,6 +197,18 @@ type Action =
    * desktop falls back to the phone column without anyone noticing.
    */
   | { expectTablet: true }
+  /**
+   * Asserts two things on the screen are in two COLUMNS, the first entirely to the left of the second, so
+   * the frame is a layout and not a long page. Both the width steps above measure the widest block under
+   * `<main>`; neither can see whether two panels are side by side, and a layout whose "rail" is simply
+   * drawn under the stage passes both.
+   *
+   * Name one thing from each panel, by its words. With `stacked: true` it asserts the opposite, that the
+   * first is NOT left of the second: the control an assertion of this shape needs, because the same words
+   * at 390px are what prove the arrangement is something the width bought. It waits for both to be
+   * visible, and it fails rather than passing when either is missing.
+   */
+  | { expectBeside: string; and: string; stacked?: boolean }
   | { viewport: ViewportName }
   /**
    * Reads a persona's EMAIL, which until 2026-12-05 no check in this repository could do.
@@ -406,6 +418,8 @@ export function isAssertion(step: Step): boolean {
     // so letting one be skipped would restore the hole they were written to close.
     'expectDesktop' in step ||
     'expectTablet' in step ||
+    // A layout claim, like the two above: an `optional` one is a layout nobody is asked to have.
+    'expectBeside' in step ||
     'inbox' in step ||
     // `elapse` claims the platform's own sweep moved the case. Letting it be `optional` would turn
     // "the sweep never ran" into a pass, which is the single thing F-035 exists to prove.
@@ -442,6 +456,11 @@ export function describeStep(step: Step): string {
   if ('expectSwitch' in step) return `see “${step.expectSwitch}” switched ${step.on ? 'on' : 'off'}`;
   if ('expectDesktop' in step || 'expectTablet' in step)
     return 'see a screen laid out for this window, not a phone screen stretched';
+  if ('expectBeside' in step) {
+    return step.stacked === true
+      ? `see “${step.expectBeside}” NOT in a column to the left of “${step.and}”`
+      : `see “${step.expectBeside}” in a column to the left of “${step.and}”`;
+  }
   return `screenshot ${step.shot}`;
 }
 
@@ -927,6 +946,38 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
       throw new Error(
         `“${name}” is switched ${checked === 'true' ? 'on' : 'off'}, and a pass means it is ` +
           `switched ${step.on ? 'on' : 'off'}`,
+      );
+    }
+    return;
+  }
+  if ('expectBeside' in step) {
+    const first = said(step.expectBeside);
+    const second = said(step.and);
+    const [a, b] = await Promise.all(
+      [first, second].map(async (words) => {
+        const target = firstVisible(page.getByText(textMatcher(words)));
+        await target.waitFor({ state: 'visible', timeout: TIMEOUT });
+        const box = await target.boundingBox();
+        if (box === null) throw new Error(`“${words}” is on the screen but has no box to measure`);
+        return box;
+      }),
+    );
+    if (a === undefined || b === undefined) throw new Error('could not measure both ends');
+    // Entirely left of the other, with a pixel of slack for sub-pixel layout. Two blocks in ONE column share
+    // a left edge, so the first one's right edge is always past the second's left: this cannot be passed by
+    // stacking.
+    const beside = a.x + a.width <= b.x + 1;
+    if (step.stacked === true) {
+      if (beside) {
+        throw new Error(
+          `“${first}” is in a column to the left of “${second}”; a pass means they are stacked`,
+        );
+      }
+    } else if (!beside) {
+      throw new Error(
+        `“${first}” (x ${String(Math.round(a.x))}–${String(Math.round(a.x + a.width))}) is not in a ` +
+          `column to the left of “${second}” (from x ${String(Math.round(b.x))}): the two panels are stacked, ` +
+          `not side by side`,
       );
     }
     return;

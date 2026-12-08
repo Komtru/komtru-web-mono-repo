@@ -566,6 +566,71 @@ describe('reading a persona’s email', () => {
     });
   });
 
+  describe('two panels in two columns (F-068)', () => {
+    /** A page whose `getByText` answers with the box registered for those words. */
+    const pageWithBoxes = (boxes: Record<string, { x: number; width: number } | null>): never =>
+      ({
+        getByText: (matcher: RegExp) => {
+          const found = Object.keys(boxes).find((words) => matcher.test(words));
+          const box = found === undefined ? null : (boxes[found] ?? null);
+          const target = {
+            filter: () => target,
+            first: () => target,
+            waitFor: () =>
+              found === undefined ? Promise.reject(new Error('not on the screen')) : Promise.resolve(),
+            boundingBox: () => Promise.resolve(box === null ? null : { ...box, y: 0, height: 20 }),
+          };
+          return target;
+        },
+      }) as never;
+
+    const ask = (step: Step, boxes: Record<string, { x: number; width: number } | null>) =>
+      runWalk([step], {
+        actors: { buyer: { id: 'buyer', origin: 'http://localhost:3001', page: pageWithBoxes(boxes) } },
+        primary: 'buyer',
+        shoot: () => Promise.resolve(''),
+      });
+
+    const columns = { 'The stage': { x: 100, width: 500 }, 'The summary': { x: 700, width: 300 } };
+    const stacked = { 'The stage': { x: 100, width: 400 }, 'The summary': { x: 100, width: 400 } };
+
+    it('passes two panels in two columns', async () => {
+      const outcome = await ask({ expectBeside: 'The stage', and: 'The summary' }, columns);
+      expect(outcome.steps[0]?.ok).toBe(true);
+    });
+
+    it('FAILS two panels one under the other, which is what a phone column stretched looks like', async () => {
+      const outcome = await ask({ expectBeside: 'The stage', and: 'The summary' }, stacked);
+      expect(outcome.steps[0]?.ok).toBe(false);
+      expect(outcome.steps[0]?.detail).toMatch(/stacked, not side by side/);
+    });
+
+    it('FAILS the wrong way round, so the order named is the order asserted', async () => {
+      const outcome = await ask({ expectBeside: 'The summary', and: 'The stage' }, columns);
+      expect(outcome.steps[0]?.ok).toBe(false);
+    });
+
+    it('passes `stacked` for the phone and fails it for the desktop, the control for the pair', async () => {
+      const phone = await ask({ expectBeside: 'The stage', and: 'The summary', stacked: true }, stacked);
+      expect(phone.steps[0]?.ok).toBe(true);
+      const desktop = await ask({ expectBeside: 'The stage', and: 'The summary', stacked: true }, columns);
+      expect(desktop.steps[0]?.ok).toBe(false);
+      expect(desktop.steps[0]?.detail).toMatch(/a pass means they are stacked/);
+    });
+
+    it('FAILS rather than passes when one of the two is not on the screen', async () => {
+      const outcome = await ask(
+        { expectBeside: 'The stage', and: 'The summary' },
+        { 'The stage': { x: 100, width: 500 } },
+      );
+      expect(outcome.steps[0]?.ok).toBe(false);
+    });
+
+    it('is an assertion, so it can never be made `optional`', () => {
+      expect(isAssertion({ expectBeside: 'a', and: 'b' })).toBe(true);
+    });
+  });
+
   it('REFUSES `optional` on an assertion at run time, rather than trusting the rule to be read', () => {
     // The runner, not the registry: a walk written tomorrow must not be able to buy a pass with it.
     const actor: Actor = { id: 'buyer', origin: 'https://staging.komtru.com', page: {} as never };
