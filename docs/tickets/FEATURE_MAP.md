@@ -1042,10 +1042,10 @@ list a trade.
 
 - **Journey:** Desktop & tablet journeys
 - **Actor:** buyer, seller
-- **Absorbs:** T-208 (todo)
+- **Absorbs:** T-208 (done)
 - **Backend scope:** Served by F-017, F-023 and F-024.
 - **Frontend scope:** Desktop · 04 · Propose & agree (DX-10, DX-10B, DX-11–DX-14) and · 05 · Fund & protect (DX-15–DX-17). _9 v2 screens._
-- **Status:** Not started
+- **Status:** Done
 - **Progress note (2026-11-19):** Merged to `staging`. Built together with F-072 as one responsive pass, because `SCREEN_INDEX.md` pairs DX-10/TX-07, DX-10B/TX-07B and DX-15/TX-10 as the same screen at two widths. 8 of the pair's 20 screens built. **Not Done:** no visual check; DX-13 is blocked on the missing superseded-terms-versions route (logged as O2, now hit by two features); DX-14/TX-09 was left to F-032, which owned the workspace.
 - **Depends on:** F-018, F-019, F-023, F-024
 - **MVP:** yes
@@ -1056,6 +1056,33 @@ list a trade.
   beside the next steps. The checkout (DX-15) had its payment methods squeezed into a 200px column on desktop;
   fixed. Merged to `staging`. **Not Done:** the scored visual check has not run (captures only); DX-16 and DX-17
   were not reworked.
+- **Progress note (2026-12-08), the journey at 1280px — `Done`.** `pnpm local-check --feature F-068` passes
+  **175 steps** (`docs/local-check/F-068/result.md`): a real trade carried by two people in a 1280px window
+  from the first step — buyer request, seller review, seller completion, a counter-proposal round at ₦48,000
+  answered with ₦50,000, acceptance, and a funded Paystack test checkout. DX-10, DX-10B, DX-11, DX-12, DX-13,
+  DX-14, DX-15 and DX-17 are each asserted.
+  **Three of the four blockers recorded above were stale, all resolved on 2026-12-05 and never written down.**
+  DX-13's O2 blocker is gone: `GET /trades/:id/terms/versions` landed in `201ecf4f`, and the three-panel
+  comparison the reference draws was built in `e44c7774` the same afternoon — the walk reads it on a real
+  counter-proposal. DX-14 is not "left to F-032"; it renders a wide agreed-terms screen with a "Your next
+  step" rail. DX-16 and DX-17 were not "not reworked"; both got two-column layouts. **That is the sixth stale
+  note in five days**, and the first where the work existed three days before the note denying it.
+  **`expectBeside` was added, because `expectDesktop` could not see this feature's defect.** Both width steps
+  measure the widest block under `<main>`, so a frame whose rail is simply drawn _under_ the stage passes
+  them — the limitation recorded against F-072 this morning. The new step names one thing from each panel and
+  asserts the first is entirely left of the second, with a `stacked: true` control used at 390px. Two blocks
+  in one column share a left edge, so it cannot be satisfied by stacking.
+  **It was proved by breaking the real app, not by reading a green line:** with the decision column's grid
+  rule removed from `ProposeWorkspace`, the walk failed at DX-12 — "What the buyer asked for" (x 204–1256) is
+  not left of "What you confirm becomes the accepted specification" (from x 243) — **while `expectDesktop` on
+  the step before it passed on that same broken frame.** Reverted and re-run.
+  **One real defect, found and fixed:** `WaitingOnThem` ("Request sent"), the screen every proposal and every
+  counter-proposal ends on, was a 480px phone column marooned in the window. It now uses `ProposeWorkspace`,
+  the Trade Code and the way out beside the status; a phone stacks them in the order it always did.
+  **Not proved:** DX-16 (Verifying) lasts only seconds until the provider confirms, so no walk can stand on
+  it — it is covered by `apps/web-app-ui/test/fund-wide.test.tsx` (12/12) and nothing more. `ClaimInvitation`,
+  the invited person's first screen, is still a phone column; this journey never reaches it and it belongs to
+  invitations. No scored `pnpm visual-check`, per the 2026-12-04 ruling.
 
 #### F-069 — Desktop: fulfil, deliver, inspect and complete
 
@@ -1517,7 +1544,7 @@ Every ticket in `docs/tickets/`, in id order, with the feature that absorbs it.
 | T-205 | Account security and lifecycle                                            | Not started   | F-045   | Backend done, UI outstanding |
 | T-206 | Park agent hub tools and hub count                                        | Not started   | F-063   | Not started                  |
 | T-207 | Desktop: arrive, home and discover                                        | Done          | F-067   | Done                         |
-| T-208 | Desktop: propose, agree and fund                                          | Not started   | F-068   | Not started                  |
+| T-208 | Desktop: propose, agree and fund                                          | Done          | F-068   | Done                         |
 | T-209 | Desktop: fulfil, deliver, inspect and complete                            | Not started   | F-069   | Not started                  |
 | T-210 | Desktop: issues and resolution, messages, trust and account               | Not started   | F-071   | Not started                  |
 | T-211 | Desktop: help, documents and settings                                     | Not started   | F-071   | Not started                  |

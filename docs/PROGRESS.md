@@ -7,11 +7,11 @@ behind it is [`BUILD_PLAN.md`](BUILD_PLAN.md). The unit of work is the feature, 
 thing in an app.
 
 ```
-MVP   ████████████████████████··········  48/67   (72%)
-Total ███████████████████···············  48/84   (57%)
+MVP   █████████████████████████·········  49/67   (73%)
+Total ████████████████████··············  49/84   (58%)
 ```
 
-19 MVP features left, 17 deferred past it.
+18 MVP features left, 17 deferred past it.
 
 ## Backend done, UI outstanding
 
@@ -38,7 +38,7 @@ None.
 | TrustOps console                        | 3    | 11    | 3        | 7         |
 | Park network                            | 3    | 5     | 3        | 5         |
 | Logistics partner                       | 2    | 2     | 2        | 2         |
-| Desktop & tablet journeys               | 2    | 8     | 2        | 6         |
+| Desktop & tablet journeys               | 3    | 8     | 3        | 6         |
 | Launch & assurance (not a user journey) | 5    | 10    | 5        | 8         |
 
 ## Ready features (every dependency done), MVP first
@@ -53,7 +53,6 @@ None.
 | F-054   | Directory, roles, approvals and impersonation                   | TrustOps console                        | yes |
 | F-063   | Park fees, handover log, hub tools and stock count              | Park network                            | yes |
 | F-064   | Park network oversight in TrustOps                              | Park network                            | yes |
-| F-068   | Desktop: propose, agree and fund                                | Desktop & tablet journeys               | yes |
 | F-069   | Desktop: fulfil, deliver, inspect and complete                  | Desktop & tablet journeys               | yes |
 | F-073   | Tablet: fulfil, deliver, inspect and payouts                    | Desktop & tablet journeys               | yes |
 | F-078   | Definition-of-done audit and first push                         | Launch & assurance (not a user journey) | yes |
@@ -80,7 +79,6 @@ None.
 | F-055   | Audit, compliance and the trust trail                           | TrustOps console                        | yes |
 | F-063   | Park fees, handover log, hub tools and stock count              | Park network                            | yes |
 | F-064   | Park network oversight in TrustOps                              | Park network                            | yes |
-| F-068   | Desktop: propose, agree and fund                                | Desktop & tablet journeys               | yes |
 | F-069   | Desktop: fulfil, deliver, inspect and complete                  | Desktop & tablet journeys               | yes |
 | F-070   | Desktop and tablet: issues and resolution                       | Desktop & tablet journeys               | yes |
 | F-073   | Tablet: fulfil, deliver, inspect and payouts                    | Desktop & tablet journeys               | yes |
@@ -94,11 +92,11 @@ The same work counted per ticket. Useful for the detail in `docs/tickets/`, not 
 it counts backend and frontend layers separately, which is how the build drifted.
 
 ```
-MVP   ██████████████████████············  88/138  (64%)
-Total ██████████████████················  88/168  (52%)
+MVP   ██████████████████████············  89/138  (64%)
+Total ██████████████████················  89/168  (53%)
 ```
 
-50 MVP tickets left, 30 deferred past it.
+49 MVP tickets left, 30 deferred past it.
 
 ### Tickets in progress
 
@@ -121,7 +119,6 @@ Total ██████████████████··········
 | T-103  | Administration: impersonation and admin action log (M14, adapted) | yes |
 | T-171  | Hub dashboard and log arrival                                     | yes |
 | T-198  | Lifecycle exceptions and trade extras                             | yes |
-| T-208  | Desktop: propose, agree and fund                                  | yes |
 | T-213  | Tablet: fulfil, deliver, inspect and payouts                      | yes |
 | T-034  | Social login                                                      |     |
 | T-067  | IMEI verification                                                 |     |
@@ -187,7 +184,6 @@ Total ██████████████████··········
 | T-200  | Resolution execution: replacement and mutual settlement            | yes |
 | T-201  | Resolution execution: return custody at the hub                    | yes |
 | T-206  | Park agent hub tools and hub count                                 | yes |
-| T-208  | Desktop: propose, agree and fund                                   | yes |
 | T-209  | Desktop: fulfil, deliver, inspect and complete                     | yes |
 | T-213  | Tablet: fulfil, deliver, inspect and payouts                       | yes |
 | T-221  | Desktop and tablet: issues and resolution                          | yes |

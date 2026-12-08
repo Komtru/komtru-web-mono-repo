@@ -194,6 +194,10 @@ What changed, from [`screens-v2.tsv`](../design-reference/screens-v2.tsv) (437 s
 
 ### T-208 — Desktop: propose, agree and fund
 
+- **Status:** Done (2026-12-08). Walk: `docs/local-check/F-068/result.md`, 175 steps. See the F-068 progress
+  note in `docs/tickets/FEATURE_MAP.md`. DX-16 (Verifying) is a seconds-long interstitial no walk can stand
+  on and is covered by `apps/web-app-ui/test/fund-wide.test.tsx` instead.
+
 - **Depends on:** T-191, T-192, T-193, T-194, T-117, T-190
 - **Model:** sonnet
 - **Scope:** Desktop create-a-trade (item and delivery, review and send, seller completes), seller reviews an offer, counter-proposal comparison, terms agreed, and the fund-and-protect screens (checkout, verifying, protected). Definition of done as epic 13 (frontend-design per screen, ui-kit only, all states, e2e and axe).
