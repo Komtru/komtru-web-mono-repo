@@ -39,6 +39,14 @@ node tools/fee-version-check/cli.mjs origin/main
 
 It affects **new** trades and new Park parcels only.
 
+> **Open owner decision (F-063).** The words "and new Park parcels" describe an intent, not what is built.
+> As built, a Park parcel snapshots nothing: the cash handling fee is read live from this file every time
+> it is shown (`cashHandlingFeeView`), so a fee change shows on parcels that already exist. The money
+> effect is nil, because the fee is display-only and never posted (C23), but the sentence above is not
+> true for parcels. `snapshotParkCashFee` and `ParkCashFeeSnapshot` exist in code and are unused. Whether
+> to snapshot the fee onto the parcel, or to change this rule to say the parcel shows the current fee, is
+> the owner's call; the rule statement above is left as written until then.
+
 When a trade's terms are accepted, `snapshotFees` freezes the schedule version, the computed
 amounts and the terms they were derived under onto the trade. Every ledger posting for that trade
 reads the snapshot, never the live file, so a buyer who was quoted a total before funding pays
