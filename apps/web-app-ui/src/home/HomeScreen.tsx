@@ -5,9 +5,9 @@ import {
   EmptyState,
   LoadFailed,
   NoteBanner,
-  ScreenColumn,
   SectionLabel,
   Skeleton,
+  WideColumn,
 } from '@komtru/ui-kit';
 import type { TradeListItem } from '@komtru/shared-types';
 import { useMemo } from 'react';
@@ -16,6 +16,35 @@ import { TradeLine } from './TradeLine';
 import { VerificationChecklist } from './VerificationChecklist';
 import type { DashboardSide } from './verificationSteps';
 import { useAllTrades } from './useAllTrades';
+
+/**
+ * The wait before home arrives, in the shape home arrives in.
+ *
+ * It was a `ScreenColumn` — the phone's fixed 480px — under a loaded page that is `WideColumn` and
+ * lays its groups out in two columns from `md` up, so a desktop saw a narrow strip of shimmer snap
+ * to the full width the moment the trades landed. The two now share one column and one grid. This
+ * is the rule `RAIL_COLUMNS` already states for the rail screens, and it holds here for the same
+ * reason: a skeleton's whole job is to be the shape of what is coming.
+ *
+ * The second column is `hidden md:block` because a phone draws one column of groups, not two.
+ */
+function HomeSkeleton({ label }: { label: string }): React.JSX.Element {
+  return (
+    <WideColumn>
+      <div role="status" aria-label={label} aria-busy="true">
+        <div className="mb-[14px]">
+          <Skeleton width="w60" />
+        </div>
+        <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-[16px]">
+          <Skeleton width="full" lines={3} />
+          <div className="hidden md:block">
+            <Skeleton width="full" lines={3} />
+          </div>
+        </div>
+      </div>
+    </WideColumn>
+  );
+}
 
 /** How many closed trades home shows before pointing at the full list. */
 const PAST_SHOWN = 5;
@@ -78,13 +107,7 @@ export function HomeScreen({
   const all = { ...loaded, trades: mine };
 
   if (all.isPending) {
-    return (
-      <ScreenColumn>
-        <div role="status" aria-label={copy.loading} aria-busy="true">
-          <Skeleton width="full" lines={3} />
-        </div>
-      </ScreenColumn>
-    );
+    return <HomeSkeleton label={copy.loading} />;
   }
 
   if (all.isError) {
@@ -108,13 +131,7 @@ export function HomeScreen({
         />
       );
     }
-    return (
-      <ScreenColumn>
-        <div role="status" aria-label={copy.loading} aria-busy="true">
-          <Skeleton width="full" lines={3} />
-        </div>
-      </ScreenColumn>
-    );
+    return <HomeSkeleton label={copy.loading} />;
   }
   if (all.trades.length === 0) return side === 'SELLER' ? <ShopEmpty header={header} /> : <HomeEmpty />;
 
