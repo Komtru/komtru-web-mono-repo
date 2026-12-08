@@ -2,6 +2,8 @@
 
 // The queries and writes behind Team & access (T-150).
 //
+// Browsing is audited: the directory search and a person's page each leave a row in the admin action log.
+//
 // Every staff read here wants a reason for the admin action log (the platform answers 400 without one).
 // Browsing sends a fixed, truthful sentence; the personal-data reveal and every write send the staff
 // member's own words. Each hook takes `enabled`, so a viewer who may not make a call never makes the
@@ -33,11 +35,16 @@ import {
 } from '@komtru/api-client';
 import { useApiClient } from '@komtru/app-kit/react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { REFRESH_MS } from '../cases/hooks';
 import type { PagedResult } from '../identity/hooks';
 
 const PAGE = 50;
 const COUNT_ONLY = 1;
+/**
+ * Every admin read writes an `admin_action_log` row, and that log is the compliance record. So nothing in
+ * Team & access polls: a read is made when a person opens or searches, and is reused for five minutes
+ * rather than repeated on every focus. (The rest of the console polls once a minute; this section does not.)
+ */
+const QUIET_MS = 5 * 60_000;
 
 export const teamKeys = {
   all: ['team'] as const,
@@ -109,6 +116,7 @@ export function useDirectory(q: string, enabled: boolean): PagedResult<AdminUser
         { signal },
       ),
     getNextPageParam: nextPage,
+    staleTime: QUIET_MS,
   });
   return shape(query);
 }
@@ -120,6 +128,7 @@ export function useAdminUser(id: string, enabled: boolean) {
     enabled,
     queryFn: ({ signal }) =>
       client.call(getAdminUser, { params: { id }, query: { reason: REASONS.person } }, { signal }),
+    staleTime: QUIET_MS,
     retry: false,
   });
 }
@@ -147,7 +156,7 @@ export function useInvitations(
         { signal },
       ),
     getNextPageParam: nextPage,
-    refetchInterval: REFRESH_MS,
+    staleTime: QUIET_MS,
   });
   return shape(query);
 }
@@ -171,7 +180,7 @@ export function useInvitationCount(status: StaffInvitationStatus | '', enabled: 
         },
         { signal },
       ),
-    refetchInterval: REFRESH_MS,
+    staleTime: QUIET_MS,
   });
   return query.data?.total;
 }
@@ -189,7 +198,7 @@ export function useApprovals(state: ApprovalState, enabled: boolean): PagedResul
         { signal },
       ),
     getNextPageParam: nextPage,
-    refetchInterval: REFRESH_MS,
+    staleTime: QUIET_MS,
   });
   return shape(query);
 }
@@ -205,7 +214,7 @@ export function usePendingApprovalCount(enabled: boolean): number | undefined {
         { query: { status: 'PENDING', reason: REASONS.approvals, page: 1, limit: COUNT_ONLY } },
         { signal },
       ),
-    refetchInterval: REFRESH_MS,
+    staleTime: QUIET_MS,
   });
   return query.data?.total;
 }
@@ -216,6 +225,7 @@ export function useImpersonation(enabled: boolean) {
     queryKey: teamKeys.impersonation,
     enabled,
     queryFn: ({ signal }) => client.call(getImpersonation, {}, { signal }),
+    staleTime: QUIET_MS,
     retry: false,
   });
 }
