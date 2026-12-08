@@ -146,13 +146,18 @@ type Action =
   /**
    * Resizes this actor's window.
    *
-   * Not decoration, and not a layout check: there are screens this app draws ONLY above a
-   * breakpoint. `DispatchRoute` gives a phone the self-arranged dispatch step and a tablet the ship
-   * workspace, and the ship workspace is the only place the Park branch exists — so a walk pinned at
-   * 390px cannot reach it at all, and would report "Park is not in this app" about a screen that
-   * works perfectly on a tablet. A step that says, in the record, "widen the window, because this is
-   * where that screen starts" is the honest way to walk it, and the narrowness stays visible as a
-   * finding rather than disappearing into a viewport constant.
+   * Not decoration: a screen can be a different screen at a different width, and a walk that never
+   * resizes can only ever report on one of them.
+   *
+   * It used to be needed for a worse reason, and the reason is worth keeping. `DispatchRoute` drew
+   * the phone's own dispatch step below 768px and the ship workspace above it, and the workspace was
+   * the only place the Park and logistics choosers existed — so the F-061, F-062 and F-066 walks all
+   * widened the window to 834px to reach a chooser, and all three passed. Widening the window is not
+   * a thing a seller can do. The branch was deleted on 2026-12-08 and those three walks now pass at
+   * 390px; what had looked like a harness convenience was the only visible symptom of two shipped
+   * features being unreachable on a phone. **If a walk has to resize to reach a screen at all, that
+   * is a finding about the app, not a step.** Resizing to assert a wide LAYOUT — with
+   * `expectDesktop`, below — is the legitimate use.
    */
   /**
    * Asserts the screen is laid out for the width it is being shown at.
@@ -177,6 +182,21 @@ type Action =
    * because the record would still read "desktop: pass".
    */
   | { expectDesktop: true }
+  /**
+   * `expectDesktop`'s tablet, and the two measurements are the same two.
+   *
+   * It exists because the desktop form refuses below 1000px — rightly, since a phone that passed a
+   * desktop assertion would be the worst possible record — and that refusal left the tablet
+   * unassertable by anything. TX-01 to TX-05 were built on 2026-11-22 and merged, and until this
+   * step nothing in the repository had opened them at a tablet's width; F-073's note records the
+   * same hole on the visual-check side, where the harness compares tablet screens at 560px and so
+   * scores the phone layout.
+   *
+   * A tablet is where the app's own `md` breakpoint starts, so it is the width at which a
+   * two-column layout first has to hold up — and the width at which a layout built only for a
+   * desktop falls back to the phone column without anyone noticing.
+   */
+  | { expectTablet: true }
   | { viewport: ViewportName }
   /**
    * Reads a persona's EMAIL, which until 2026-12-05 no check in this repository could do.
@@ -357,6 +377,13 @@ const ACTION_HEIGHT = 56;
 /** Below this a window is not a desktop and this assertion is measuring the wrong thing. */
 const DESKTOP_MAIN = 1000;
 
+/**
+ * The same floor for a tablet. `VIEWPORTS.tablet` is 834px wide and the app's shell takes some of
+ * it, so the content area lands in the 700s — above the phone column it must beat, and far enough
+ * below `DESKTOP_MAIN` that a phone cannot be mistaken for a tablet.
+ */
+const TABLET_MAIN = 700;
+
 /** `ScreenColumn`'s 480px, plus slack. Content no wider than this in a desktop window is the phone layout. */
 const PHONE_COLUMN = 560;
 
@@ -375,9 +402,10 @@ export function isAssertion(step: Step): boolean {
     'expectNoText' in step ||
     'expectUrl' in step ||
     'expectSwitch' in step ||
-    // Never `optional`: a screen with no desktop layout is exactly what this step is for, so
-    // letting it be skipped would restore the hole it was written to close.
+    // Never `optional`: a screen with no layout for the width is exactly what these steps are for,
+    // so letting one be skipped would restore the hole they were written to close.
     'expectDesktop' in step ||
+    'expectTablet' in step ||
     'inbox' in step ||
     // `elapse` claims the platform's own sweep moved the case. Letting it be `optional` would turn
     // "the sweep never ran" into a pass, which is the single thing F-035 exists to prove.
@@ -412,7 +440,8 @@ export function describeStep(step: Step): string {
   if ('expectNoText' in step) return `do not see “${step.expectNoText}”`;
   if ('expectUrl' in step) return `be on ${step.expectUrl}`;
   if ('expectSwitch' in step) return `see “${step.expectSwitch}” switched ${step.on ? 'on' : 'off'}`;
-  if ('expectDesktop' in step) return 'see a screen laid out for this window, not a phone screen stretched';
+  if ('expectDesktop' in step || 'expectTablet' in step)
+    return 'see a screen laid out for this window, not a phone screen stretched';
   return `screenshot ${step.shot}`;
 }
 
@@ -902,7 +931,10 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
     }
     return;
   }
-  if ('expectDesktop' in step) {
+  if ('expectDesktop' in step || 'expectTablet' in step) {
+    const tablet = 'expectTablet' in step;
+    const floor = tablet ? TABLET_MAIN : DESKTOP_MAIN;
+    const called = tablet ? 'a tablet' : 'a desktop';
     const seen = await page.evaluate((ACTION_HEIGHT: number) => {
       const main = document.querySelector('main');
       if (main === null) return null;
@@ -939,24 +971,25 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
     if (seen === null) {
       throw new Error('There is no <main> on this screen, so there is no content area to measure');
     }
-    if (seen.mainWidth < DESKTOP_MAIN) {
+    if (seen.mainWidth < floor) {
       throw new Error(
-        `The content area is ${String(seen.mainWidth)}px, which is not a desktop. Put a ` +
-          `{ viewport: 'desktop' } step before this one — measuring a phone proves nothing here.`,
+        `The content area is ${String(seen.mainWidth)}px, which is not ${called}. Put a ` +
+          `{ viewport: '${tablet ? 'tablet' : 'desktop'}' } step before this one — measuring a ` +
+          `phone proves nothing here.`,
       );
     }
     if (seen.widest !== null && seen.widest.width > MAX_ACTION) {
       throw new Error(
         `“${seen.widest.label}” is ${String(seen.widest.width)}px wide — a button across the ` +
           `whole window, not a button. The reference never draws an action wider than ` +
-          `${String(MAX_ACTION)}px; it puts desktop actions inside a panel.`,
+          `${String(MAX_ACTION)}px; it puts actions inside a panel.`,
       );
     }
     if (seen.content <= PHONE_COLUMN) {
       throw new Error(
         `The widest thing on this screen is ${String(seen.content)}px inside a ` +
           `${String(seen.mainWidth)}px window — this is the phone layout, centred, with no ` +
-          `desktop treatment. The screen needs a layout for this width, not a wider margin.`,
+          `treatment for ${called}. The screen needs a layout for this width, not a wider margin.`,
       );
     }
     return;

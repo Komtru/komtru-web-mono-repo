@@ -1661,3 +1661,79 @@ and 16 removed.
   page. It should assert the trade's own code, which the walk could capture off the ship screen's
   "Ship KMT-…" heading. Left alone because F-038 is not this change's subject, and recorded here so
   it is not met cold a third time — it is the same family as the false guards already logged above.
+
+## 2026-12-08 — staging was red, and "arrive, home and discover" was not what the plan said it was
+
+### The red build, and why the suite caught what the implementer could not
+
+`c31ec84e` — this morning's phone ship fix — **failed both CI workflows**, and nothing deployed from
+it for four hours. Three tests in `apps/web-app-ui/test/ship-wide.test.tsx` asserted the breakpoint
+branch the commit deliberately deleted: that the phone draws no handover checklist, and that
+`DispatchRoute` keeps CWT-S08. The implementer updated `ship-order.test.tsx` and deleted
+`delivery-dispatch.test.tsx` and never opened this third file.
+
+**This is the "run your own tests" rule working as designed, not failing.** A whole-repo run costs
+10–17 minutes on this laptop; CI found it in 2m53s. What it cost was the four hours between the
+push and somebody reading the workflow — so the lesson is not "run more tests locally", it is
+**read the workflow after a push that matters.** Fixed in `54d31be8`: the three assertions now say
+what replaced the branch, including the one worth keeping — a phone seller is offered the choice
+before any form, with the refused Park option drawn disabled and carrying the platform's own reason.
+Staging green at `df5a13f5`, and the web-app-ui deploy ran: **the phone ship chooser is live on a
+deployment for the first time.**
+
+Also pruned, because it had been accumulating for weeks: 7 worktrees and 41 local branches, every
+one fully merged into `staging`. Two branches and one worktree remain.
+
+### F-067 / F-072 — the plan's six screens were five already built, one unbuildable, and two nobody had noticed were unblocked
+
+The manager's priority list names DX-05, DX-06, DX-07, DX-09, TX-04 and TX-05 as the next work.
+Read against the code, **not one of those was the work**:
+
+- **DX-05, DX-06, DX-09, TX-04, TX-05 were built responsive on 2026-11-22 and merged.** What was
+  missing was never the building — it was that **nothing had ever opened them above 390px.**
+- **DX-07 cannot be built at all.** It browses a catalogue, and listings were withdrawn with F-041 on
+  2026-11-20. It had sat in F-067's scope for eighteen days, during which the feature could not have
+  reached Done whatever anyone built. **Cut on the owner's ruling**, the same way DX-20 and the
+  DX-31/DX-32 shop panels went.
+- **DX-08/TX-06 and DX-02 were recorded as blocked on things that had already shipped.** The note said
+  DX-08 and TX-06 wait on F-016 and DX-02 on the YouVerify rebuild; F-016 is Done and F-045 is Done.
+  **Two screens were not being built because of a sentence nobody had re-read.** That is the third
+  stale-note obstacle in four days, after F-066's courier payload note and F-066's "the chooser is
+  only drawn at or above 768px". The pattern is now unmistakable: **on this project the record goes
+  stale faster than the code, and a blocker is a claim to verify, not a fact to route around.**
+
+**Built: DX-08 and TX-06**, the public Trust Passport at width. One element at every width rather than
+two copies behind a media query — on a phone it is still F-016's bottom bar, from `md` up it is the
+sticky panel the reference asks for. `ui-kit` gained `WideColumn`; `TradeColumn` is now that same
+component, so three breakpoints have one definition. The listings grid, "Completed trades by category"
+and "Standards that apply" are **left out and recorded** — each needs data no passport response
+carries, and F-070's precedent is that a plausible number on a trust page is worse than none.
+
+**The walk: 31/31** (`docs/local-check/F-067/result.md`). Two parts of it were done the hard way and
+both are worth keeping as convention:
+
+- **The rail is asserted both ways.** Its copy is `hidden md:block`, so it lives in the phone's DOM and
+  only `display: none` keeps it off the screen. A positive assertion alone would have passed whether or
+  not the width mattered — **a fifth false guard, written by someone who had just spent the morning
+  fixing the fourth.** The walk now asserts the same sentence present at 1280px and absent at 390px.
+  Any assertion on content gated by `hidden`/`block` needs its negative, or it is not an assertion.
+- **`expectTablet` was proved by making it fail.** The new step would otherwise have been a green line
+  nobody had tested. Pointed at `/passport/:slug/report` — `ScreenColumn`, no width rules — it refuses
+  with "the widest thing on this screen is 480px inside a 794px window". **The first control chosen,
+  `/account`, passed, and was right to**: `AccountSections` is `md:max-w-[760px] md:columns-2`. A
+  negative control that passes is a fact about the control until proven otherwise.
+
+`expectTablet` exists because `expectDesktop` refuses below 1000px, which left the tablet unassertable
+by anything. F-073's note records the same hole on the visual-check side, where the harness compares
+tablet screens at 560px and so scores the phone layout; **that one is still open.**
+
+**Both features are `Built, check passed`, not Done**, and the reason is one screen: **DX-02 identity
+verification has no drawing above a phone and nothing blocks it.** TX-07 to TX-10 are built and
+asserted by nothing at any width. MVP stays 46/67.
+
+### Found, needing its own ticket
+
+**The passport's own neighbours stop at the phone.** `ReportOrBlock` (I4), `PassportTabs` (I2 — About
+and Reviews) and `MyPassport` (Customer-6) carry not one `md:` or `lg:` rule between them. DX-08 is
+now wide and all three screens reached from it are 480px columns in a 1260px window. It belongs to
+F-071, not F-067. Measured, not guessed — it is what the negative control above was run against.

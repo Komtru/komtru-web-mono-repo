@@ -7,6 +7,18 @@ export function ScreenColumn({ children }: { children: React.ReactNode }): React
 }
 
 /**
+ * The column a screen that lays out its own columns sits in: the phone's 480px, 760px on a tablet,
+ * and the whole content area on a desktop, where the screen's own grid takes over.
+ *
+ * Pair it with `RAIL_COLUMNS`. `ScreenColumn` is the other choice and they are not interchangeable:
+ * that one keeps a flow screen in a readable 480px at every width, which is right for a screen the
+ * reference only ever drew for mobile web and wrong for one that has a second column to give.
+ */
+export function WideColumn({ children }: { children: React.ReactNode }): React.JSX.Element {
+  return <div className="mx-auto w-full max-w-[480px] md:max-w-[760px] lg:max-w-none">{children}</div>;
+}
+
+/**
  * The grid a two-column screen uses: the content, then a rail beside it from `md` up.
  *
  * It lives here, as one string, because two different things have to agree on it — the frame that
