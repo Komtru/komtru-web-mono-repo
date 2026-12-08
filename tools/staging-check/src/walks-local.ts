@@ -2522,6 +2522,375 @@ const desktopIssuesLocally = (stagingWalks: Readonly<Record<string, Walk>>): Wal
   };
 };
 
+// ---------------------------------------------------------------------------------------------
+// F-066 — ship through a logistics company
+// ---------------------------------------------------------------------------------------------
+
+/** The company the `logistics` persona is an admin of, as `personas.ts` creates it. */
+const CARRIER = 'Staging Check Logistics';
+
+/** What the courier types at `SHIPPED`, and what the buyer must then be able to read on their trade. */
+const TRACKING_NUMBER = 'LC-F066-TRACK';
+
+/** The detail screen's own words for what it withholds before the job is taken. */
+const BOARD_DISCLOSURE =
+  'While a job is only requested, Komtru shows the towns it runs between and how big the parcel is. ' +
+  'The addresses and the people appear the moment you accept it.';
+
+/** And for what it hands over once the job is theirs. */
+/** The standing line under a company's row on X2, which is also part of the radio's accessible name. */
+const COMPANY_ROW_TEXT = 'They come for the item and deliver it to the buyer';
+
+const COURIER_WORKING_SET =
+  'You have this job, so Komtru shows you what you need to run it: both addresses, what the parcel is, ' +
+  'and each person’s first name. Their phone number appears when you are at that step, and not before.';
+
+/**
+ * X2's company branch: the seller hands a funded trade to a named logistics company.
+ *
+ * The `viewport` step is the same finding the Park walks record, and it is not a convenience.
+ * `shipHref` — the one helper that answers "where does a seller ship" — returns
+ * `/trade/:id/dispatch`, and `DispatchRoute` draws the phone's dispatch step below 768px and the
+ * ship workspace at or above it. The chooser lives only in the ship workspace, so on the phone this
+ * app is built for, a seller cannot pick a logistics company at all. The walk widens the window
+ * because that is what a seller would have to do, and says so rather than letting the gap vanish.
+ */
+const SHIP_VIA_COMPANY: readonly Step[] = Object.freeze([
+  { go: '/home', actor: 'seller', as: 'the seller opens the app' },
+  { click: 'button:Sell', actor: 'seller', as: 'switch to the selling side' },
+  { go: '/trades', actor: 'seller', as: 'open the trades they are selling' },
+  {
+    expectText: 'Ship it',
+    actor: 'seller',
+    as: 'the funded trade is waiting on the seller — which is itself proof the money arrived',
+  },
+  { go: '/trade/{{TRADE_ID}}', actor: 'seller', as: 'open the trade this run funded' },
+  { expectText: 'Prepare and dispatch', actor: 'seller', as: 'the funds are protected and it is their move' },
+  {
+    viewport: 'tablet',
+    actor: 'seller',
+    as: 'widen the window — below 768px this app offers no ship chooser at all (see the findings)',
+  },
+  { click: 'link:Ship this order', actor: 'seller' },
+  { expectText: 'Logistics: ready to ship', actor: 'seller', as: 'X2, the ship workspace' },
+  { expectText: 'How will you send it?', actor: 'seller', as: 'the platform asks which way' },
+  {
+    expectText: CARRIER,
+    actor: 'seller',
+    as: 'the company is offered BY NAME, out of the platform’s own list of enabled companies',
+  },
+  {
+    expectText: COMPANY_ROW_TEXT,
+    actor: 'seller',
+    as: 'and the row says what choosing it means',
+  },
+  { shot: 'F-066-X2-choose-a-company', actor: 'seller' },
+  {
+    // The accessible name of an `OptionCard` is its label AND its description, as the Park walk's
+    // "radio:Local Check Motor Park 3 Local Check Way" already shows; `resolve` anchors a `radio:`
+    // name with `^…$`, so the company's name on its own matches nothing.
+    click: `radio:${CARRIER} ${COMPANY_ROW_TEXT}`,
+    actor: 'seller',
+    as: 'choose the company',
+  },
+
+  { expectText: 'Hand it to a courier', actor: 'seller', as: 'X3 — and nothing has been sent yet' },
+  {
+    expectText: 'What they charge is between you and them; Komtru does not hold or collect it.',
+    actor: 'seller',
+    as: 'the carriage fee is outside escrow (m2 §11), and the screen says so before the seller commits',
+  },
+  { shot: 'F-066-X3-ask-a-courier', actor: 'seller' },
+  {
+    click: `button:Ask ${CARRIER} to collect it`,
+    actor: 'seller',
+    as: 'the press that puts a real request on a real company’s board',
+  },
+
+  {
+    expectText: `Waiting for ${CARRIER}`,
+    actor: 'seller',
+    as: 'the ask went through, and the trade is now parked at AWAITING_SHIPMENT',
+  },
+  {
+    expectText: 'until a courier has it, the item is still yours and the funds stay protected',
+    actor: 'seller',
+    as: 'and the platform does NOT call it shipped, because nobody has collected anything',
+  },
+  {
+    expectNoText: 'Marked as shipped',
+    actor: 'seller',
+    as: 'the self-arranged screen’s words are absent — this is the company branch',
+  },
+  { shot: 'F-066-X3-awaiting-courier', actor: 'seller' },
+] as Step[]);
+
+/**
+ * T-162's board and detail, worked from `REQUESTED` to `DELIVERED` by the company that was asked.
+ *
+ * Two threads run through it and both are the feature rather than decoration.
+ *
+ * **The disclosure.** What a partner may be shown of a buyer and a seller was an owner decision of
+ * 2026-12-05, and the progress note written before it landed still says the courier is told nothing
+ * — "the pipeline is complete and the courier is never told where to go". That gap was closed the
+ * same day (`34cf0d4e`). This walk is what settles which of the two is true: it asserts the
+ * buyer's street is ABSENT while the job is only requested, and PRESENT the moment it is accepted,
+ * on the same screen, two steps apart. Neither half means anything without the other.
+ *
+ * **The two refusals.** A rejection needs its reason and a shipment needs its tracking number, and
+ * both are refused by the screen before the request goes. The walk presses each button with the
+ * field empty and reads the refusal back. Note what that proves and what it does not: these are the
+ * CLIENT's guards (`rejectionReasonError`, `trackingNumberError`). The platform enforces both as
+ * well — `172 logistics tests` cover that — but a walk that never gets past the screen cannot say
+ * so, and this record does not claim it.
+ */
+const COURIER_RUNS_THE_JOB: readonly Step[] = Object.freeze([
+  { go: '/packages', actor: 'logistics', as: 'the courier opens their board' },
+  { expectText: 'What your company has been asked to carry', actor: 'logistics' },
+  {
+    expectText: '{{TRADE_CODE}}',
+    actor: 'logistics',
+    as: 'this run’s trade is on it — the seller’s ask reached a different company’s portal',
+  },
+  {
+    expectText: 'Aba, Abia → Aba, Abia',
+    actor: 'logistics',
+    as: 'the board says where the job runs between, which is what a company needs to decide to take it',
+  },
+  {
+    expectNoText: '5 Local Check Way',
+    actor: 'logistics',
+    as: 'and NOT the buyer’s street — a board that carried one would hand the whole roster a home address',
+  },
+  { expectNoText: '+442079460101', actor: 'logistics', as: 'nor anybody’s number' },
+  { shot: 'F-066-board-requested', actor: 'logistics' },
+
+  { click: 'link:{{TRADE_CODE}}', actor: 'logistics', as: 'open the package' },
+  {
+    expectText: BOARD_DISCLOSURE,
+    actor: 'logistics',
+    as: 'the screen says what it is withholding and when it stops, rather than drawing a blank',
+  },
+  { expectText: 'Full address on accept', actor: 'logistics', as: 'at both ends of the journey' },
+  { expectNoText: '5 Local Check Way', actor: 'logistics', as: 'and the address really is not there' },
+  { shot: 'F-066-package-requested', actor: 'logistics' },
+
+  // A refusal has to say why, and the screen will not send one that does not.
+  { click: 'button:Reject', actor: 'logistics', as: 'start refusing the job' },
+  {
+    expectText: 'The seller reads this, then picks another way to ship.',
+    actor: 'logistics',
+    as: 'the field says who the reason is for',
+  },
+  { click: 'button:Send refusal', actor: 'logistics', as: 'try to send it with nothing written' },
+  {
+    expectText: 'Say why in a few words — the seller reads this.',
+    actor: 'logistics',
+    as: 'refused before the request went',
+  },
+  { expectText: 'Accept', actor: 'logistics', as: 'and the package is still REQUESTED — both choices stand' },
+  { click: 'button:Cancel', actor: 'logistics', as: 'the courier is taking the job after all' },
+
+  { click: 'button:Accept', actor: 'logistics', as: 'take the job' },
+  {
+    expectText: COURIER_WORKING_SET,
+    actor: 'logistics',
+    as: 'and what the platform will show changes with the job, in its own words',
+  },
+  {
+    expectText: '5 Local Check Way',
+    actor: 'logistics',
+    as: 'the buyer’s address, which was withheld on this same screen one step ago',
+  },
+  {
+    expectText: '6 Local Check Way',
+    actor: 'logistics',
+    as: 'and the seller’s, so the courier knows where to collect from',
+  },
+  { expectNoText: 'Full address on accept', actor: 'logistics', as: 'the holding line is gone' },
+  {
+    expectNoText: '+442079460102',
+    actor: 'logistics',
+    as: 'but still NO phone number at rest — that is asked for, one step at a time',
+  },
+  { shot: 'F-066-package-accepted', actor: 'logistics' },
+
+  // PICKUP is the `ACCEPTED` stage's number, and only that stage's (`PACKAGE_CONTACT_STAGE`).
+  {
+    // Before the press, because `ContactReveal` swaps the button and this notice for the number:
+    // the warning is what the courier reads while deciding to ask, which is the only time it means
+    // anything.
+    expectText: 'Komtru records that you asked. The number is shown for this step only.',
+    actor: 'logistics',
+    as: 'the screen warns that asking is recorded, before it is asked',
+  },
+  { click: 'button:Show the seller’s number', actor: 'logistics', as: 'ask for the number for THIS step' },
+  { expectText: 'Call before you collect', actor: 'logistics' },
+  { expectText: '+442079460102', actor: 'logistics', as: 'the seller’s, revealed one step at a time' },
+  { shot: 'F-066-pickup-contact', actor: 'logistics' },
+
+  { click: 'button:Mark picked up', actor: 'logistics', as: 'the courier has it' },
+  { expectText: 'Picked up', actor: 'logistics' },
+  { click: 'button:Mark packaged', actor: 'logistics' },
+  { expectText: 'Packaged', actor: 'logistics' },
+
+  // `SHIPPED` is the one stage that cannot be recorded on its own: the buyer follows it by a number.
+  { click: 'button:Mark shipped', actor: 'logistics', as: 'try to ship it with no tracking number' },
+  {
+    expectText: 'Enter the tracking number the buyer will follow it by.',
+    actor: 'logistics',
+    as: 'refused before the request went',
+  },
+  { fill: 'label:Tracking number', value: TRACKING_NUMBER, actor: 'logistics' },
+  { click: 'button:Mark shipped', actor: 'logistics' },
+  {
+    expectText: TRACKING_NUMBER,
+    actor: 'logistics',
+    as: 'the platform kept the number, and the detail reads it back off the platform',
+  },
+  { shot: 'F-066-package-shipped', actor: 'logistics' },
+
+  // The other number, at the other end, and only now that the package is at that end's stage.
+  {
+    click: 'button:Show the buyer’s number',
+    actor: 'logistics',
+    as: 'the delivery step’s number, which this screen did not offer one stage ago',
+  },
+  { expectText: 'Call before you deliver', actor: 'logistics' },
+  { expectText: '+442079460101', actor: 'logistics', as: 'the buyer’s' },
+
+  { click: 'button:Mark delivered', actor: 'logistics', as: 'the buyer has it' },
+  {
+    expectText:
+      'This package is delivered, which is the end of it — nothing else can be recorded against it.',
+    actor: 'logistics',
+  },
+  { expectNoText: 'Mark delivered', actor: 'logistics', as: 'and the line offers nothing further' },
+  { shot: 'F-066-package-delivered', actor: 'logistics' },
+] as Step[]);
+
+/**
+ * The half that makes this a feature rather than a pipeline: the courier's work reaches the trade.
+ *
+ * Every step the portal took was published, not applied — `deliverPackage` says so in as many
+ * words, and `applyDeliverySignal` is the only function on the platform that lets a signal move a
+ * trade. So the two ends are where it is proved. `PARTNER_PORTAL` is a TRUSTED source
+ * (`isTrustedSignal`: everything except a seller's own word is), and the trade was `SHIPPED`, so
+ * design §6.2's arrow goes straight to `INSPECTION` — the buyer is never asked to confirm receipt,
+ * because a courier already said so. That absence is asserted, not just the presence.
+ */
+const THE_TRADE_FEELS_IT: readonly Step[] = Object.freeze([
+  {
+    pause: 8_000,
+    as: 'let the outbox carry `logistics.package.delivered` to the trades module’s subscriber',
+  },
+  { viewport: 'phone', as: 'back to the phone the buyer actually holds' },
+  { go: '/trade/{{TRADE_ID}}', as: 'the buyer opens the trade the courier just delivered' },
+  {
+    expectText: 'Inspect the item',
+    as: 'the inspection window is OPEN — the courier’s delivery moved the trade, with nothing typed by the buyer',
+  },
+  {
+    expectText: 'You can accept the item, report an issue or ask for more time.',
+    as: 'and the three things the buyer may now do',
+  },
+  {
+    expectNoText: 'Confirm you have it',
+    as: 'the buyer was never asked to confirm receipt, because a trusted partner had already said it arrived',
+  },
+  { expectNoText: 'Your item is in transit', as: 'and it is no longer in transit' },
+  { shot: 'F-066-buyer-inspection-open' },
+
+  { go: '/trade/{{TRADE_ID}}', actor: 'seller', as: 'and the seller opens the same trade' },
+  {
+    expectNoText: 'Ship this order',
+    actor: 'seller',
+    as: 'there is nothing left for the seller to dispatch — the company did it',
+  },
+  { shot: 'F-066-seller-after-delivery', actor: 'seller' },
+] as Step[]);
+
+const shipThroughACompanyLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk => {
+  const fund = fundInAbaLocally(stagingWalks);
+  return {
+    feature: 'F-066',
+    title: 'Ship a funded trade through a logistics company, end to end',
+    target: 'app',
+    persona: 'buyer',
+    alsoAs: ['seller', 'logistics'],
+    proves:
+      'A seller ships a funded trade through a named logistics company, that company carries it in their own ' +
+      'portal from REQUESTED to DELIVERED, and the delivery opens the buyer’s inspection window — the whole of ' +
+      'F-066 in one run, on a trade this run paid for. The seller picks the company out of the platform’s own ' +
+      'list and is told the carriage fee is not Komtru’s (m2 §11); the ask parks the trade at ' +
+      'AWAITING_SHIPMENT and the screen is explicit that nothing has shipped. On the portal the package is ' +
+      'worked a stage at a time, and the TWO REFUSALS are driven rather than described: a rejection with no ' +
+      'reason and a shipment with no tracking number are both stopped. ' +
+      'The DISCLOSURE is the assertion this walk exists for, because the feature’s own progress note says the ' +
+      'courier is never told where to go, and that stopped being true on 2026-12-05. The same detail screen is ' +
+      'asserted twice, two steps apart: the buyer’s street is ABSENT while the job is only requested and ' +
+      'PRESENT once it is accepted, while a phone number is on neither — it is asked for by name, at the one ' +
+      'stage it belongs to, and the screen says the platform records the asking. ' +
+      'The last three steps are what make it a feature rather than a pipeline. `deliverPackage` only PUBLISHES; ' +
+      'the trades module’s subscriber is what moves anything. Because PARTNER_PORTAL is a trusted source and ' +
+      'the trade was SHIPPED, §6.2 sends it straight to INSPECTION — so the buyer finds the window already ' +
+      'open and is NEVER asked to confirm receipt, which the walk asserts as an absence as well as a presence. ' +
+      'It does NOT prove: a rejection actually being SENT and the seller reading it (the walk refuses an empty ' +
+      'one, then accepts the job, because a rejected package is terminal and the run needs a live one); the ' +
+      'PLATFORM’s own guards on those two fields, as opposed to the screen’s; a second company competing for ' +
+      'the same trade; a 404 for another company’s package (no second company on this stack has a member to ' +
+      'sign in as); or anything about a real courier, who on this laptop is a persona pressing buttons.',
+    sideEffects: [
+      ...fund.sideEffects,
+      `Writes: one logistics package on "${CARRIER}", carried to DELIVERED, with its status-event log and two ` +
+        'contact-reveal audit rows. The trade it belongs to ends in INSPECTION with its clock running.',
+      'The funded trade is left in INSPECTION and is not accepted or disputed, so it times out on its own like ' +
+        'every other trade a walk leaves behind.',
+      'Nothing is sent to a real courier: the company, its operator and the portal are all on this laptop.',
+    ],
+    status: 'implemented',
+    steps: [...fund.steps, ...SHIP_VIA_COMPANY, ...COURIER_RUNS_THE_JOB, ...THE_TRADE_FEELS_IT],
+    findings: [
+      'The feature map’s F-066 note is OUT OF DATE in the one place it matters. It says the courier payload ' +
+        'carries “no address, no item, no party’s name or contact”, so “the pipeline is complete and the ' +
+        'courier is never told where to go”. The owner decided the disclosure that same day and `34cf0d4e` ' +
+        'shipped it; this walk drives both halves of it. The note should be corrected rather than carried, ' +
+        'because it currently reads as an open blocker on a feature that does not have one.',
+      '`deliverySignal.service.ts` still opens with `SEAM(T-087): logistics.package.delivered is not published ' +
+        'by anything yet. When that module lands it subscribes to its own event in its module’s start()`. It ' +
+        'has, and it does — `logistics/module.ts` subscribes and calls `applyDeliverySignalIn`. The comment is ' +
+        'stale in a way that would tell the next reader the courier path is unfinished. One line to fix.',
+      'HARNESS, fixed in this branch: `--app` moved only the PRIMARY actor, so a multi-actor consumer walk ' +
+        'ran on TWO BUILDS at once. This walk is the seller’s with the buyer as primary, so the buyer funded on ' +
+        'the overridden port while the seller — who does the whole of F-066 — stayed pinned to 3001, which on ' +
+        'this laptop is ANOTHER WORKTREE’S app, three days stale and without the ship chooser. The walk failed ' +
+        'on "the company is offered by name" and the failure screenshot showed a chooser with the company ' +
+        'genuinely absent, which reads exactly like a product defect; the API was returning it the whole time, ' +
+        'confirmed by curl and by driving the same screen by hand. `run.ts` now moves every actor standing on ' +
+        'the walk’s own app and still leaves the portal, the console and the Park app on theirs. Worth knowing ' +
+        'generally: a screenshot of the wrong build is indistinguishable from a bug.',
+      'HARNESS, fixed in this branch: the walks had filled the buyer’s address book. `abaAddress` adds a NEW ' +
+        'address at both ends on every Park or logistics run and nothing ever took them away, so ' +
+        '`stagingcheckbuyer` reached MAX_ADDRESSES_PER_USER (20 live) and the next save was refused with ' +
+        '"Archive one of your 20 addresses before adding another". `seed-local.mjs` now archives the walk-made ' +
+        'labels — archiving, not deleting, because the cap counts only live rows and a trade’s terms carry ' +
+        'their own snapshot. 35 were archived on the first run of it. This was blocking F-061 and F-062 too.',
+      'A FALSE GUARD in the shared funding walk, and the same shape as the three the run log already lists. ' +
+        '`expectNoText: "We couldn’t save that address"` PASSED on the run where the address was refused, ' +
+        'because the platform’s refusal is "Archive one of your 20 addresses before adding another" — a ' +
+        'different sentence. The walk then failed two steps later on a symptom, and the record pointed at the ' +
+        'wrong thing until the screenshot was read. A guard written against one spelling of one refusal is not ' +
+        'a guard against the refusal. It is in `walks.ts` (F-024) and so is left alone here: correcting a ' +
+        'staging walk is a claim about a deployed screen, and no local run may make it.',
+      'A seller cannot choose a logistics company on a phone, for the same structural reason Park cannot be ' +
+        'chosen on one: `shipHref` returns `/trade/:id/dispatch`, nothing links to `/trade/:id/ship`, and the ' +
+        'chooser is only drawn at or above 768px. This walk widens the window to reach it. On an app whose ' +
+        'sellers are on phones that is the whole feature being unreachable, and it is now the second feature ' +
+        'this one defect hides.',
+    ],
+  };
+};
+
 export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readonly<Record<string, Walk>> =>
   Object.freeze({
     'F-016': claimAHandleLocally(),
@@ -2537,6 +2906,8 @@ export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readon
     'F-046': notificationPreferencesLocally(),
 
     'F-065': onboardLogisticsLocally(),
+
+    'F-066': shipThroughACompanyLocally(stagingWalks),
 
     'F-070': desktopIssuesLocally(stagingWalks),
 
