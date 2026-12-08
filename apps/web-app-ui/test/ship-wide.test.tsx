@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 // F-069 / F-073 (DX-19, TX-12): the dispatch workspace. The ship form is the phone's (`ship-order.test.tsx`); what is
-// tested here is that a tablet and a desktop get the checklist, the order and the route beside the proof fields, that
-// the form still works there, and that the phone is left as it was.
+// tested here is that a tablet and a desktop get the checklist, the order and the route beside the proof fields, and
+// that the form still works there.
+//
+// The phone used to be drawn by its own component below 768px, and these tests guarded that it was. It no longer is:
+// `DispatchRoute` renders `ShipOrder` at every width, so the phone opens on the same chooser and carries the same
+// handover checklist. The three tests that asserted the old branch now assert what replaced it — a phone seller is
+// offered every way to ship, and nothing the wide layout gave is lost on the way down.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DispatchRoute } from '../src/trade/shipping/DispatchRoute';
@@ -178,8 +183,12 @@ describe('The dispatch workspace, beyond the form', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Package sealed and labelled' }));
     fireEvent.change(screen.getByLabelText('Waybill number'), { target: { value: 'KT-883192' } });
 
+    // The phone draws the checklist too now, so the tick has somewhere to survive to: it used to be
+    // asserted away here, which only proved the layout had swapped, not that the state had held.
     setWidth('phone');
-    expect(screen.queryByRole('group', { name: 'Handover checklist' })).toBeNull();
+    expect(
+      screen.getByRole<HTMLInputElement>('checkbox', { name: 'Package sealed and labelled' }).checked,
+    ).toBe(true);
     expect(screen.getByLabelText<HTMLInputElement>('Waybill number').value).toBe('KT-883192');
 
     setWidth('desktop');
@@ -191,20 +200,34 @@ describe('The dispatch workspace, beyond the form', () => {
 });
 
 describe('The dispatch workspace on a phone', () => {
-  it('is the phone’s ship form, with no checklist of its own', async () => {
+  it('is the phone’s ship form, and carries the handover checklist the wide layout has', async () => {
     setWidth('phone');
     serve(workspaceTrade('FUNDED', 'SELLER'));
     renderWithApi(api.call, <ShipOrder id={id(1)} />);
     await chooseOwn();
     expect(screen.getByLabelText('Waybill number')).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: 'Ship KMT-9042800-NG' })).toBeTruthy();
-    expect(screen.queryByRole('group', { name: 'Handover checklist' })).toBeNull();
+    expect(
+      within(screen.getByRole('group', { name: 'Handover checklist' })).getAllByRole('checkbox'),
+    ).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Mark as shipped' })).toBeTruthy();
+  });
+
+  // X2 "Hand Over" is a mobile web screen in the reference, and the deleted dispatch step was how the
+  // phone reached it. Losing it here would have been the same defect as the one dropping the branch fixed.
+  it('still reaches the step-by-step handover', async () => {
+    setWidth('phone');
+    serve(workspaceTrade('FUNDED', 'SELLER'));
+    renderWithApi(api.call, <ShipOrder id={id(1)} />);
+    await chooseOwn();
+    expect(screen.getByRole('link', { name: 'Hand over step by step' }).getAttribute('href')).toBe(
+      `/trade/${id(1)}/dispatch/waybill`,
+    );
   });
 });
 
 describe('The dispatch route', () => {
-  it('opens the workspace from a tablet up, so Orders’ Dispatch lands on it', async () => {
+  it('opens the workspace on a tablet, so Orders’ Dispatch lands on it', async () => {
     setWidth('tablet');
     serve(workspaceTrade('FUNDED', 'SELLER'));
     renderWithApi(api.call, <DispatchRoute id={id(1)} />);
@@ -212,11 +235,24 @@ describe('The dispatch route', () => {
     expect(screen.getByLabelText('Waybill number')).toBeTruthy();
   });
 
-  it('keeps the phone’s own dispatch step', async () => {
+  /*
+   * The defect this file used to guard the wrong way round. `shipHref` lands every seller here, and below
+   * 768px this route drew a step hard-coded to "Delivery: Arranged by you" — so a phone seller was never
+   * offered the Park hub (F-062) or a logistics company (F-066), both of which had shipped. The route now
+   * draws the chooser at every width, and that is what this asserts: the choice is made before the form.
+   */
+  it('offers a phone seller the choice, before any form', async () => {
     setWidth('phone');
     serve(workspaceTrade('FUNDED', 'SELLER'));
     renderWithApi(api.call, <DispatchRoute id={id(1)} />);
-    expect(await screen.findByText('Handover checklist')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'How will you send it?' })).toBeTruthy();
+    // Every way the platform listed, the refused one drawn with its reason rather than hidden.
+    const park = screen.getByLabelText<HTMLInputElement>(/Through a Park hub/);
+    expect(park.disabled).toBe(true);
+    expect(screen.getByText(/Park isn't available in Ikeja yet/)).toBeTruthy();
     expect(screen.queryByLabelText('Waybill number')).toBeNull();
+
+    await chooseOwn();
+    expect(screen.getByLabelText('Waybill number')).toBeTruthy();
   });
 });
