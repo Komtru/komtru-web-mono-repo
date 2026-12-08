@@ -181,6 +181,12 @@ What changed, from [`screens-v2.tsv`](../design-reference/screens-v2.tsv) (437 s
 
 ### T-207 — Desktop: arrive, home and discover
 
+- **Status:** Done (2026-12-08). Walk: `docs/local-check/F-067/result.md`, 44/44. See the F-067 progress
+  notes in `docs/tickets/FEATURE_MAP.md`. **The acceptance criteria below are superseded and were never all
+  achievable:** DX-07 browse categories was cut by the owner on 2026-12-08 (it browses a catalogue, withdrawn
+  with F-041), and DX-03 and DX-04, the Buy and Sell dashboards, moved to F-083 on 2026-11-22. What closed the
+  feature is DX-01, DX-02, DX-05, DX-06, DX-08 and DX-09, each asserted at 1280px.
+
 - **Depends on:** T-191, T-111, T-113, T-114, T-050, T-057, T-190
 - **Model:** sonnet
 - **Scope:** The desktop layouts of the first buyer and seller journeys: log in and verify identity, the three Home variants (Buyer, Merchant, New user), search results, browse categories, public seller profile, and find a trade by code. Definition of done as epic 13 (frontend-design per screen, ui-kit only, all states, e2e and axe).
@@ -217,6 +223,10 @@ What changed, from [`screens-v2.tsv`](../design-reference/screens-v2.tsv) (437 s
 - **Acceptance criteria:** the 6 v2 screens SP-D01, SP-D02, SP-D03, SP-D04, SP-D05, SP-D06 are built to the reference rows in `SCREEN_INDEX.md`, with copy taken from the reference and every data-backed screen showing loading, empty, error and offline states.
 
 ### T-212 — Tablet: arrive, home, discover, propose and fund
+
+- **Status:** Done (2026-12-08). Walks: `docs/local-check/F-072/result.md` (140 steps, TX-01, TX-07,
+  TX-07B, TX-08, TX-09 and TX-10 at 834px) and `docs/local-check/F-067/result.md` (TX-04, TX-05 and TX-06).
+  TX-02 and TX-03 came with F-083. See the F-072 progress notes in `docs/tickets/FEATURE_MAP.md`.
 
 - **Depends on:** T-191, T-113, T-192, T-193, T-194, T-117, T-190
 - **Model:** sonnet

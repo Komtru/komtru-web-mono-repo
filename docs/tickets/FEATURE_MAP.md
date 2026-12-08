@@ -960,7 +960,7 @@ list a trade.
 
 - **Journey:** Desktop & tablet journeys
 - **Actor:** buyer, seller
-- **Absorbs:** T-207 (todo)
+- **Absorbs:** T-207 (done)
 - **Backend scope:** Served by F-011, F-015, F-016 and F-045.
 - **Frontend scope:** Desktop · 01 · Arrive & verify (DX-01, DX-02), · 02 · Home (DX-03–DX-05) and · 03 · Discover (DX-06, DX-08, DX-09). _8 v2 screens._ DX-03 and DX-04, the Buy and Sell dashboards, moved to F-083 on 2026-11-22. **DX-07 browse categories was cut on 2026-12-08 by the owner:** it browses a catalogue, and listings went with the F-041 withdrawal on 2026-11-20 — the same cut that took DX-20 and the DX-31/DX-32 shop panels out of F-069. It had been counted in scope for eighteen days, which is eighteen days in which F-067 could not have reached Done whatever was built.
 - **Status:** Done
@@ -1107,7 +1107,7 @@ list a trade.
 
 - **Journey:** Desktop & tablet journeys
 - **Actor:** buyer, seller
-- **Absorbs:** T-212 (todo)
+- **Absorbs:** T-212 (done)
 - **Backend scope:** Served by F-015, F-017, F-023 and F-024.
 - **Frontend scope:** Tablet · 01 Arrive (TX-01), · 02 Home (TX-02–TX-04), · 03 Discover (TX-05, TX-06), · 04 Propose & agree (TX-07, TX-07B, TX-08, TX-09) and · 05 Fund & protect (TX-10). _11 v2 screens._
 - **Status:** Done
@@ -1516,12 +1516,12 @@ Every ticket in `docs/tickets/`, in id order, with the feature that absorbs it.
 | T-204 | Account basics, money documents and system states                         | Not started   | F-044   | Backend done, UI outstanding |
 | T-205 | Account security and lifecycle                                            | Not started   | F-045   | Backend done, UI outstanding |
 | T-206 | Park agent hub tools and hub count                                        | Not started   | F-063   | Not started                  |
-| T-207 | Desktop: arrive, home and discover                                        | Not started   | F-067   | Not started                  |
+| T-207 | Desktop: arrive, home and discover                                        | Done          | F-067   | Done                         |
 | T-208 | Desktop: propose, agree and fund                                          | Not started   | F-068   | Not started                  |
 | T-209 | Desktop: fulfil, deliver, inspect and complete                            | Not started   | F-069   | Not started                  |
 | T-210 | Desktop: issues and resolution, messages, trust and account               | Not started   | F-071   | Not started                  |
 | T-211 | Desktop: help, documents and settings                                     | Not started   | F-071   | Not started                  |
-| T-212 | Tablet: arrive, home, discover, propose and fund                          | Not started   | F-072   | Not started                  |
+| T-212 | Tablet: arrive, home, discover, propose and fund                          | Done          | F-072   | Done                         |
 | T-213 | Tablet: fulfil, deliver, inspect and payouts                              | Not started   | F-073   | Not started                  |
 | T-214 | Tablet: issues, messages, account and help                                | Not started   | F-074   | Not started                  |
 | T-215 | TrustOps: operations control, knowledge and quality                       | Not started   | F-057   | Not started                  |

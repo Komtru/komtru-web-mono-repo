@@ -94,11 +94,11 @@ The same work counted per ticket. Useful for the detail in `docs/tickets/`, not 
 it counts backend and frontend layers separately, which is how the build drifted.
 
 ```
-MVP   █████████████████████·············  86/138  (62%)
-Total █████████████████·················  86/168  (51%)
+MVP   ██████████████████████············  88/138  (64%)
+Total ██████████████████················  88/168  (52%)
 ```
 
-52 MVP tickets left, 30 deferred past it.
+50 MVP tickets left, 30 deferred past it.
 
 ### Tickets in progress
 
@@ -122,7 +122,6 @@ Total █████████████████···········�
 | T-171  | Hub dashboard and log arrival                                     | yes |
 | T-198  | Lifecycle exceptions and trade extras                             | yes |
 | T-208  | Desktop: propose, agree and fund                                  | yes |
-| T-212  | Tablet: arrive, home, discover, propose and fund                  | yes |
 | T-213  | Tablet: fulfil, deliver, inspect and payouts                      | yes |
 | T-034  | Social login                                                      |     |
 | T-067  | IMEI verification                                                 |     |
@@ -188,9 +187,7 @@ Total █████████████████···········�
 | T-200  | Resolution execution: replacement and mutual settlement            | yes |
 | T-201  | Resolution execution: return custody at the hub                    | yes |
 | T-206  | Park agent hub tools and hub count                                 | yes |
-| T-207  | Desktop: arrive, home and discover                                 | yes |
 | T-208  | Desktop: propose, agree and fund                                   | yes |
 | T-209  | Desktop: fulfil, deliver, inspect and complete                     | yes |
-| T-212  | Tablet: arrive, home, discover, propose and fund                   | yes |
 | T-213  | Tablet: fulfil, deliver, inspect and payouts                       | yes |
 | T-221  | Desktop and tablet: issues and resolution                          | yes |
