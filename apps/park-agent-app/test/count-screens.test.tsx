@@ -9,6 +9,7 @@ import { expectNoAxeViolations } from './axe';
 import {
   HUB_A,
   HUB_B,
+  assignment,
   json,
   navigation,
   on,
@@ -202,6 +203,26 @@ describe('count the hub — summary (SP-M45)', () => {
     expect(String((write?.body as { note: string }).note)).toMatch(/not found in the hub count/);
     expect(await screen.findByText('Recorded by Komtru')).toBeTruthy();
     expect(loadLast(HUB_A)?.differences).toBe(1);
+    expect(loadCount(HUB_A)?.sent).toBe(true);
+  });
+
+  it('raises no incident when the agent has no right to, and says it stays on the phone', async () => {
+    await countUpTo(['KMT-88213', 'RTN-719311']);
+    const readOnly = assignment(HUB_A, 'Jibowu Park Hub', 'H-JIB-004', {
+      canReceive: false,
+      canInspect: false,
+      canRelease: false,
+    });
+    const p = platform([list(held)], undefined, [readOnly]);
+    client = p.client;
+    renderFrame(client, <CountSummaryScreen />);
+    fireEvent.click(await screen.findByLabelText("I can't find it"));
+    expect(await screen.findByText('You can’t report incidents here')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Send the count' }));
+    expect(await screen.findByText('Count recorded')).toBeTruthy();
+    expect(p.writes).toEqual([]);
+    expect(screen.queryByText('Recorded by Komtru')).toBeNull();
+    expect(screen.queryByText(/could not be recorded|Not recorded|rejected/i)).toBeNull();
     expect(loadCount(HUB_A)?.sent).toBe(true);
   });
 

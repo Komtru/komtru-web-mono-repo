@@ -45,9 +45,11 @@ export function CountSummaryScreen(): React.JSX.Element {
   }
 
   const summary = summarise(state);
-  const lost = summary.missing.filter(
+  const cantFind = summary.missing.filter(
     (parcel) => !parcel.frozen && state.explanations[parcel.id] === 'CANT_FIND',
   );
+  // Only an agent with a custody right may raise an incident; for the rest it stays on the phone, as the banner says.
+  const lost = can.raiseIncident ? cantFind : [];
   const unexplained = summary.missing.filter((parcel) => state.explanations[parcel.id] === undefined);
 
   const send = async (): Promise<void> => {
@@ -138,7 +140,7 @@ export function CountSummaryScreen(): React.JSX.Element {
         A parcel you say you can’t find is reported to TrustOps as an incident now, and held. Every other
         difference is kept on this phone. Being honest here protects you.
       </Banner>
-      {!can.raiseIncident && lost.length > 0 && (
+      {!can.raiseIncident && cantFind.length > 0 && (
         <Banner tone="warning" title="You can’t report incidents here">
           Your role at this hub cannot raise an incident, so a missing parcel stays on this phone. Tell your
           hub’s primary agent.
