@@ -18,14 +18,16 @@ export function StatementScreen(): React.JSX.Element {
   const { assignment } = useHub();
   const log = useHandoverLog(assignment.hub.id, 100);
 
-  if (log.isPending) {
+  // Offline at first load a query is held "paused", neither pending nor errored: say so instead of a skeleton.
+  const unreachable = log.data === undefined && (log.isError || log.fetchStatus === 'paused');
+  if (log.isPending && !unreachable) {
     return (
       <div role="status" aria-label="Loading the statement">
         <Skeleton lines={4} />
       </div>
     );
   }
-  if (log.isError && log.data === undefined) {
+  if (unreachable) {
     return (
       <ScreenError
         what="the statement"
@@ -33,6 +35,13 @@ export function StatementScreen(): React.JSX.Element {
           void log.refetch();
         }}
       />
+    );
+  }
+  if (log.isPending) {
+    return (
+      <div role="status" aria-label="Loading the statement">
+        <Skeleton lines={4} />
+      </div>
     );
   }
   const { counts, items, total } = log.data;

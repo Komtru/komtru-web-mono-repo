@@ -19,14 +19,16 @@ export function ScanScreen({ detectorFactory }: { detectorFactory?: DetectorFact
   const parcels = useAgentParcels();
   const [reference, setReference] = useState('');
 
-  if (parcels.isPending) {
+  // Offline at first load a query is held "paused", neither pending nor errored: say so instead of a skeleton.
+  const unreachable = parcels.data === undefined && (parcels.isError || parcels.fetchStatus === 'paused');
+  if (parcels.isPending && !unreachable) {
     return (
       <div role="status" aria-label="Loading parcels">
         <Skeleton lines={3} />
       </div>
     );
   }
-  if (parcels.isError && parcels.data === undefined) {
+  if (unreachable) {
     return (
       <ScreenError
         what="your parcels"
@@ -34,6 +36,13 @@ export function ScanScreen({ detectorFactory }: { detectorFactory?: DetectorFact
           void parcels.refetch();
         }}
       />
+    );
+  }
+  if (parcels.isPending) {
+    return (
+      <div role="status" aria-label="Loading parcels">
+        <Skeleton lines={3} />
+      </div>
     );
   }
 

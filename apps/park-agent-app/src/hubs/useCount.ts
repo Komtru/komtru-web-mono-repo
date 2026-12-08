@@ -17,8 +17,11 @@ export function useHeldParcels(hubId: string) {
       staleTime: 10_000,
     })),
   });
-  const pending = results.some((result) => result.isPending);
-  const failed = results.some((result) => result.isError && result.data === undefined);
+  // Offline at first load a query is held "paused", neither pending nor errored: that is a failure to show, not a wait.
+  const failed = results.some(
+    (result) => result.data === undefined && (result.isError || result.fetchStatus === 'paused'),
+  );
+  const pending = !failed && results.some((result) => result.isPending);
   const held: ParkParcel[] = results
     .flatMap((result) => result.data?.items ?? [])
     .filter((parcel) => parcel.hubId === hubId);
