@@ -11,7 +11,6 @@ import {
   rejectApproval,
   revealUserPii,
   revokeStaffRole,
-  searchDirectory,
   startImpersonation,
   stopImpersonation,
 } from '../src/team.js';
@@ -33,7 +32,6 @@ const sent = (fetch: ReturnType<typeof vi.fn>) => {
 describe('the team and access endpoints', () => {
   it('are all STAFF routes with the method the backend declares', () => {
     const table = [
-      [searchDirectory, 'get', '/admin/users'],
       [getAdminUser, 'get', '/admin/users/:id'],
       [revealUserPii, 'get', '/admin/users/:id/pii'],
       [grantStaffRole, 'post', '/admin/users/:id/roles'],

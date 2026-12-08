@@ -98,6 +98,7 @@ export const staffUserSummarySchema = z.looseObject({
   username: z.string().nullable(),
   status: z.string(),
   verificationLevel: z.string(),
+  createdAt: z.iso.datetime(),
 });
 export type StaffUserSummary = z.infer<typeof staffUserSummarySchema>;
 
@@ -117,6 +118,13 @@ export const searchStaffUsers = defineEndpoint({
     query: z.object({
       q: z.string().min(1).max(64).optional(),
       status: z.string().optional(),
+      verificationLevel: z.string().optional(),
+      /**
+       * Required: the platform answers 400 to a search with no reason, because every admin read leaves a
+       * row in the admin action log. Making it required here turns a forgotten reason into a type error
+       * rather than a failure nobody sees until the real API is called.
+       */
+      reason: z.string().trim().min(1).max(1000),
       page: z.int().min(1).optional(),
       limit: z.int().min(1).max(100).optional(),
     }),

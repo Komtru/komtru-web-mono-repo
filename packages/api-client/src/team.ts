@@ -12,37 +12,15 @@
 import { pagedSchema } from '@komtru/shared-types';
 import { z } from 'zod';
 import { defineEndpoint } from './contracts.js';
+import { staffUserSummarySchema, type StaffUserSummary } from './staff.js';
 
 const iso = z.iso.datetime();
 const reason = z.string().max(1000);
 const pageQuery = z.object({ page: z.int().min(1).optional(), limit: z.int().min(1).max(100).optional() });
 
-export const adminUserSummarySchema = z.looseObject({
-  id: z.uuid(),
-  publicId: z.string(),
-  username: z.string().nullable(),
-  status: z.string(),
-  verificationLevel: z.string(),
-  createdAt: iso,
-});
-export type AdminUserSummary = z.infer<typeof adminUserSummarySchema>;
-
-/** `GET /admin/users` — `q` matches a handle or a public id. `user.search`, held by every staff role. */
-export const searchDirectory = defineEndpoint({
-  method: 'get',
-  path: '/admin/users',
-  scope: 'STAFF',
-  paginated: 'page',
-  schema: {
-    query: pageQuery.extend({
-      q: z.string().min(1).max(64).optional(),
-      status: z.string().optional(),
-      verificationLevel: z.string().optional(),
-      reason,
-    }),
-    response: pagedSchema(adminUserSummarySchema),
-  },
-});
+/** A person as the search answers: `staff.ts`'s summary, which `searchStaffUsers` returns. */
+export const adminUserSummarySchema = staffUserSummarySchema;
+export type AdminUserSummary = StaffUserSummary;
 
 export const adminUserSchema = adminUserSummarySchema.extend({
   statusReason: z.string().nullable(),
