@@ -348,30 +348,39 @@ function WaitingOnThem({ trade }: { trade: TradeView }): React.JSX.Element {
     );
   };
 
+  // The wait, with what the person needs while waiting beside it from tablet up: the code to share and the way out.
+  // A phone stacks them in the order it always did (the status, the item, the code, the actions), so the
+  // phone's screen is unchanged. It was a 480px column marooned in the middle of a desktop window.
   return (
-    <ScreenColumn>
+    <ProposeWorkspace
+      decisionLabel="Share and manage this request"
+      decision={
+        <>
+          <CodeCard label="Trade Code" code={trade.tradeCode} />
+          <ShareTrade shareUrl={trade.shareUrl} code={trade.tradeCode} />
+          {problem !== undefined && <RiskBanner>{problem}</RiskBanner>}
+          <ActionStack>
+            {BACK_TO_TRADES}
+            <Button
+              type="button"
+              variant="ghost"
+              className="self-center"
+              onClick={() => {
+                setConfirming(true);
+              }}
+            >
+              {invited ? 'Withdraw the invitation' : 'Cancel this request'}
+            </Button>
+          </ActionStack>
+        </>
+      }
+    >
       <StatusHero tone="info" title={invited ? 'Invitation waiting' : 'Request sent'}>
         {invited
           ? "They're not on Komtru yet. When they sign up with the phone number or email you used, this request is waiting for them."
           : "They've been notified. You'll see their answer here, and you can change your mind until they accept."}
       </StatusHero>
       <ItemSummary trade={trade} />
-      <CodeCard label="Trade Code" code={trade.tradeCode} />
-      <ShareTrade shareUrl={trade.shareUrl} code={trade.tradeCode} />
-      {problem !== undefined && <RiskBanner>{problem}</RiskBanner>}
-      <ActionStack>
-        {BACK_TO_TRADES}
-        <Button
-          type="button"
-          variant="ghost"
-          className="self-center"
-          onClick={() => {
-            setConfirming(true);
-          }}
-        >
-          {invited ? 'Withdraw the invitation' : 'Cancel this request'}
-        </Button>
-      </ActionStack>
       <ConfirmSheet
         open={confirming}
         title="Cancel this request"
@@ -394,7 +403,7 @@ function WaitingOnThem({ trade }: { trade: TradeView }): React.JSX.Element {
           }}
         />
       </ConfirmSheet>
-    </ScreenColumn>
+    </ProposeWorkspace>
   );
 }
 
