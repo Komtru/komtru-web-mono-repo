@@ -42,6 +42,7 @@ export * from './retry.js';
 export * from './risk.js';
 export * from './staff.js';
 export * from './standards.js';
+export * from './team.js';
 export * from './trades.js';
 export * from './username.js';
 export * from './transport.js';

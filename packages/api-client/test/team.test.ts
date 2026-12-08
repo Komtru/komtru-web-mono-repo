@@ -1,0 +1,129 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createApiClient } from '../src/client.js';
+import {
+  cancelStaffInvitation,
+  createStaffInvitation,
+  getAdminUser,
+  getImpersonation,
+  grantStaffRole,
+  listStaffInvitations,
+  rejectApproval,
+  revealUserPii,
+  revokeStaffRole,
+  searchDirectory,
+  startImpersonation,
+  stopImpersonation,
+} from '../src/team.js';
+
+const id = '0190b0a0-0000-7000-8000-000000000001';
+const when = '2026-12-08T09:00:00.000Z';
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+const clientFor = (body: unknown, status = 200) => {
+  const fetch = vi.fn(() => Promise.resolve(json(body, status)));
+  return { client: createApiClient({ baseUrl: 'https://api.test/v1', fetch }), fetch };
+};
+const sent = (fetch: ReturnType<typeof vi.fn>) => {
+  const [url, init] = fetch.mock.calls[0] as unknown as [string | URL | Request, RequestInit];
+  return { url: String(url instanceof Request ? url.url : url), init };
+};
+
+describe('the team and access endpoints', () => {
+  it('are all STAFF routes with the method the backend declares', () => {
+    const table = [
+      [searchDirectory, 'get', '/admin/users'],
+      [getAdminUser, 'get', '/admin/users/:id'],
+      [revealUserPii, 'get', '/admin/users/:id/pii'],
+      [grantStaffRole, 'post', '/admin/users/:id/roles'],
+      [revokeStaffRole, 'delete', '/admin/users/:id/roles/:roleCode'],
+      [listStaffInvitations, 'get', '/admin/staff-invitations'],
+      [createStaffInvitation, 'post', '/admin/staff-invitations'],
+      [cancelStaffInvitation, 'delete', '/admin/staff-invitations/:invitationId'],
+      [rejectApproval, 'post', '/admin/approvals/:approvalId/reject'],
+      [startImpersonation, 'post', '/admin/impersonation'],
+      [getImpersonation, 'get', '/admin/impersonation'],
+      [stopImpersonation, 'delete', '/admin/impersonation'],
+    ] as const;
+    for (const [endpoint, method, path] of table) {
+      expect(endpoint).toMatchObject({ method, path, scope: 'STAFF' });
+    }
+  });
+
+  it('never let the invitation response, which carries a live token, be replayed from a key', () => {
+    expect(createStaffInvitation.retryable).toBeFalsy();
+    expect(startImpersonation.retryable).toBeFalsy();
+  });
+
+  it('send the reason as a query member on a read', async () => {
+    const { client, fetch } = clientFor({
+      id,
+      publicId: 'KMT-U-1',
+      username: 'ada',
+      status: 'ACTIVE',
+      verificationLevel: 'BASIC',
+      createdAt: when,
+      statusReason: null,
+      statusChangedAt: when,
+      mfaEnrolled: true,
+      capabilities: [],
+    });
+    const user = await client.call(getAdminUser, { params: { id }, query: { reason: 'Opened a person' } });
+    expect(user.mfaEnrolled).toBe(true);
+    expect(sent(fetch).url).toContain('reason=Opened+a+person');
+  });
+
+  it('read a PII reveal field by field, any of which may be missing', async () => {
+    const { client } = clientFor({ email: 'a@b.ng', phone: '+2348000000000' });
+    const pii = await client.call(revealUserPii, { params: { id }, query: { reason: 'Ticket 4411' } });
+    expect(pii).toEqual({ email: 'a@b.ng', phone: '+2348000000000' });
+  });
+
+  it('read both outcomes of a role grant', async () => {
+    const granted = clientFor({ status: 'GRANTED', assignmentId: id }, 201);
+    await expect(
+      granted.client.call(grantStaffRole, {
+        params: { id },
+        body: { roleCode: 'ANALYST', reason: 'Joined the analytics team' },
+      }),
+    ).resolves.toMatchObject({ status: 'GRANTED' });
+
+    const pending = clientFor({ status: 'PENDING_APPROVAL', approvalId: id, expiresAt: when }, 201);
+    await expect(
+      pending.client.call(grantStaffRole, {
+        params: { id },
+        body: { roleCode: 'FINANCE_ADMIN', reason: 'Covering settlement' },
+      }),
+    ).resolves.toMatchObject({ status: 'PENDING_APPROVAL', approvalId: id });
+  });
+
+  it('read the invitation list without any token or address', async () => {
+    const { client } = clientFor({
+      items: [
+        {
+          id,
+          roleCode: 'ANALYST',
+          maskedDestination: 'a•••@komtru.com',
+          status: 'PENDING',
+          invitedBy: id,
+          boundUserId: null,
+          claimedByUserId: null,
+          grantExpiresAt: null,
+          expiresAt: when,
+          createdAt: when,
+        },
+      ],
+      page: 1,
+      limit: 50,
+      total: 1,
+    });
+    const answer = await client.call(listStaffInvitations, { query: { reason: 'Team page' } });
+    expect(answer.items[0]?.maskedDestination).toBe('a•••@komtru.com');
+    expect(answer.total).toBe(1);
+  });
+
+  it('read the live impersonation, or none', async () => {
+    const none = clientFor({ session: null });
+    await expect(none.client.call(getImpersonation, {})).resolves.toEqual({ session: null });
+  });
+});
