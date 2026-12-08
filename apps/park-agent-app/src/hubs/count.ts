@@ -34,8 +34,10 @@ export interface CountState {
   /** References scanned that the hub does not expect, as the agent scanned them (upper case). */
   extras: string[];
   explanations: Record<string, Explanation>;
-  /** True once the agent has sent the count. */
+  /** True once the agent has saved the count on this phone. */
   sent: boolean;
+  /** Queued incident receipts by parcel id, kept so they survive a reload. Absent on a count saved before this. */
+  actionIds?: Record<string, string>;
 }
 
 export function startCount(hubId: string, held: readonly ParkParcel[]): CountState {

@@ -2,7 +2,7 @@
 
 import { Banner, Button, EmptyState, OptionCard, SectionLabel } from '@komtru/ui-kit';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActionStatus } from '../components/ActionStatus';
 import { ScreenFooter } from '../components/ScreenFooter';
 import { StatCell } from '../components/StatCell';
@@ -25,7 +25,9 @@ export function CountSummaryScreen(): React.JSX.Element {
   const { state, ready, update } = useCountState(assignment.hub.id);
   const actions = useActions();
   const router = useRouter();
-  const [actionIds, setActionIds] = useState<Record<string, string>>({});
+  const sending = useRef(false);
+  const [sendFailed, setSendFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   if (!ready) return <div role="status" aria-label="Loading the count" />;
   if (state === null) {
@@ -53,30 +55,52 @@ export function CountSummaryScreen(): React.JSX.Element {
   const unexplained = summary.missing.filter((parcel) => state.explanations[parcel.id] === undefined);
 
   const send = async (): Promise<void> => {
-    const ids: Record<string, string> = {};
-    for (const parcel of lost) {
-      const queued = await actions.submit('raiseParkException', {
-        params: { id: parcel.id },
-        body: { note: 'Parcel missing from expected arrival: not found in the hub count' },
-      });
-      ids[parcel.id] = queued.id;
+    // A second tap while the first is still queueing would queue every incident twice.
+    if (sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setSendFailed(false);
+    const ids: Record<string, string> = { ...state.actionIds };
+    try {
+      for (const parcel of lost) {
+        // A retry after a failure part way does not re-queue what is already queued.
+        if (ids[parcel.id] !== undefined) continue;
+        const queued = await actions.submit('raiseParkException', {
+          params: { id: parcel.id },
+          body: {
+            note: `Raised from a hub count at ${assignment.hub.name} (${assignment.hub.code}): the agent could not find this parcel on the shelves. Not a custody incident reported by hand.`,
+          },
+        });
+        ids[parcel.id] = queued.id;
+        update({ ...state, actionIds: { ...ids } });
+      }
+    } catch {
+      // What was queued is kept; the agent can tap again for the rest.
+      update({ ...state, actionIds: { ...ids } });
+      setSendFailed(true);
+      sending.current = false;
+      setBusy(false);
+      return;
     }
-    setActionIds(ids);
     const differences = summary.missing.length + summary.extra;
     saveLast(assignment.hub.id, { on: todayOnThisPhone(), allMatched: summary.allMatched, differences });
-    update({ ...state, sent: true });
+    update({ ...state, actionIds: ids, sent: true });
+    sending.current = false;
+    setBusy(false);
   };
 
   if (state.sent) {
     return (
       <>
-        <h2 className="mb-[3px] font-display text-[19px] font-semibold tracking-[-.01em]">Count recorded</h2>
+        <h2 className="mb-[3px] font-display text-[19px] font-semibold tracking-[-.01em]">
+          Count saved on this phone
+        </h2>
         <p className="mb-[16px] text-[12.5px] leading-[1.55] text-slate">
           {summary.allMatched
             ? 'Everything matched. This count is kept on this phone.'
             : 'The differences are listed below, kept on this phone.'}
         </p>
-        {Object.entries(actionIds).map(([parcelId, id]) => (
+        {Object.entries(state.actionIds ?? {}).map(([parcelId, id]) => (
           <SentIncident
             key={parcelId}
             id={id}
@@ -146,16 +170,21 @@ export function CountSummaryScreen(): React.JSX.Element {
           hub’s primary agent.
         </Banner>
       )}
+      {sendFailed && (
+        <Banner tone="warning" title="Not everything was queued">
+          Something went wrong queuing a report. What was queued is kept. Tap again to finish.
+        </Banner>
+      )}
       <ScreenFooter>
         <div className="flex flex-col gap-[8px]">
           <Button
             type="button"
-            disabled={unexplained.length > 0}
+            disabled={unexplained.length > 0 || busy}
             onClick={() => {
               void send();
             }}
           >
-            Send the count
+            Save the count on this phone
           </Button>
           <Button
             type="button"

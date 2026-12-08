@@ -12,7 +12,7 @@ import { useHub } from '../hubs/HubProvider';
 const STEPS = [
   { title: 'Scan each parcel', sub: "Don't open any" },
   { title: 'Note anything missing or extra', sub: 'Honestly; it protects you' },
-  { title: 'Send the count', sub: 'Differences go to Komtru' },
+  { title: 'Save the count', sub: 'Kept on this phone; a missing parcel is reported' },
 ] as const;
 
 /**
