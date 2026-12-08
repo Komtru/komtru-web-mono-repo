@@ -1833,3 +1833,81 @@ The reference's "Progress · Step 2 of 4 · about 2 minutes left" panel: nothing
 a time estimate. A unit test now pins its absence, so it cannot reappear as a plausible guess. The
 reference's date-of-birth field and government-ID upload are also out — identity here is a NIN or BVN
 plus the provider's selfie SDK, which is what F-045 built.
+
+## 2026-12-08 18:30 WAT — run summary (interactive: three skeleton fixes, then F-068)
+
+- Capacity: 1 at a time, by necessity. Features: **F-068 merged and Done.** Plus three loading-state
+  defects the owner found by using the product.
+- **MVP 48/67 → 49/67 (73%). Total 48/84 → 49/84 (58%).**
+- Next: **F-069 + F-073** as one responsive pass (fulfil, deliver, inspect, payouts at both widths),
+  13 of their 15 screens already built. Then F-070.
+
+### The owner found a defect four walks had missed, and it was in three places
+
+"On the page we see after login I still see a mobile-optimized skeleton loader." Home's two loading
+branches were `ScreenColumn` — a fixed 480px — under a loaded page that is `WideColumn` and lays its
+groups out in two columns from `md` up. On a desktop that is a narrow strip of shimmer that snaps to
+full width when the trades land. The same defect was on **`Payouts`** and **`AddressList`** (whose load
+FAILURE state had it too, so a retry jumped as well).
+
+**`ui-kit` already states the rule, in `RAIL_COLUMNS`'s own doc comment**: a skeleton's whole job is to
+be the shape of what is coming. Three screens were written against that comment and did not follow it.
+Payouts now shares `WideColumn` between the wait and the wide screen, which deleted a hand-written copy
+of the class list; Addresses ends at 920px rather than full, so it has one `COLUMN` constant that all
+three of its states use.
+
+**Why no walk caught it.** Every walk signs in, waits for content and asserts the loaded screen. **Not
+one of them asserts the screen that is drawn while the content is on its way**, so a loading state can
+be any width at all and every record still reads PASS. That is a hole in the method, not in these three
+screens, and it is worth its own ticket: a width walk that pauses the API and asserts the wait.
+
+Each fix's test reads the column off the **loaded** page rather than restating it, so the two cannot
+drift apart, and each was proved by reverting the fix and watching it fail.
+
+### F-068 — the record was three days behind the code
+
+Three of the four blockers recorded on F-068 were already resolved **on 2026-12-05** and nobody wrote it
+down: `GET /trades/:id/terms/versions` (O2) landed in `201ecf4f`, and `e44c7774` drew DX-13's three-panel
+comparison, DX-14's agreed-terms rail and DX-16/DX-17's two-column layouts the same afternoon. The
+feature map still said DX-13 was blocked, DX-14 belonged to F-032, and DX-16/DX-17 were "not reworked".
+**Sixth stale note in five days, and the first where the work predated the note denying it by three days.**
+
+The walk passes **175 steps**: two people in a 1280px window from step one, a real counter-proposal round
+(₦48,000 answered with ₦50,000) and a funded Paystack test checkout.
+
+### `expectDesktop` could not see this feature's defect, so the walk grew a step that can
+
+This morning's F-072 note recorded the limitation honestly — `expectTablet`/`expectDesktop` measure the
+widest block under `<main>`, not whether two panels sit side by side. F-068 is where that mattered: **the
+first run passed 126/126 with `expectDesktop` alone.**
+
+`expectBeside` names one thing from each panel and asserts the first is entirely left of the second, with
+a `stacked: true` form for the 390px control. Two blocks in one column share a left edge, so the
+assertion cannot be satisfied by stacking — the geometry, not a class name, is what it reads.
+
+**It was proved by breaking the real app.** With the decision column's grid rule removed from
+`ProposeWorkspace`, the walk failed at DX-12 — "What the buyer asked for" (x 204–1256) is not left of
+"What you confirm becomes the accepted specification" (from x 243) — **while `expectDesktop` on the step
+before it passed on that same broken frame.** That is the clearest demonstration yet of why a layout
+assertion has to measure the arrangement and not the envelope. Every earlier width record
+(F-067, F-068's siblings, F-072) proves "not a marooned phone column" and nothing stronger; they are not
+wrong, they are narrower than they read.
+
+**One real defect found by it:** `WaitingOnThem` ("Request sent"), the screen every proposal and every
+counter ends on, was a 480px column marooned in the window. Now `ProposeWorkspace`.
+
+### Verification before merging, and one thing the implementer had not run
+
+The implementer said plainly that it had not run `apps/web-app-ui/test/fund-wide.test.tsx`, the only
+coverage for DX-16, the one screen in scope no walk can stand on. Run here: 12/12. Also run before the
+merge: the four test files covering the changed `WaitingOnThem` (78 tests), the staging-check package's
+lint, typecheck and 192 tests, and the app typecheck. **Saying what it had not run is what made that
+cheap to close** — the opposite of yesterday's four-hour red build, where the gap was discovered by CI.
+
+### Still open
+
+- **DX-16 (Verifying)** is asserted by a unit test and no walk, by nature.
+- **`ClaimInvitation`** is still a phone column; it belongs to invitations, not here.
+- **No walk asserts any loading state**, per the section above.
+- The §3 coverage table remains stale beyond the rows corrected today, and local walk records still
+  carry contradictory "permanent on staging" / "Local only" side effects.
