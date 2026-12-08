@@ -1911,3 +1911,64 @@ cheap to close** — the opposite of yesterday's four-hour red build, where the 
 - **No walk asserts any loading state**, per the section above.
 - The §3 coverage table remains stale beyond the rows corrected today, and local walk records still
   carry contradictory "permanent on staging" / "Local only" side effects.
+
+## 2026-12-08 20:05 WAT — F-069 and F-073, fulfil, deliver and inspect at width
+
+**Progress after this run: MVP 51/67 (76%), total 51/84 (61%). 91 of 168 tickets Done.**
+
+Merged `f-069-f-073-fulfil-wide` into `staging`. F-069 and F-073 are Done; T-209 and T-213 are Done.
+
+### Three walks, 591 steps
+
+- `docs/local-check/F-069/result.md` — **196/196** at 1280px: DX-18, DX-19, DX-21, DX-23, DX-38, DX-31, DX-32.
+- `docs/local-check/F-069/DX-22/result.md` — **206/206**, the Park pickup, which needed the Park app on 3004.
+- `docs/local-check/F-073/result.md` — **189/189** at 834px: TX-11, TX-12, TX-13, TX-14, TX-22, TX-19.
+
+Each funds a real trade and drives both personas through the journey: the seller dispatches with a real
+receipt photo, the buyer confirms arrival, inspects, opens the evidence and releases the payment.
+
+### `expectDesktop` missed a second shape, and the step grew again
+
+Yesterday's lesson was that `expectDesktop` measures the envelope, not the arrangement, which is why
+`expectBeside` exists. **Today `expectBeside` turned out to miss one too.** DX-38's three evidence panels
+were drawn side by side, in order, inside a 640px reading column on a 1280px desktop, under a page header
+that spans the window. `expectDesktop` passed it. Plain `expectBeside` passed it. Order is not width.
+
+`expectBeside` gained `apart`: the panels' left edges must be at least N pixels apart. With the fix
+reverted the walk fails at "437px apart" against 600 required. The fix is a `fill` option on `Frame`.
+
+**That is twice in two days that a width assertion passed a screen that was visibly wrong.** The envelope,
+then the order. Each hole was found by building the next feature, not by reviewing the assertion — which
+is an argument for the walks being written by whoever is looking at the screen.
+
+### The seventh stale note, and one the implementer was right to refuse
+
+- **DX-22 "needs F-062" was stale.** F-062 is Done, the hub, PIN and parcel state were already read, and
+  the screen only ever lacked a layout. Built and walked here.
+- **F-073's 560px visual-check blocker is dead**, not stale — the 2026-12-04 rule change retired it. The
+  harness bug is real and still open; it just no longer holds a feature back. F-073 has no pixel score.
+- **Inspect & Confirm still told the buyer "Reporting an issue isn't in the app yet."** F-070 shipped the
+  dispute flow. A sentence denying a built feature, to the user's face, in the product.
+- **DX-20 the implementer refused to cut, and asked for the owner. That was the right call and the answer
+  already existed.** DX-20 is the catalogue listing form; listings went with the F-041 withdrawal on
+  2026-11-20, and the same ruling is already recorded against DX-07 and the DX-31/DX-32 shop panels. Applied
+  here rather than parked, and recorded in F-069's scope line so the owner can reverse it. **It had been
+  written as "not built (F-041, deferred)" rather than as cut, so for eighteen days it read as a screen
+  still owed** — the same bookkeeping that cost F-067 eighteen days on DX-07.
+
+### Verification before merging
+
+The implementer listed six test files it had not run. All six run here: **89/89**. App typecheck clean.
+It also listed, unprompted, the five assertions it had not proved by mutation — DX-19's two absences,
+DX-32's tiles, DX-21/TX-13's trade list, TX-22's pill switch and DX-22's `expectBeside`. DX-19's two were
+closed by reading the source instead: `tier` is a JS branch, not a media query, so at 390px neither string
+is in the DOM and the label reads "Waybill and driver". The other four are recorded as unproved.
+
+### Still open
+
+- **The visual-check harness compares tablet screens at 560px**, below the app's 768px `md` breakpoint, so
+  its tablet score measures the phone layout. A release gate that cannot see a tablet.
+- **At 834px the account shell's top navigation is wider than the window**, so TX-19 sits under a bar that
+  runs off the right edge. Shared by every account screen; belongs to F-074. `expectTablet` cannot see it.
+- **On a Park trade the pickup's own wait is a phone-width column** before it widens.
+- **No walk asserts any loading state** — carried from yesterday, and the reason three skeletons shipped wrong.
