@@ -781,10 +781,11 @@ list a trade.
 
 - **Journey:** TrustOps console
 - **Actor:** staff/TrustOps
-- **Absorbs:** T-103 (todo), T-150 (todo)
-- **Backend scope:** Administration: impersonation and the admin action log (M14) (T-103).
+- **Absorbs:** T-103 (done), T-150 (todo)
+- **Backend scope:** Administration: impersonation and the admin action log (M14) (T-103). Already built — T-103 merged before this feature was picked up, and the feature map read `Not started` over a merged backend until 2026-12-08.
 - **Frontend scope:** TrustOps · 09 · Team & access (OP-26, OP-27, OP-29–OP-32) and the directory search OP-25. _7 v2 screens._
-- **Status:** Not started
+- **Status:** Built, awaiting check
+- **Progress note (2026-12-08):** Merged to `staging` (`c21efb15`, **no backend change and no migration** — T-103 was already in). Six of the seven screens are wired to real routes: the account directory, a person page with an audited PII reveal, role grant and revoke, impersonation start and stop, the staff invite form, onboarding progress, roles and privileges, and approvals with the two-person rule. **Not Done, and the gaps are structural rather than unfinished UI:** the platform has no tier model, no roster route (nothing lists who holds a role, or a person's roles and last-active time — the permission `role.view` exists but no route uses it), and no access-review campaigns, so **OP-32 ships as an honest "not available" screen** and OP-25's tier grid, OP-26's role chips, OP-29's six setup steps, three OP-27 form fields and OP-31's privilege editing and money limits are not drawn. Each absence was verified route by route against the backend, not assumed. **Finding parked for the owner:** `approvalListResponse` carries no payload, so a role-grant approver sees a truncated id and free text but not which role they are approving — a T-103 gap that weakens the two-person rule. Visual check 3.09–4.66% (`docs/ui-review/T-150/`); the walks reach default states only, so the approval banner and the whole person page are covered by tests and not by images.
 - **Depends on:** none
 - **MVP:** yes
 - **Note:** **Brought into the MVP 2026-11-19 by the owner**, with Park, logistics and the core TrustOps console.
@@ -901,7 +902,8 @@ list a trade.
 - **Absorbs:** T-094 (todo), T-174 (todo), T-206 (todo)
 - **Backend scope:** Park cash-fee notices and the handover log (T-094).
 - **Frontend scope:** Handover log, hub profile and staff (PE1, PA9) and Supporting · Hub tools and Hub count (SP-M30–SP-M32, SP-M43–SP-M45). _8 v2 screens._
-- **Status:** Not started
+- **Status:** Built, awaiting check
+- **Progress note (2026-12-08):** Merged to `staging` (`eb7d05b9`, **no migration**). Backend: one file (`park/services/cashFee.ts`) reads the fee schedule and a source-scan test keeps it that way; the cash-fee notice is on both handover legs and `GET /park/fees/cash-handling`, the buyer is notified on arrival at the **final** hub only, and `GET /park/agent/handovers` returns counts by period and recent releases with no money values. All 8 screens are built in `park-agent-app` with the C23 deviations applied — no earnings, balance, withdraw or payout row anywhere. **The T-094 ledger criterion is now genuinely proven:** the old assertion compared 0 against 0 on a scene with no ledger rows and drove only the subscriber; `release-ledger.int.test.ts` seeds a funded trade with a real escrow journal, drives the real `releaseParcel`, runs every subscriber, and asserts journals, lines and per-account balances are unchanged — proven by two separate mutations, and the two weak 0-vs-0 tests were deleted. **Not Done, and three gaps need the owner before they can be:** there is no stock-count table or route, so **SP-M45's "Komtru sees it at once" is not met** and the count stays on the phone (adding one needs a migration, refused here against a parallel branch); no staff-invite endpoint exists, so PA9's "+ Add staff" is text — **T-091's criterion "hub staff invites by agents with `can_add_staff`" was never built, on a feature already marked Done**; and there is no agent-side hours route, so SP-M31 is read-only. **Money documents left contradictory on purpose:** `docs/runbooks/fees.md` and `config/fees.yaml` still state that a Park parcel keeps the fee it was snapshotted under, while the code reads the schedule live and `snapshotParkCashFee` has no caller. Both now carry a note saying so; the rule itself is the owner's to settle. Visual check 3.11–35.98% (`docs/ui-review/T-174/`, `T-206/`) — the high scores are the removed money block and the reference's permanent camera viewfinder, each recorded.
 - **Depends on:** F-060, F-061, F-062
 - **MVP:** yes
 - **Note:** **Brought into the MVP 2026-11-19 by the owner**, with Park, logistics and the core TrustOps console.

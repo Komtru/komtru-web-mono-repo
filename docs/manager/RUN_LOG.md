@@ -357,6 +357,35 @@ Eight decisions, taken together. Each supersedes the parked question of the same
     completed trades, fulfilment rate, disputes). Nothing joins a trade to the listing it came from, and there is
     no counterparty-reputation read. Both are backend features, not drawings; neither was faked.
 
+- **F-063 and F-054, six questions from the Park hub-tools and TrustOps team-access build (2026-12-08). Two are money rules; none was guessed.**
+  - **Does a Park parcel keep the cash handling fee it was created under, or read the schedule live?** The
+    documents and the code disagree. `config/fees.yaml` says "Park parcels already created keep the fees they
+    were snapshotted under" and `docs/runbooks/fees.md` says a change "affects new trades and new Park parcels
+    only" — but **`park_parcels` has no such column, `snapshotParkCashFee` has no caller outside tests, and the
+    fee is read live from the schedule on every request.** Nothing was rewritten: both files now carry a note
+    saying what is true as built, and the rule stays yours. If parcels should snapshot, it is a column, a
+    migration and a writer.
+  - **Should one tap in a hub stock count put a buyer's and seller's money on hold?** Marking a parcel "I can't
+    find it" on SP-M45 raises a custody exception, and `tradeLink.ts` turns that into a `PARK_EXCEPTION` hold
+    that stops the trade's auto-release and payout. That is live today. The note now names the count and the hub
+    so TrustOps can tell it from a real incident, but the behaviour was left alone because freezing funds from a
+    tally is yours to decide, not ours.
+  - **Should a hub stock count be recorded server-side?** There is no table, service or route for one. The count
+    lives in the phone's storage and the screen says so plainly — which means **the reference's "Komtru sees it
+    at once" is not met and cannot be until a migration exists.** This is the one thing standing between F-063
+    and Done.
+  - **Should a Park agent set hours, "open now" and closures?** SP-M31 ships read-only. The only writer of
+    `operating_state` sets `'OPEN'` at activation, and there is no agent-side patch route. Today hub state is
+    TrustOps-only; say if that should change.
+  - **A role-grant approver cannot see which role they are approving.** `approvalListResponse` carries no
+    payload, so OP-25 shows a truncated user id and the requester's free text. The second approver in a
+    two-person rule is approving a description, not a grant. A backend gap in T-103; needs `roleCode` on the
+    list item.
+  - **The TrustOps console has no tier model, no staff roster and no access review, and T-150 assumes all three.**
+    Verified route by route: nothing lists who holds a role, a person's roles, or last-active time — the
+    permission `role.view` exists but no route uses it. OP-32 ships as an honest "not available" screen. Either
+    these become backend features or T-150 and the reference drop them.
+
 ## 2026-11-06 13:45 WAT — setup (interactive session, not a manager run)
 
 - Plan: Pro. Usage at setup: 5h 58%, week 32%.
@@ -1989,3 +2018,81 @@ the walk.** Both strings are now `F-069/DX-22`, and `mkdir` is recursive, so a r
   runs off the right edge. Shared by every account screen; belongs to F-074. `expectTablet` cannot see it.
 - **On a Park trade the pickup's own wait is a phone-width column** before it widens.
 - **No walk asserts any loading state** — carried from yesterday, and the reason three skeletons shipped wrong.
+
+## 2026-12-08 — F-054 and F-063 in parallel (interactive, owner asked for the next tickets)
+
+Owner asked for three features to run in parallel. **Two were run, not three** — the cap in
+`parallel-work.md` and `MANAGER.md` exists because three parallel tickets ran the budget out
+mid-ticket on 2026-10-06. The third candidate, F-064, shares the `park` module with F-063 and
+could not have run beside it anyway; F-053 is out because T-076 is `Blocked on design §12 Q3`,
+and F-033 needs owner answers and its own schema.
+
+Picked **F-054** (`operations-app`, no backend) and **F-063** (`park` module + `park-agent-app`),
+disjoint on module, app and migration. Both merged to `staging`: `c21efb15` and `eb7d05b9`.
+**Neither adds a migration.**
+
+### The bookkeeping was wrong before the work started
+
+F-054 read `Not started` while **T-103's backend was already merged** — the `admin` module,
+`admin_action_log`, impersonation and migrations `0064`/`0065` were all in. The feature was
+scoped as backend+UI and is in fact UI-only. That is the eighth stale record this build has
+found, and like the others it was found by picking the work up, not by reading the record.
+T-140's note that `GET /admin/me` is missing is also stale; the route exists.
+
+A second one fell out of F-063: **T-091's criterion "hub staff invites by agents with
+`can_add_staff`" was never built**, on a feature already marked Done. `POST /logistics/members`
+refuses the Park company outright (`portalRefusal` returns `'PARK_TEAM'`).
+
+### Both reviews earned their cost, and both found the same class of defect
+
+**A test that cannot fail.** F-063's ledger assertion — the T-094 acceptance criterion, the one
+thing proving Park never touches money — compared 0 against 0 on a scene with no ledger rows and
+drove only the subscriber, not the real release path. A fee posting added to the PIN-match path
+in `custody.service.ts` would have sailed through it. It is now `release-ledger.int.test.ts`:
+a funded trade with a real escrow journal, the real `releaseParcel`, every subscriber, asserting
+journals, lines and per-account balances unchanged — and **proven by two separate mutations**.
+The two weak 0-vs-0 tests were deleted rather than left as decoration.
+
+**What surfaced it was the implementer volunteering that it had never seen the test fail.** The
+same hand-back also declared a commit made while a suite was red, and a new test that first
+failed for the wrong reason. None of that had to be said. A report that had only given pass
+counts would have buried all three, and the ledger hole would have shipped.
+
+**Screens that lie.** F-063's count summary queued a write for every missing parcel without
+checking `can.raiseIncident`, while its banner promised "a missing parcel stays on this phone";
+the server 403s it and the agent sees a rejected receipt for something the app said it would not
+send. Same family as the Inspect & Confirm line that told buyers a built feature did not exist.
+Fixed and tested. The copy now says "Count saved on this phone", which is what actually happens.
+
+**Offline was a forever-skeleton.** Queries started offline sit in `fetchStatus: 'paused'` —
+pending, never errored — so the "You're offline" state was unreachable on four screens, and the
+test covering it returned an immediate mocked 503. In an app built for motor-park counters on
+bad connections that is the worst failure it has. Fixed; all four tests failed before the fix.
+
+### The visual check certifies default states only
+
+F-054's fixes were sent back for regenerated images, and the regeneration is what exposed the
+hole: **four of the five fixes could not move a pixel, because no walk reaches them.** OP-25's
+confirmation banner only exists after a decision; the `DecisionPanel` on revoke and the
+impersonation time label live on the person page, which **has no walk at all**. Each record now
+names the states its walk does not exercise. This is the third hole found in the width and walk
+assertions in a week — the envelope, then the order, now the states behind an interaction — and
+all three were found by building the next feature, not by reviewing the assertion.
+
+### Verification
+
+`git merge-tree` before each merge, then typecheck across the five affected packages on the
+**merged** tree (9/9 green) and the shared-file suites re-run there: `visual-check` 190 passed,
+16 skipped, carrying both branches' walks. The `ProofTile` case is why that happens on the merge
+and not on either branch. Prettier clean on every changed file. The whole-repo suites were not
+run here — that is CI's, on the push.
+
+### Still open
+
+- **Six owner questions**, logged under _Waiting on the owner_ above. Two are money rules: whether
+  a Park parcel snapshots its cash fee, and whether a stock count may freeze a trade's funds.
+- **Neither feature is Done**, and neither can be without backend work: F-054 has no tier model,
+  no roster route and no access-review campaigns; F-063 has no stock-count table, no staff-invite
+  endpoint and no agent-side hours route.
+- `config/fees.yaml` and `docs/runbooks/fees.md` **still contradict the code** on fee snapshotting,
+  annotated rather than rewritten, pending the owner.
