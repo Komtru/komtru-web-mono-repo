@@ -61,7 +61,23 @@ export function declineBlock(approval: Approval, me: string | undefined): string
     : null;
 }
 
-function Decision({ approval, me }: { approval: Approval; me: string | undefined }): React.JSX.Element {
+type Settled = 'EXECUTED' | 'APPROVED' | 'REJECTED';
+
+const SETTLED_TEXT: Record<Settled, string> = {
+  REJECTED: 'You declined it. Nothing was changed.',
+  EXECUTED: 'You approved it and it has been done.',
+  APPROVED: 'You approved it. The platform has recorded your approval.',
+};
+
+function Decision({
+  approval,
+  me,
+  onSettled,
+}: {
+  approval: Approval;
+  me: string | undefined;
+  onSettled: (state: Settled) => void;
+}): React.JSX.Element {
   const [reason, setReason] = useState('');
   const [challenge, setChallenge] = useState('');
   const approve = useTeamAction(teamCalls.approve);
@@ -70,7 +86,6 @@ function Decision({ approval, me }: { approval: Approval; me: string | undefined
   const approveStop = approveBlock(approval, me);
   const declineStop = declineBlock(approval, me);
   const busy = approve.isPending || reject.isPending;
-  const settled = approve.data ?? reject.data;
 
   return (
     <DecisionPanel
@@ -90,56 +105,54 @@ function Decision({ approval, me }: { approval: Approval; me: string | undefined
       }}
       footnote="Your reason is saved to the admin action log. Approving runs the action."
       actions={
-        settled === undefined ? (
-          <>
-            {needs && (
-              <TextField
-                label="Identity challenge reference"
-                value={challenge}
-                onChange={(event) => setChallenge(event.target.value)}
-                helper="The ticket or call that shows you checked who is asking. Needed to approve a reset."
-              />
-            )}
-            <TextArea label="Reason for your decision" value={reason} onChange={setReason} />
-            {approveStop !== null && <p className="my-[6px] text-[12px] text-slate">{approveStop}</p>}
-            <div className="mt-[8px] flex flex-wrap gap-[10px]">
-              <Button
-                type="button"
-                disabled={
-                  approveStop !== null || !reasonOk(reason) || busy || (needs && challenge.trim().length < 3)
-                }
-                onClick={() =>
-                  approve.mutate({
+        <>
+          {needs && (
+            <TextField
+              label="Identity challenge reference"
+              value={challenge}
+              onChange={(event) => setChallenge(event.target.value)}
+              helper="The ticket or call that shows you checked who is asking. Needed to approve a reset."
+            />
+          )}
+          <TextArea label="Reason for your decision" value={reason} onChange={setReason} />
+          {approveStop !== null && <p className="my-[6px] text-[12px] text-slate">{approveStop}</p>}
+          <div className="mt-[8px] flex flex-wrap gap-[10px]">
+            <Button
+              type="button"
+              disabled={
+                approveStop !== null || !reasonOk(reason) || busy || (needs && challenge.trim().length < 3)
+              }
+              onClick={() =>
+                approve.mutate(
+                  {
                     approvalId: approval.id,
                     reason: reason.trim(),
                     ...(needs ? { identityChallengeRef: challenge.trim() } : {}),
-                  })
-                }
-                className="w-auto!"
-              >
-                Approve
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={declineStop !== null || !reasonOk(reason) || busy}
-                onClick={() => reject.mutate({ approvalId: approval.id, reason: reason.trim() })}
-                className="w-auto!"
-              >
-                Decline
-              </Button>
-            </div>
-            <Failure error={approve.error ?? reject.error} what="decide this" />
-          </>
-        ) : (
-          <Banner tone="info">
-            {settled.state === 'REJECTED'
-              ? 'You declined it. Nothing was changed.'
-              : settled.state === 'EXECUTED'
-                ? 'You approved it and it has been done.'
-                : 'You approved it. The platform has recorded your approval.'}
-          </Banner>
-        )
+                  },
+                  { onSuccess: (done) => onSettled(done.state) },
+                )
+              }
+              className="w-auto!"
+            >
+              Approve
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={declineStop !== null || !reasonOk(reason) || busy}
+              onClick={() =>
+                reject.mutate(
+                  { approvalId: approval.id, reason: reason.trim() },
+                  { onSuccess: (done) => onSettled(done.state) },
+                )
+              }
+              className="w-auto!"
+            >
+              Decline
+            </Button>
+          </div>
+          <Failure error={approve.error ?? reject.error} what="decide this" />
+        </>
       }
     />
   );
@@ -150,6 +163,8 @@ function List(): React.JSX.Element {
   const mine = me?.user.id;
   const [state, setState] = useState<ApprovalState>('PENDING');
   const [selected, setSelected] = useState<string | null>(null);
+  // Kept here, not in the decision panel: a decided row leaves the waiting list and takes its panel with it.
+  const [notice, setNotice] = useState<Settled | null>(null);
   const result = useApprovals(state, true);
   const chosen = result.rows.find((row) => row.id === selected);
 
@@ -205,7 +220,10 @@ function List(): React.JSX.Element {
             type="button"
             variant="secondary"
             aria-label={`Review ${actionLabel(row.action)} for …${shortId(row.subjectUserId)}`}
-            onClick={() => setSelected(row.id)}
+            onClick={() => {
+              setSelected(row.id);
+              setNotice(null);
+            }}
             className="w-auto!"
           >
             Review
@@ -225,6 +243,7 @@ function List(): React.JSX.Element {
           onChange={(event) => {
             setState(event.target.value as ApprovalState);
             setSelected(null);
+            setNotice(null);
           }}
           options={(Object.keys(STATE_LABELS) as ApprovalState[]).map((value) => ({
             value,
@@ -232,6 +251,11 @@ function List(): React.JSX.Element {
           }))}
         />
       </FilterBar>
+      {notice !== null && (
+        <Banner tone="info" className="mb-[12px]">
+          {SETTLED_TEXT[notice]}
+        </Banner>
+      )}
       <ListStates
         result={result}
         caption="Approvals"
@@ -249,7 +273,15 @@ function List(): React.JSX.Element {
       />
       {chosen !== undefined && (
         <div className="mt-[14px]">
-          <Decision key={chosen.id} approval={chosen} me={mine} />
+          <Decision
+            key={chosen.id}
+            approval={chosen}
+            me={mine}
+            onSettled={(state) => {
+              setSelected(null);
+              setNotice(state);
+            }}
+          />
         </div>
       )}
     </>

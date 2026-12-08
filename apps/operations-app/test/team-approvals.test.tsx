@@ -89,9 +89,14 @@ describe('Tiers & approvals (OP-25)', () => {
     expect(String(callsTo(api.call, APPROVALS)[0]?.[1].query?.['reason']).length).toBeGreaterThan(9);
   });
 
-  it('approves another person’s request with a reason, and says it was done', async () => {
+  it('approves another person’s request with a reason, and says it was done even after the row leaves the list', async () => {
+    let decided = false;
     serve([OTHER], {
-      [`POST ${APPROVE}`]: { approvalId: OTHER.id, action: 'ROLE_GRANT', state: 'EXECUTED' },
+      [`GET ${APPROVALS}`]: () => paged(decided ? [] : [OTHER]),
+      [`POST ${APPROVE}`]: () => {
+        decided = true;
+        return { approvalId: OTHER.id, action: 'ROLE_GRANT', state: 'EXECUTED' };
+      },
     });
     renderWithQuery(<Approvals />);
     await screen.findByRole('table', { name: 'Approvals' });
@@ -103,20 +108,32 @@ describe('Tiers & approvals (OP-25)', () => {
     expect(approve.disabled).toBe(false);
     fireEvent.click(approve);
     expect(await screen.findByText('You approved it and it has been done.')).toBeTruthy();
+    // The refetch has happened and the list is empty, and the confirmation is still there.
+    await waitFor(() => expect(screen.getByText('Nothing waiting for you')).toBeTruthy());
+    expect(screen.getByText('You approved it and it has been done.')).toBeTruthy();
     expect(callsTo(api.call, APPROVE)[0]?.[1]).toEqual({
       params: { approvalId: OTHER.id },
       body: { reason: 'Checked with the settlement lead' },
     });
   });
 
-  it('declines with a reason and says nothing was changed', async () => {
-    serve([OTHER], { [`POST ${REJECT}`]: { approvalId: OTHER.id, action: 'ROLE_GRANT', state: 'REJECTED' } });
+  it('declines with a reason and says nothing was changed, after the row has left the list', async () => {
+    let decided = false;
+    serve([OTHER], {
+      [`GET ${APPROVALS}`]: () => paged(decided ? [] : [OTHER]),
+      [`POST ${REJECT}`]: () => {
+        decided = true;
+        return { approvalId: OTHER.id, action: 'ROLE_GRANT', state: 'REJECTED' };
+      },
+    });
     renderWithQuery(<Approvals />);
     await screen.findByRole('table', { name: 'Approvals' });
     fireEvent.click(screen.getByRole('button', { name: /^Review Grant a staff role/ }));
     fill('Reason for your decision', 'Not the right person for this role');
     fireEvent.click(screen.getByRole('button', { name: 'Decline' }));
     expect(await screen.findByText('You declined it. Nothing was changed.')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('Nothing waiting for you')).toBeTruthy());
+    expect(screen.getByText('You declined it. Nothing was changed.')).toBeTruthy();
     expect(callsTo(api.call, REJECT)).toHaveLength(1);
     expect(callsTo(api.call, APPROVE)).toHaveLength(0);
   });
