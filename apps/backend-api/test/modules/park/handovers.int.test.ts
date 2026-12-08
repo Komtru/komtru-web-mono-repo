@@ -172,6 +172,36 @@ describe.runIf(infraEnabled)('the handover log (T-094, PE1)', () => {
     expect([401, 403]).toContain(res.status);
   });
 
+  it('keeps the cash handling fee and every money key out of every agent response (C23)', async () => {
+    const s = await scene();
+    const { parcelId } = await released(s.hub.hubId, s.hub.agentId, '1 hour');
+    const live = await seedParcel(t.owner(), {
+      tradeId: randomUUID(),
+      originHubId: s.hub.hubId,
+      destinationHubId: s.hub.hubId,
+      status: 'AT_DESTINATION_HUB',
+    });
+    const paths = [
+      '/v1/park/agent/me',
+      '/v1/park/agent/parcels',
+      `/v1/park/agent/parcels/${parcelId}`,
+      `/v1/park/agent/parcels/${live}`,
+      `/v1/park/agent/parcels/${parcelId}/events`,
+      `/v1/park/agent/parcels/${live}/events`,
+      '/v1/park/agent/handovers',
+    ];
+    for (const path of paths) {
+      const res = await request(s.app).get(path);
+      expect(res.status, path).toBe(200);
+      expect(JSON.stringify(res.body), path).not.toMatch(/cashHandlingFee|cash handling/i);
+      // `total` is the paginator's row count, which the shared money pattern also matches.
+      expect(
+        moneyKeys(res.body).filter((key) => key !== 'total'),
+        path,
+      ).toEqual([]);
+    }
+  });
+
   it('serves the cash handling fee notice to a consumer, straight from the fee file', async () => {
     ports = stubPorts();
     const { userId } = await seedUser(t.app());
