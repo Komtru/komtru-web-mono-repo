@@ -3425,11 +3425,184 @@ const discoverAtWidthLocally = (): Walk => ({
   ],
 });
 
+/**
+ * F-072's walk: propose, agree and fund a trade on a tablet (TX-07, TX-07B, TX-08, TX-09, TX-10) and log in (TX-01).
+ *
+ * Built FROM `fundEscrowLocally`, so the journey that is asserted at width is the journey F-024 proves
+ * end to end, a real trade funded through the provider's own test checkout, and cannot drift from it.
+ * The differences are the window (both people are on an 834px tablet from the first step) and the
+ * assertions this adds at each of the five screens. Nothing about the money is changed.
+ *
+ * `expectTablet` measures two things, a painted action wider than a button and a content area that is
+ * still a phone's column, and that is all it measures. It does NOT see whether two panels are side
+ * by side. Where a screen's width treatment is a block that exists only from `md` up (the propose
+ * workspace's "Contract so far"), the walk asserts the same words present at 834px and absent at 390px.
+ */
+const proposeAndFundAtWidthLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk => {
+  const fund = fundEscrowLocally(stagingWalks);
+  const steps: Step[] = [
+    { viewport: 'tablet', as: 'the buyer is on a tablet' },
+    { viewport: 'tablet', actor: 'seller', as: 'and so is the seller' },
+  ];
+  const seen = new Set<string>();
+  const once = (key: string, ...add: Step[]): Step[] => {
+    seen.add(key);
+    return add;
+  };
+  for (const step of fund.steps) {
+    steps.push(step);
+    const seller = step.actor === 'seller';
+    if (!('expectText' in step)) continue;
+    const text = step.expectText;
+    if (!seller && text === 'Tell us what you’re buying') {
+      steps.push(
+        ...once('TX-07 start', {
+          expectTablet: true,
+          as: 'TX-07 — the first stage is not a phone column on a tablet',
+        }),
+      );
+    }
+    if (!seller && text === 'Item & delivery') {
+      steps.push(
+        ...once(
+          'TX-07',
+          { expectTablet: true, as: 'TX-07 — item and delivery, the stage the reference draws' },
+          { expectText: 'Updates as you type', as: 'with the contract so far beside it' },
+          { shot: 'F-072-TX-07-item-and-delivery' },
+          // The same page, narrowed: a form being typed into survives a resize, so this is the SAME
+          // screen at 390px and the negative half of the pair above, in the same words.
+          { viewport: 'phone', as: 'the same stage, narrowed to 390px' },
+          { expectText: 'Item & delivery', as: 'it is still the stage the buyer was on' },
+          {
+            expectNoText: 'Updates as you type',
+            as: 'and the contract preview’s “Updates as you type” is NOT on the phone — the same words the tablet asserted',
+          },
+          { viewport: 'tablet', as: 'and back to the tablet to carry on' },
+        ),
+      );
+    }
+    if (seller && text === 'Trade Request') {
+      steps.push(
+        ...once(
+          'TX-08',
+          { expectTablet: true, actor: 'seller', as: 'TX-08 — the seller reviews the request on a tablet' },
+          { shot: 'F-072-TX-08-request-review', actor: 'seller' },
+        ),
+      );
+    }
+    if (seller && text === 'Item Details') {
+      steps.push(
+        ...once(
+          'TX-07B',
+          { expectTablet: true, actor: 'seller', as: 'TX-07B — the seller completes the trade on a tablet' },
+          { shot: 'F-072-TX-07B-complete', actor: 'seller' },
+        ),
+      );
+    }
+    if (!seller && text === 'Review & Accept') {
+      steps.push(
+        ...once('accept', {
+          expectTablet: true,
+          as: 'the buyer’s acceptance of the completed terms (CT-B7)',
+        }),
+      );
+    }
+    if (!seller && text === 'Fund & Protect') {
+      steps.push(
+        ...once(
+          'TX-10',
+          { expectTablet: true, as: 'TX-10 — Fund & Protect, the methods and the order summary' },
+          { expectText: 'Total to pay', as: 'and the order summary the reference draws beside the methods' },
+          { shot: 'F-072-TX-10-fund-and-protect' },
+        ),
+      );
+    }
+  }
+  const radio = steps.findIndex((step) => 'click' in step && step.click.startsWith('radio:Debit card'));
+  if (radio === -1) throw new Error('F-024 no longer chooses a card.');
+  // TX-09: the trade as it reads between acceptance and payment. The buyer has just accepted, so the
+  // agreement exists and nothing is paid; they step to the trade and then back to the payment.
+  steps.splice(
+    radio,
+    0,
+    {
+      captureUrl: '/trade/([0-9a-f-]{36})',
+      into: 'TRADE_ID',
+      as: 'remember which trade this run created',
+    },
+    { go: '/trade/{{TRADE_ID}}', as: 'TX-09 — the agreed trade, before it is paid for' },
+    { expectText: 'Agreed terms' },
+    { expectTablet: true, as: 'TX-09 — terms agreed is not a phone column on a tablet' },
+    { shot: 'F-072-TX-09-terms-agreed' },
+    { go: '/trade/{{TRADE_ID}}/fund', as: 'back to the payment' },
+    { expectText: 'Choose how to pay' },
+  );
+  for (const key of ['TX-07 start', 'TX-07', 'TX-08', 'TX-07B', 'accept', 'TX-10']) {
+    if (!seen.has(key)) throw new Error(`F-024 no longer has the screen the “${key}” assertion hangs off.`);
+  }
+
+  steps.push(
+    // TX-01: log in. Signing out is the only way a walk that arrived signed in can see the screen.
+    { viewport: 'phone', as: 'TX-01 — back to 390px, and sign out to see the log in screen' },
+    { go: '/account' },
+    { click: 'button:Sign out' },
+    // Signing out ends in a full document load of `/`; navigating before it lands aborts the load.
+    { pause: 3_000, as: 'let the sign-out finish its own redirect' },
+    { go: '/login', as: 'the log in screen, on a phone' },
+    { expectText: 'Log in' },
+    {
+      expectNoText: 'Have a Trade Code?',
+      as: 'a phone has no Trade Code line under the form (it is drawn from a tablet up)',
+    },
+    { expectNoText: 'Trade with strangers, protected.', as: 'and no headline over it' },
+    { viewport: 'tablet', as: 'a tablet — TX-01' },
+    { go: '/login' },
+    { expectText: 'Trade with strangers, protected.', as: 'TX-01 — the headline over the centred card' },
+    {
+      expectText: 'Have a Trade Code?',
+      as: 'and the Trade Code entry one tap away, which the reference draws',
+    },
+    { shot: 'F-072-TX-01-login-tablet' },
+    { viewport: 'desktop', as: 'a desktop — DX-01, the same screen' },
+    { go: '/login' },
+    { expectText: 'Trade with strangers, protected.', as: 'DX-01 — the brand story beside the form' },
+    { shot: 'F-072-DX-01-login-desktop' },
+  );
+
+  return {
+    ...fund,
+    feature: 'F-072',
+    title:
+      'Propose, agree and fund a trade, and log in, on a tablet (TX-07, TX-07B, TX-08, TX-09, TX-10, TX-01)',
+    proves:
+      'The propose-and-fund screens have a layout for a tablet, on a real trade. Both people are in an 834px ' +
+      'window from the first step and the walk is F-024’s, so a buyer asks a seller for an item (TX-07), the ' +
+      'seller reviews the request (TX-08) and completes it (TX-07B), the buyer accepts, the agreed trade is ' +
+      'opened before it is paid for (TX-09) and then funded through the provider’s own test checkout (TX-10). ' +
+      'Each of the five is asserted with `expectTablet`, which fails both ways a phone screen fails on a ' +
+      'tablet: an action painted as a bar across the window, and the 480px phone column left in the middle ' +
+      'of it. TX-07’s contract preview (“Updates as you type”) is asserted present at 834px and, on the same stage narrowed to ' +
+      '390px, ABSENT, the same words, because it is `hidden md:block` and so sits in the phone’s DOM. TX-01 is then asserted by signing out: ' +
+      'the headline and the Trade Code entry under the card at 834px, and neither on a phone. ' +
+      'It does NOT see whether two panels are side by side (`expectTablet` measures the widest block under ' +
+      '`<main>`, not the columns in it), does not prove the sticky pay bar, and is not a pixel check ' +
+      'against the reference; that is `pnpm visual-check`, which still compares tablet screens at 560px.',
+    sideEffects: [
+      ...fund.sideEffects,
+      'Ends by signing the buyer out of this walk’s own browser session. Nothing else is changed.',
+    ],
+    steps,
+    findings: [],
+  };
+};
+
 export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readonly<Record<string, Walk>> =>
   Object.freeze({
     'F-016': claimAHandleLocally(),
 
     'F-067': discoverAtWidthLocally(),
+
+    'F-072': proposeAndFundAtWidthLocally(stagingWalks),
 
     'F-024': fundEscrowLocally(stagingWalks),
 
