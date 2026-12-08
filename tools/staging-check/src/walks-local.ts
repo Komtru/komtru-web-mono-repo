@@ -3269,9 +3269,138 @@ const certifyAMerchantLocally = (): Walk => ({
   ],
 });
 
+// ---------------------------------------------------------------------------------------------
+// F-067 / F-072 — arrive, home and discover, at a width a person actually has
+
+/**
+ * The merchant's passport is DX-08's subject because DX-08's subject is a seller worth checking:
+ * the reference draws a verified business with a record behind it, and the record is the content
+ * the wide layout is there to give room to.
+ */
+const PASSPORT_SLUG = 'stagingcheckmerchant';
+
+/**
+ * F-067 / F-072's walk: the discover journey in a laptop window and on a tablet.
+ *
+ * Five of these screens were built responsive on 2026-11-22 and merged, and **nothing has ever
+ * opened them above 390px.** That is not a gap peculiar to this journey — `expectDesktop`'s own
+ * note records that every consumer-app walk runs at 390x844, so "Done" has meant "works on a
+ * phone" for every feature in this repository. This walk is the first to ask the question of the
+ * home and discover screens, which are the screens a person meets first and the ones most likely
+ * to be someone's only impression of the product on a laptop.
+ *
+ * It is deliberately thin on content assertions. The content is F-015's and F-016's and is proven
+ * by their own walks; re-asserting it here would make this walk fail for reasons that have nothing
+ * to do with width. What it adds is `expectDesktop` on each route, the one piece of DX-08 that
+ * exists only at width, and the return to 390px that keeps the phone honest.
+ */
+const discoverAtWidthLocally = (): Walk => ({
+  feature: 'F-067',
+  title: 'Arrive, home and discover, at a desktop’s and a tablet’s width (DX-05, DX-06, DX-08, DX-09)',
+  target: 'app',
+  persona: 'buyer',
+  proves:
+    'The home and discover screens have a layout for the window they are opened in. DX-05 (home), DX-06 ' +
+    '(search), DX-09 (find a trade by code) and DX-08 (a seller’s public Trust Passport) are each opened in a ' +
+    '1280px window and asserted with `expectDesktop`, which fails both ways a phone screen fails on a desktop ' +
+    '— an action painted as a bar across the window, and the 480px phone column left marooned in it. DX-08 is ' +
+    'also asserted on the one thing the reference asks of it that exists only at width: the Start a Trade ' +
+    'panel beside the record rather than under it, carrying the promise that nothing is paid until the terms ' +
+    'are accepted. The same four screens are then opened at 834px for TX-04, TX-05 and TX-06, and the walk ' +
+    'returns to 390px and checks the phone drawing still reads the same, so the width work is an addition ' +
+    'rather than a replacement. ' +
+    'It does NOT prove DX-05’s new-user empty state: this persona has a history, and an empty home needs an ' +
+    'account that has never traded. It does not prove DX-02 (identity verification at width), which is ' +
+    'undrawn, and DX-07 is not in scope at all — it browses a catalogue that was withdrawn with F-041. It is ' +
+    'not a pixel check against the reference either; that is `pnpm visual-check`.',
+  sideEffects: ['Reads only. No trade, no money, no email, and nothing written to this laptop’s Postgres.'],
+  status: 'implemented',
+  steps: [
+    { viewport: 'desktop', as: 'open a laptop window — every walk before F-070 ran only at 390px' },
+
+    // DX-05: home.
+    { go: '/home', as: 'the buyer’s home' },
+    { expectDesktop: true, as: 'DX-05 — home uses the window it was given' },
+    { shot: 'F-067-DX-05-home-desktop' },
+
+    // DX-06: search, with its filters in a column beside the results.
+    { go: '/search', as: 'discover: search' },
+    { expectDesktop: true, as: 'DX-06 — the filters in a column, the results beside them' },
+    { shot: 'F-067-DX-06-search-desktop' },
+
+    // DX-09: find a trade by code.
+    { go: '/find', as: 'discover: find a trade by its code' },
+    { expectDesktop: true, as: 'DX-09 — the code on the left, the result on the right' },
+    { shot: 'F-067-DX-09-find-desktop' },
+
+    // DX-08: the public Trust Passport, and the one thing the reference asks of its wide drawing.
+    { go: `/passport/${PASSPORT_SLUG}`, as: 'a seller’s public Trust Passport' },
+    { expectText: 'Trust Passport' },
+    { expectDesktop: true, as: 'DX-08 — the record uses the window' },
+    {
+      expectText: 'Agree on the terms first. Nothing is paid until you accept the agreement.',
+      as: 'the Start a Trade panel the reference keeps in view, which the phone does not draw',
+    },
+    { shot: 'F-067-DX-08-passport-desktop' },
+
+    // TX-04, TX-05, TX-06: the same journey on a tablet.
+    { viewport: 'tablet', as: 'a tablet — the same screens at 834px' },
+    { go: '/home' },
+    { expectTablet: true, as: 'TX-04 — home is not a phone column on a tablet either' },
+    { go: '/search' },
+    { expectTablet: true, as: 'TX-05 — search keeps its two columns' },
+    { go: `/passport/${PASSPORT_SLUG}` },
+    { expectTablet: true, as: 'TX-06 — the passport uses a tablet’s width' },
+    {
+      expectText: 'Agree on the terms first. Nothing is paid until you accept the agreement.',
+      as: 'and the rail starts at `md`, so a tablet gets it too',
+    },
+    { shot: 'F-067-TX-06-passport-tablet' },
+
+    // The phone, unchanged. Without this the walk would prove a desktop layout had been added and
+    // say nothing about what it cost — which is how the ship chooser came to be unreachable.
+    { viewport: 'phone', as: 'back to 390px — the phone drawing must be untouched by all of it' },
+    { go: `/passport/${PASSPORT_SLUG}` },
+    { expectText: 'Trust Passport', as: 'the passport still reads on a phone' },
+    {
+      expectText: 'Badges earned',
+      as: 'and still carries the record and the checks, in the one column F-016 drew',
+    },
+    /*
+     * The other half of the assertion two steps up, and the reason it is here: the rail's copy is
+     * `hidden md:block`, so it is in the phone's DOM and only `display: none` keeps it off the
+     * screen. A positive assertion alone would pass whether or not the width mattered. Asserting
+     * the SAME string absent at 390px is what makes the pair prove the rail is a thing the width
+     * buys. Same string, deliberately — a negative written in different words from its positive is
+     * the false-guard shape this log has recorded four times.
+     */
+    {
+      expectNoText: 'Agree on the terms first. Nothing is paid until you accept the agreement.',
+      as: 'and the rail’s promise is NOT on the phone — the same words the desktop asserted',
+    },
+    {
+      expectText: 'Start a Trade with',
+      as: 'the phone keeps the bar F-016 pinned to the foot of the column',
+    },
+    { shot: 'F-067-still-a-phone-screen' },
+  ],
+  findings: [
+    'The passport’s own neighbours have no layout above a phone. `ReportOrBlock` (I4), `PassportTabs` ' +
+      '(I2, the About and Reviews tabs) and `MyPassport` (Customer-6) are `ScreenColumn` with not one `md:` ' +
+      'or `lg:` rule between them, so each is a 480px column in a 794px tablet window and a 1260px desktop ' +
+      'one. Measured, not guessed: pointing this walk’s tablet assertion at ' +
+      '`/passport/:slug/report` fails with “the widest thing on this screen is 480px inside a 794px ' +
+      'window”. DX-08 is reached from the passport and these three are reached from DX-08, so the journey ' +
+      'is wide for one screen and narrow for the next three. They belong to F-071 (DX-36, the Trust ' +
+      'Passport in the account journey) rather than to F-067, and they want their own ticket.',
+  ],
+});
+
 export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readonly<Record<string, Walk>> =>
   Object.freeze({
     'F-016': claimAHandleLocally(),
+
+    'F-067': discoverAtWidthLocally(),
 
     'F-024': fundEscrowLocally(stagingWalks),
 

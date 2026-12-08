@@ -963,7 +963,7 @@ list a trade.
 - **Absorbs:** T-207 (todo)
 - **Backend scope:** Served by F-011, F-015, F-016 and F-045.
 - **Frontend scope:** Desktop · 01 · Arrive & verify (DX-01, DX-02), · 02 · Home (DX-03–DX-05) and · 03 · Discover (DX-06, DX-08, DX-09). _8 v2 screens._ DX-03 and DX-04, the Buy and Sell dashboards, moved to F-083 on 2026-11-22. **DX-07 browse categories was cut on 2026-12-08 by the owner:** it browses a catalogue, and listings went with the F-041 withdrawal on 2026-11-20 — the same cut that took DX-20 and the DX-31/DX-32 shop panels out of F-069. It had been counted in scope for eighteen days, which is eighteen days in which F-067 could not have reached Done whatever was built.
-- **Status:** Not started
+- **Status:** Built, check passed
 - **Depends on:** F-015, F-016
 - **MVP:** yes
 - **Progress note (2026-11-19), entry screens:** DX-01 Welcome — Log in is built and merged to `staging` (6.2% of pixels differ through the stand-in). By the owner's direction, every other entry screen (welcome, sign up, verify, terms, terms updated, reset and set password, session expired, service notice, update required, too many attempts) uses DX-01's two-column frame on desktop, and the onboarding walkthrough OB1–OB5 a centred card; none of those is drawn wide, so they are read by eye (`docs/ui-review/entry-wide.md`, `docs/ui-review/onboarding-wide.md`). Phone is pixel-identical to staging on all 24 captures. The Trade Code box needs a session (`/find` and `GET /trades/by-code` are authenticated), so a logged-out visitor goes through log in, or sign up, and lands on the trade. "Keep me signed in" is not built: the platform has no session-length option. **Not started:** DX-02 (identity verification, being rebuilt in the F-045 YouVerify work), DX-03–DX-09.
@@ -993,10 +993,29 @@ list a trade.
   trades by category" need a catalogue, withdrawn with F-041; "Standards that apply" quotes a per-category
   inspection window and cancellation rule that no passport response carries. F-070's precedent holds — a
   plausible number on a trust page is worse than no number.
-  **Not Done:** the walk at width has not run yet. DX-05, DX-06, DX-09, TX-04 and TX-05 were built
-  responsive on 2026-11-22 and **have never been asserted at a desktop width by anything** — F-070's
-  harness note measured 68 of 108 app routes drawing a 480px phone column in a 1260px window, and nothing
-  in this journey is excluded from that count. DX-02 is unblocked but undrawn at width.
+- **Progress note (2026-12-08), the walk at width — `Built, check passed`.**
+  `pnpm local-check --feature F-067 --app http://localhost:3001` passes **31/31**
+  (`docs/local-check/F-067/result.md`). DX-05, DX-06, DX-09 and DX-08 are each opened in a 1280px
+  window and asserted with `expectDesktop`; TX-04, TX-05 and TX-06 at 834px with the new
+  `expectTablet`; and the walk then returns to 390px and checks the phone drawing is unchanged.
+  Until this run **nothing in this repository had opened these screens above 390px** — five of them
+  were built responsive on 2026-11-22 and merged on the strength of captures alone.
+  **The DX-08 rail is asserted both ways on purpose.** Its copy is `hidden md:block`, so it sits in the
+  phone's DOM and only `display: none` keeps it off the screen; a positive assertion alone would have
+  passed whether or not the width mattered. The walk asserts the same sentence present at 1280px and
+  **absent at 390px**, which is what makes the pair mean anything. That is the false-guard shape the run
+  log has recorded four times, caught here before it was written rather than after.
+  **`expectTablet` was proved by making it fail**, not by reading a green line: pointed at
+  `/passport/:slug/report`, which is `ScreenColumn` with no width rules at all, it refuses with
+  "the widest thing on this screen is 480px inside a 794px window". The first candidate for that control,
+  `/account`, passed — and was right to: `AccountSections` is `md:max-w-[760px] md:columns-2`.
+  **Why `check passed` and not `Done`: DX-02 is the one screen left, and nothing blocks it.** Identity
+  verification has no drawing above a phone, and the YouVerify rebuild it was waiting for shipped with
+  F-045. It is buildable today and wants the next cycle on this feature.
+  **Found, needing its own ticket (F-071's, not this one's):** the passport's own neighbours stop at the
+  phone. `ReportOrBlock` (I4), `PassportTabs` (I2) and `MyPassport` (Customer-6) carry not one `md:` or
+  `lg:` rule between them, so the journey is wide for DX-08 and 480px for all three screens reached from
+  it.
 
 #### F-068 — Desktop: propose, agree and fund
 
@@ -1070,7 +1089,7 @@ list a trade.
 - **Absorbs:** T-212 (todo)
 - **Backend scope:** Served by F-015, F-017, F-023 and F-024.
 - **Frontend scope:** Tablet · 01 Arrive (TX-01), · 02 Home (TX-02–TX-04), · 03 Discover (TX-05, TX-06), · 04 Propose & agree (TX-07, TX-07B, TX-08, TX-09) and · 05 Fund & protect (TX-10). _11 v2 screens._
-- **Status:** Not started
+- **Status:** Built, check passed
 - **Progress note (2026-11-19):** Merged to `staging` as part of the F-068 responsive pass — see that feature's note. **Not Done.**
 - **Progress note (2026-11-19), entry screens:** TX-01 Log in is built and merged to `staging` (3.4% of pixels differ at 820px; the harness's own 560px tablet frame measures the phone layout). Every other entry screen and the onboarding walkthrough use TX-01's centred card on tablet; see F-067's entry note. TX-02–TX-06 not started.
 - **Depends on:** F-015, F-018, F-019, F-023, F-024
@@ -1091,8 +1110,16 @@ list a trade.
   were not reworked.
 - **Progress note (2026-12-08):** **TX-06 is built**, with DX-08 — one responsive pass over the public Trust
   Passport, as F-068 and F-069 were. See F-067's 2026-12-08 note for what it draws, what it leaves out and
-  why, and for the two stale blockers found above it. **Not Done:** the walk at width has not run on this
-  journey's tablet screens either, and TX-01 to TX-05 have never been asserted at anything but 390px.
+  why, and for the two stale blockers found above it.
+- **Progress note (2026-12-08), the walk at width — `Built, check passed`.** TX-04, TX-05 and TX-06 are
+  asserted at 834px by F-067's walk (**31/31**, `docs/local-check/F-067/result.md`) with the new
+  `expectTablet` step. That step exists because of this feature: `expectDesktop` refuses below 1000px —
+  rightly, since a phone passing a desktop assertion would be the worst possible record — which left the
+  tablet unassertable by anything at all. F-073's note records the same hole on the visual-check side,
+  where the harness compares tablet screens at 560px and so scores the phone layout; **this closes it for
+  the local check only, and F-073's remains open.**
+  **Not Done:** TX-07 to TX-10 (propose, agree and fund) were built in the 2026-11-22 batch and are still
+  asserted by nothing at any width, and TX-01 has only ever been read by eye.
 
 #### F-073 — Tablet: fulfil, deliver, inspect and payouts
 
