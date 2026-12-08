@@ -3592,7 +3592,23 @@ const proposeAndFundAtWidthLocally = (stagingWalks: Readonly<Record<string, Walk
       'Ends by signing the buyer out of this walk’s own browser session. Nothing else is changed.',
     ],
     steps,
-    findings: [],
+    findings: [
+      'The first run of this walk failed at two screens, which is what it was written to find. The seller’s ' +
+        'request review (`SellerRequest`) and the buyer’s acceptance of the completed terms (`ReviewAccept`) were ' +
+        'both `ScreenColumn`: a 480px phone column in the middle of an 834px window, merged on 2026-11-22 with ' +
+        'the rest of the propose batch and asserted by nothing. Both now use `ProposeWorkspace`, the frame ' +
+        '`AnswerProposal` already used, with the decision beside what is being decided; a phone stacks them in ' +
+        'the order it always did.',
+      'TX-08’s drawing (“Accept proposal / Counter-proposal / Decline”) is the screen a proposal opens, ' +
+        '`AnswerProposal`. This journey never reaches it: the buyer’s start screens only send REQUESTS, whose ' +
+        'details the seller supplies, so the seller meets `SellerRequest` instead. TX-08 is asserted here on ' +
+        '`SellerRequest`, the seller’s review in the journey a person can actually take; `AnswerProposal` ' +
+        '(a counter-proposal received) is not walked and is still asserted by nothing at any width.',
+      '“Contract so far” and “Order summary” are `aria-label`s on the preview column, not text, so ' +
+        '`expectText` cannot see them and a first draft of this walk timed out waiting for them. The ' +
+        'assertions use words the column actually draws. The preview exists on stages 2 and 3 only, so the ' +
+        'phone half of its pair narrows the SAME window at stage 2 rather than opening a fresh page.',
+    ],
   };
 };
 
