@@ -38,6 +38,14 @@ const PERMISSIONS = [
   // F-066: the Logistics tab (T-149). One persona carries every console screen's permission, so a
   // screen's rail is the real permission-filtered rail rather than a special build.
   'logistics.manage',
+  // F-054: Team & access (T-150).
+  'role.view',
+  'role.grant',
+  'role.revoke',
+  'user.search',
+  'user.view',
+  'user.view_pii',
+  'user.impersonate',
 ];
 
 export const staffMe = (): StaffMe => ({

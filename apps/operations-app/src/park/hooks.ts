@@ -256,7 +256,10 @@ export function useAgentSearch(q: string, enabled: boolean) {
   const term = q.trim();
   return useQuery({
     queryKey: ['park', 'agent-search', term] as const,
-    queryFn: () => client.call(searchStaffUsers, { query: { q: term, limit: 10 } }),
+    queryFn: () =>
+      client.call(searchStaffUsers, {
+        query: { q: term, limit: 10, reason: 'Looked up a person to register as a Park hub agent' },
+      }),
     enabled: enabled && term.length > 0,
     staleTime: 15_000,
   });

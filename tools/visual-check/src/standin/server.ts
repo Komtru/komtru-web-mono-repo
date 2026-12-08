@@ -66,6 +66,7 @@ import {
   logisticsPackageFor,
   logisticsPackagesFor,
 } from './logistics.ts';
+import { adminUserFor, approvalsFor, directoryFor, invitationsFor } from './teamOps.ts';
 import { disputeQueue, settlementSummary, settlements, staffDisputeFor, staffMe } from './disputesOps.ts';
 import { complianceHits, riskQueue, riskReviewFor, watchlist } from './riskOps.ts';
 import { accessTokenFor, readBearer, readRefreshToken, refreshTokenFor, type Identity } from './identity.ts';
@@ -298,6 +299,45 @@ const ROUTES: readonly Route[] = [
       const found = adminPackage(params['id'] ?? '');
       return found === null ? problem(404, 'No such package') : { status: 200, body: found };
     },
+  },
+  // F-054: Team & access — the directory, one person, staff invitations and approvals.
+  {
+    method: 'GET',
+    path: '/admin/users',
+    kind: 'staff',
+    // The platform answers 400 to a search with no reason (every admin read is logged with one), so the
+    // stand-in does too: a walk must not pass on a call the real API would refuse.
+    handle: (_identity, _params, query) =>
+      (query.get('reason') ?? '').trim() === ''
+        ? problem(400, 'A reason is required', 'Say why you are doing this')
+        : { status: 200, body: directoryFor(query.get('q')) },
+  },
+  {
+    method: 'GET',
+    path: '/admin/users/:id',
+    kind: 'staff',
+    handle: (_identity, params) => {
+      const found = adminUserFor(params['id'] ?? '');
+      return found === null ? problem(404, 'No such person') : { status: 200, body: found };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/admin/staff-invitations',
+    kind: 'staff',
+    handle: (_identity, _params, query) => ({ status: 200, body: invitationsFor(query.get('status')) }),
+  },
+  {
+    method: 'GET',
+    path: '/admin/approvals',
+    kind: 'staff',
+    handle: (_identity, _params, query) => ({ status: 200, body: approvalsFor(query.get('status')) }),
+  },
+  {
+    method: 'GET',
+    path: '/admin/impersonation',
+    kind: 'staff',
+    handle: () => ({ status: 200, body: { session: null } }),
   },
   // F-061: the one write the stand-in serves, so U6 can be drawn. Every arrival answers as a damaged parcel
   // the server froze, whatever the body. It is `public` only because a `public` route needs no identity; it

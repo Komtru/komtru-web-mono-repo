@@ -89,6 +89,12 @@ export const SECTION_ICONS: Record<SectionId, React.ReactNode> = {
       <path d="M6 3h9l4 4v14H6V3zM14 3v5h5M9 13h7M9 17h7" />
     </Icon>
   ),
+  team: (
+    <Icon>
+      <circle cx="9" cy="8" r="3" />
+      <path d="M3 20c.5-3 3-5 6-5s5.5 2 6 5M16 5.5a3 3 0 0 1 0 5.5M18 15c2 .6 3.4 2.4 3.8 5" />
+    </Icon>
+  ),
   policies: (
     <Icon>
       <rect x="4" y="4" width="16" height="16" rx="2" />

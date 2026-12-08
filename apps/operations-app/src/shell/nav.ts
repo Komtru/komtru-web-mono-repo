@@ -1,5 +1,5 @@
 // The console's navigation, as data: the sections of the OP-01 sidebar, each with the permission that
-// opens it. Twelve from T-140, "Merchant Applications" from T-154 and "Logistics" from T-149.
+// opens it. Twelve from T-140, "Merchant Applications" from T-154, "Logistics" from T-149 and "Team & access" from T-150.
 //
 // Hiding an item is a courtesy, not the boundary. The backend checks the permission on every call a
 // section makes; what this table buys is that a KYC analyst is not shown a Payments section they
@@ -22,6 +22,7 @@ export const SECTION_IDS = [
   'payments',
   'trust-graph',
   'audit',
+  'team',
   'policies',
   'reports',
 ] as const;
@@ -124,6 +125,13 @@ export const SECTIONS: readonly Section[] = [
     href: '/audit',
     summary: 'The append-only record of who changed access, who looked at what and who decided.',
     permissions: ['audit.view', 'compliance.view'],
+  },
+  {
+    id: 'team',
+    label: 'Team & access',
+    href: '/team',
+    summary: 'Who works in the console, what each role allows, and the approvals that need a second person.',
+    permissions: ['role.view', 'role.grant', 'role.revoke', 'user.impersonate'],
   },
   {
     id: 'policies',

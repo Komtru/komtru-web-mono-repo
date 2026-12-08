@@ -24,15 +24,18 @@ const CITY = { id: '0190b0a0-0000-7000-8000-00000000c001', name: 'Jos' };
 
 const state = vi.hoisted(() => ({
   permissions: [] as string[],
-  calls: [] as { path: string; body?: unknown }[],
+  calls: [] as { path: string; body?: unknown; query?: Record<string, unknown> }[],
   agents: [] as unknown[],
   registerFails: undefined as number | undefined,
 }));
 
 vi.mock('@komtru/app-kit/react', () => ({
   useApiClient: () => ({
-    call: (endpoint: { path: string; method: string }, input?: { body?: unknown }) => {
-      state.calls.push({ path: endpoint.path, body: input?.body });
+    call: (
+      endpoint: { path: string; method: string },
+      input?: { body?: unknown; query?: Record<string, unknown> },
+    ) => {
+      state.calls.push({ path: endpoint.path, body: input?.body, query: input?.query });
       if (endpoint.path === '/admin/me') {
         return Promise.resolve({
           user: { id: 'u1', publicId: 'U1', displayName: 'Amina', username: null },
@@ -132,7 +135,13 @@ describe('choosing the agent', () => {
     // Asserted before the choice, which replaces the search with the account that was picked.
     expect(await screen.findByText(/does not search by email or name/)).toBeTruthy();
     await chooseAgent();
-    expect(state.calls.filter((call) => call.path === '/admin/users').length).toBeGreaterThan(0);
+    const searches = state.calls.filter((call) => call.path === '/admin/users');
+    expect(searches.length).toBeGreaterThan(0);
+    // The platform answers 400 to a search with no reason, so the picker has to send one.
+    for (const search of searches)
+      expect(
+        (typeof search.query?.['reason'] === 'string' ? search.query['reason'] : '').trim().length,
+      ).toBeGreaterThan(0);
     expect(screen.getByText(/KMT-U-QHQ5AM/)).toBeTruthy();
   });
 

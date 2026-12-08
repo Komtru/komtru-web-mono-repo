@@ -290,6 +290,86 @@ describe('the console’s Logistics tab (T-149)', () => {
   });
 });
 
+describe('the console’s Team & access screens (F-054)', () => {
+  const staffAuth = async (apiUrl: string): Promise<Record<string, string>> => {
+    const refresh = await fetch(`${apiUrl}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refreshToken: 'vc.staff.with-trades' }),
+    });
+    const token = ((await refresh.json()) as { accessToken: string }).accessToken;
+    return { authorization: `Bearer ${token}` };
+  };
+  const read = async <T>(apiUrl: string, path: string): Promise<T> =>
+    (await (await fetch(`${apiUrl}${path}`, { headers: await staffAuth(apiUrl) })).json()) as T;
+
+  it('gives the staff persona the permissions the screens look for', async () => {
+    const standin = await startStandin({ port: 0, log: () => undefined });
+    try {
+      const me = await read<{ permissions: string[] }>(standin.apiUrl, '/admin/me');
+      for (const code of ['role.view', 'role.grant', 'user.search', 'user.view_pii', 'user.impersonate']) {
+        expect(me.permissions).toContain(code);
+      }
+    } finally {
+      await standin.close();
+    }
+  });
+
+  it('serves a directory it can narrow, one person, and 404s a stranger', async () => {
+    const standin = await startStandin({ port: 0, log: () => undefined });
+    try {
+      const all = await read<{ items: { id: string }[] }>(standin.apiUrl, '/admin/users?reason=Looking');
+      expect(all.items).toHaveLength(3);
+      const narrowed = await read<{ items: { username: string }[] }>(
+        standin.apiUrl,
+        '/admin/users?q=amina&reason=Looking',
+      );
+      expect(narrowed.items.map((item) => item.username)).toEqual(['amina.yusuf']);
+      const one = await read<{ mfaEnrolled: boolean }>(standin.apiUrl, `/admin/users/${all.items[0]!.id}`);
+      expect(one.mfaEnrolled).toBe(true);
+      const missing = await fetch(`${standin.apiUrl}/admin/users/0190b0a0-0000-7000-8000-000000000000`, {
+        headers: await staffAuth(standin.apiUrl),
+      });
+      expect(missing.status).toBe(404);
+    } finally {
+      await standin.close();
+    }
+  });
+
+  it('answers 400 to a search with no reason, as the platform does, and does not certify a call that would fail', async () => {
+    const standin = await startStandin({ port: 0, log: () => undefined });
+    try {
+      const headers = await staffAuth(standin.apiUrl);
+      expect((await fetch(`${standin.apiUrl}/admin/users?q=amina`, { headers })).status).toBe(400);
+      expect((await fetch(`${standin.apiUrl}/admin/users?q=amina&reason=%20%20`, { headers })).status).toBe(
+        400,
+      );
+      expect((await fetch(`${standin.apiUrl}/admin/users?q=amina&reason=Looking`, { headers })).status).toBe(
+        200,
+      );
+    } finally {
+      await standin.close();
+    }
+  });
+
+  it('serves invitations in three states and the pending approvals, one asked for by the persona', async () => {
+    const standin = await startStandin({ port: 0, log: () => undefined });
+    try {
+      const invitations = await read<{ items: { status: string }[] }>(
+        standin.apiUrl,
+        '/admin/staff-invitations',
+      );
+      expect(invitations.items.map((item) => item.status)).toEqual(['PENDING', 'ACCEPTED', 'EXPIRED']);
+      const approvals = await read<{ items: { requestedBy: string }[] }>(standin.apiUrl, '/admin/approvals');
+      expect(approvals.items).toHaveLength(2);
+      const me = await read<{ user: { id: string } }>(standin.apiUrl, '/admin/me');
+      expect(approvals.items.filter((item) => item.requestedBy === me.user.id)).toHaveLength(1);
+    } finally {
+      await standin.close();
+    }
+  });
+});
+
 describe('the Park Agent app (F-061)', () => {
   it('answers a park agent on the custody reads, as a Park member, with no PIN and no money', async () => {
     const standin = await startStandin({ port: 0, log: () => undefined });

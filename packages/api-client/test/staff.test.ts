@@ -97,9 +97,16 @@ describe('the staff user search (user.search)', () => {
     });
   });
 
+  it('refuses, before any request, a search with no reason', () => {
+    const query = searchStaffUsers.schema.query;
+    expect(query?.safeParse({ q: 'ada' }).success).toBe(false);
+    expect(query?.safeParse({ q: 'ada', reason: 'Picking an agent' }).success).toBe(true);
+    expect(query?.safeParse({ reason: '   ' }).success).toBe(false);
+  });
+
   it('carries no contact detail: a picker identifies a person, it does not profile them', () => {
     const shape = Object.keys(staffUserSummarySchema.shape);
-    expect(shape).toEqual(['id', 'publicId', 'username', 'status', 'verificationLevel']);
+    expect(shape).toEqual(['id', 'publicId', 'username', 'status', 'verificationLevel', 'createdAt']);
     for (const forbidden of ['email', 'phone', 'firstName', 'lastName', 'dateOfBirth']) {
       expect(shape).not.toContain(forbidden);
     }
@@ -114,6 +121,7 @@ describe('the staff user search (user.search)', () => {
           username: 'agent',
           status: 'ACTIVE',
           verificationLevel: 'IDENTITY_VERIFIED',
+          createdAt: '2026-09-01T09:00:00.000Z',
         },
       ],
       page: 1,
@@ -131,8 +139,12 @@ describe('the staff user search (user.search)', () => {
         return Promise.resolve(json(page));
       },
     });
-    const answer = await client.call(searchStaffUsers, { query: { q: 'KMT-U-QHQ5AM' } });
+    const answer = await client.call(searchStaffUsers, {
+      query: { q: 'KMT-U-QHQ5AM', reason: 'Picking an agent' },
+    });
     expect(answer.items[0]?.publicId).toBe('KMT-U-QHQ5AM');
     expect(seen[0]).toContain('/admin/users?q=KMT-U-QHQ5AM');
+    // The platform answers 400 to a search with no reason, so the contract will not let one be made.
+    expect(seen[0]).toContain('reason=Picking+an+agent');
   });
 });
