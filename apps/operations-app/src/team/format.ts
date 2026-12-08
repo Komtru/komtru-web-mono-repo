@@ -135,3 +135,32 @@ export const dayLabel = (iso: string): string =>
 export const MIN_REASON = 10;
 /** A reason that says nothing is the same as none: the platform trims, so the console does too. */
 export const reasonOk = (reason: string): boolean => reason.trim().length >= MIN_REASON;
+
+export const USER_STATUS_LABELS: Record<string, string> = {
+  PENDING_VERIFICATION: 'Not yet verified',
+  ACTIVE: 'Active',
+  RESTRICTED: 'Restricted',
+  SUSPENDED: 'Suspended',
+  LOCKED: 'Locked for security',
+  CLOSED: 'Closed',
+  ANONYMISED: 'Erased',
+};
+
+export const userStatusLabel = (status: string): string => USER_STATUS_LABELS[status] ?? status;
+
+export const userStatusTone = (status: string): ChipTone =>
+  status === 'ACTIVE'
+    ? 'resolved'
+    : status === 'RESTRICTED' || status === 'SUSPENDED' || status === 'LOCKED'
+      ? 'risk'
+      : 'awaiting';
+
+export const LEVEL_LABELS: Record<string, string> = {
+  UNVERIFIED: 'Unverified',
+  CONTACT_VERIFIED: 'Contact verified',
+  IDENTITY_VERIFIED: 'Identity verified',
+  BUSINESS_VERIFIED: 'Business verified',
+  ENHANCED: 'Enhanced',
+};
+
+export const levelLabel = (level: string): string => LEVEL_LABELS[level] ?? level;

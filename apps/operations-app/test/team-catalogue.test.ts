@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import * as backend from '../../backend-api/src/modules/identity/domain/rbac/catalog';
-import { GRANTS, PERMISSIONS, ROLES, ROLE_CODES } from '../src/team/catalogue';
+import { fileURLToPath } from 'node:url';
+import { GRANTS, PERMISSIONS, ROLES, ROLE_CODES, type RoleCode } from '../src/team/catalogue';
 import {
   DOMAINS,
   actionLabel,
@@ -13,6 +13,25 @@ import {
   roleBySlug,
   roleSlug,
 } from '../src/team/format';
+
+// The backend's catalogue, imported by path. It lives outside this app's `rootDir`, so a static import
+// would break the typecheck; it imports nothing itself, so loading it here costs nothing.
+interface Backend {
+  ROLE_CODES: readonly string[];
+  PERMISSION_CODES: readonly string[];
+  ROLES: readonly { code: string; name: string; description: string; requiresDualApproval: boolean }[];
+  PERMISSIONS: readonly {
+    code: string;
+    description: string;
+    isFinancial: boolean;
+    isDestructive: boolean;
+  }[];
+  grantFor: (role: string, permission: string) => 'DENY' | 'ALLOW' | { allow: true; condition: string };
+  CATALOGUE_COUNTS: { grantsByRole: Record<string, number> };
+}
+const backend = (await import(
+  fileURLToPath(new URL('../../backend-api/src/modules/identity/domain/rbac/catalog.ts', import.meta.url))
+)) as Backend;
 
 describe('the role catalogue copy', () => {
   it('is the backend’s roles, in order, with the dual-approval flag', () => {
@@ -32,7 +51,7 @@ describe('the role catalogue copy', () => {
     for (const role of backend.ROLE_CODES) {
       for (const code of backend.PERMISSION_CODES) {
         const real = backend.grantFor(role, code);
-        const copy = GRANTS[role][code];
+        const copy = (GRANTS[role as RoleCode] as Record<string, string | undefined>)[code];
         if (real === 'DENY') expect(copy, `${role} ${code}`).toBeUndefined();
         else expect(copy, `${role} ${code}`).toBe(real === 'ALLOW' ? 'ALLOW' : real.condition);
       }
@@ -41,7 +60,7 @@ describe('the role catalogue copy', () => {
 
   it('holds as many grants per role as the backend counts', () => {
     for (const role of backend.ROLE_CODES) {
-      expect(grantsOf(role).length).toBe(backend.CATALOGUE_COUNTS.grantsByRole[role]);
+      expect(grantsOf(role as RoleCode).length).toBe(backend.CATALOGUE_COUNTS.grantsByRole[role]);
     }
   });
 });
