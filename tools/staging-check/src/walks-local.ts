@@ -3309,9 +3309,14 @@ const discoverAtWidthLocally = (): Walk => ({
     'are accepted. The same four screens are then opened at 834px for TX-04, TX-05 and TX-06, and the walk ' +
     'returns to 390px and checks the phone drawing still reads the same, so the width work is an addition ' +
     'rather than a replacement. ' +
+    'DX-02 (identity verification, which is `/account/verification` in this app, not `/verify`) is opened ' +
+    'at 1280px and at 834px as the `buyer`, who is below IDENTITY_VERIFIED, so the submission start is the ' +
+    'screen drawn; its right column carries “Why we ask” from `md` up, asserted present at both widths and ' +
+    'ABSENT at 390px, the same words each time. ' +
     'It does NOT prove DX-05’s new-user empty state: this persona has a history, and an empty home needs an ' +
-    'account that has never traded. It does not prove DX-02 (identity verification at width), which is ' +
-    'undrawn, and DX-07 is not in scope at all — it browses a catalogue that was withdrawn with F-041. It is ' +
+    'account that has never traded. It does not prove DX-02’s form once opened (the NIN or BVN fields) or ' +
+    'the reference’s “Progress: step 2 of 4” panel, which is deliberately not built because nothing ' +
+    'supplies a step count or a time estimate, and DX-07 is not in scope at all — it browses a catalogue that was withdrawn with F-041. It is ' +
     'not a pixel check against the reference either; that is `pnpm visual-check`.',
   sideEffects: ['Reads only. No trade, no money, no email, and nothing written to this laptop’s Postgres.'],
   status: 'implemented',
@@ -3333,6 +3338,17 @@ const discoverAtWidthLocally = (): Walk => ({
     { expectDesktop: true, as: 'DX-09 — the code on the left, the result on the right' },
     { shot: 'F-067-DX-09-find-desktop' },
 
+    // DX-02: identity verification.
+    { go: '/account/verification', as: 'the verification screen' },
+    { expectText: 'Verify your identity' },
+    { expectDesktop: true, as: 'DX-02 — the form and the checklist side by side' },
+    {
+      expectText: 'Only a Verified badge',
+      as: 'and the right column says who sees the result, which the reference puts under "Why we ask"',
+    },
+    { expectText: 'The outcome, not the raw numbers', as: 'and what is kept' },
+    { shot: 'F-067-DX-02-verify-desktop' },
+
     // DX-08: the public Trust Passport, and the one thing the reference asks of its wide drawing.
     { go: `/passport/${PASSPORT_SLUG}`, as: 'a seller’s public Trust Passport' },
     { expectText: 'Trust Passport' },
@@ -3345,6 +3361,10 @@ const discoverAtWidthLocally = (): Walk => ({
 
     // TX-04, TX-05, TX-06: the same journey on a tablet.
     { viewport: 'tablet', as: 'a tablet — the same screens at 834px' },
+    { go: '/account/verification', as: 'the verification screen on a tablet' },
+    { expectText: 'Verify your identity' },
+    { expectTablet: true, as: 'DX-02 at a tablet — the form is not the phone column' },
+    { expectText: 'Only a Verified badge', as: 'and "Why we ask" starts at `md`, so a tablet gets it too' },
     { go: '/home' },
     { expectTablet: true, as: 'TX-04 — home is not a phone column on a tablet either' },
     { go: '/search' },
@@ -3383,6 +3403,15 @@ const discoverAtWidthLocally = (): Walk => ({
       as: 'the phone keeps the bar F-016 pinned to the foot of the column',
     },
     { shot: 'F-067-still-a-phone-screen' },
+
+    // DX-02 on the phone: the form is still there and "Why we ask" is not. Same string as the
+    // desktop's positive, for the reason given above the passport pair.
+    { go: '/account/verification', as: 'the verification screen on a phone' },
+    { expectText: 'Verify your identity', as: 'the start of the form is still drawn' },
+    {
+      expectNoText: 'Only a Verified badge',
+      as: 'and "Why we ask" is NOT on the phone — the same words the desktop asserted',
+    },
   ],
   findings: [
     'The passport’s own neighbours have no layout above a phone. `ReportOrBlock` (I4), `PassportTabs` ' +

@@ -142,7 +142,10 @@ function Loaded({
       <div className="min-w-0">
         <LoadedMain status={status} reference={reference} />
       </div>
-      <Requirements status={status} />
+      <div className="min-w-0">
+        <Requirements status={status} />
+        <WhyWeAsk />
+      </div>
     </div>
   );
 }
@@ -216,6 +219,34 @@ function Requirements({ status }: { status: VerificationStatus }): React.JSX.Ele
         <TermRow label="Selfie check" checked={status.requirements.liveness}>
           {status.requirements.liveness ? 'Done' : 'Not yet'}
         </TermRow>
+      </TermList>
+    </section>
+  );
+}
+
+/**
+ * DX-02's "Why we ask": the licensed provider, who sees the result, and what is kept.
+ *
+ * From `md` up only. The reference draws it in the desktop's right column and the phone's VF1 has no
+ * such panel, so the phone is unchanged. Every line is something the platform does, not marketing: the
+ * check is a licensed provider's (module 6), the public Trust Passport shows a "Verified Identity"
+ * badge and no number, and the database keeps a masked value, a keyed hash and the outcome — never the
+ * raw NIN or BVN (module 6, D1).
+ *
+ * The reference's "Progress · step 2 of 4 · about 2 minutes left" is deliberately NOT drawn: nothing
+ * supplies a step count or a time estimate, and a plausible number on a trust page is worse than none.
+ */
+function WhyWeAsk(): React.JSX.Element {
+  return (
+    <section aria-label="Why we ask" className="mt-[16px] hidden md:block">
+      <SectionLabel>Why we ask</SectionLabel>
+      <Banner tone="info">
+        Komtru checks your identity with a licensed provider. Verification proves who you are; it does not by
+        itself make you a trusted seller.
+      </Banner>
+      <TermList>
+        <TermRow label="Who sees it">Only a Verified badge</TermRow>
+        <TermRow label="What we store">The outcome, not the raw numbers</TermRow>
       </TermList>
     </section>
   );
