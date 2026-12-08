@@ -139,7 +139,9 @@ describe('choosing the agent', () => {
     expect(searches.length).toBeGreaterThan(0);
     // The platform answers 400 to a search with no reason, so the picker has to send one.
     for (const search of searches)
-      expect(String(search.query?.['reason'] ?? '').trim().length).toBeGreaterThan(0);
+      expect(
+        (typeof search.query?.['reason'] === 'string' ? search.query['reason'] : '').trim().length,
+      ).toBeGreaterThan(0);
     expect(screen.getByText(/KMT-U-QHQ5AM/)).toBeTruthy();
   });
 
