@@ -207,8 +207,13 @@ type Action =
    * first is NOT left of the second: the control an assertion of this shape needs, because the same words
    * at 390px are what prove the arrangement is something the width bought. It waits for both to be
    * visible, and it fails rather than passing when either is missing.
+   *
+   * `apart` also asks that the two panels' LEFT edges are at least that many pixels apart. Order alone cannot
+   * tell a layout that uses the window from the same columns crowded into a narrow centred strip: DX-38's three
+   * evidence panels were drawn inside a 640px reading column on a 1280px desktop, in order and side by side,
+   * under a page header that spans the window, so `expectDesktop` and the order both passed it.
    */
-  | { expectBeside: string; and: string; stacked?: boolean }
+  | { expectBeside: string; and: string; stacked?: boolean; apart?: number }
   | { viewport: ViewportName }
   /**
    * Reads a persona's EMAIL, which until 2026-12-05 no check in this repository could do.
@@ -978,6 +983,11 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
         `“${first}” (x ${String(Math.round(a.x))}–${String(Math.round(a.x + a.width))}) is not in a ` +
           `column to the left of “${second}” (from x ${String(Math.round(b.x))}): the two panels are stacked, ` +
           `not side by side`,
+      );
+    } else if (step.apart !== undefined && b.x - a.x < step.apart) {
+      throw new Error(
+        `“${first}” and “${second}” are side by side but only ${String(Math.round(b.x - a.x))}px apart, and ` +
+          `a pass means at least ${String(step.apart)}px: the panels are crowded into a narrow strip of the window`,
       );
     }
     return;

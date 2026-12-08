@@ -3917,6 +3917,442 @@ const proposeAndFundOnDesktopLocally = (stagingWalks: Readonly<Record<string, Wa
   };
 };
 
+type Width = 'desktop' | 'tablet';
+
+/** The width assertion that fits the window: a desktop's, or a tablet's. */
+const fits = (width: Width, as: string, actor?: 'seller'): Step =>
+  width === 'desktop'
+    ? { expectDesktop: true, as, ...(actor === undefined ? {} : { actor }) }
+    : { expectTablet: true, as, ...(actor === undefined ? {} : { actor }) };
+
+/**
+ * Narrow the window to a phone, run the assertions that need a phone, and come back.
+ *
+ * Every assertion on content that a `md:` or `lg:` rule gates needs its negative: copy behind
+ * `hidden md:block` sits in a phone's DOM, so "it is on the screen at 1280px" passes whether or not
+ * the width mattered. The same words asserted absent (or stacked) at 390px are what show that it did.
+ */
+const onAPhone = (width: Width, why: string, actor: 'seller' | undefined, ...check: Step[]): Step[] => {
+  const as = actor === undefined ? {} : { actor };
+  return [
+    { viewport: 'phone', as: `${why}, narrowed to 390px`, ...as },
+    ...check.map((step) => ({ ...step, ...as })),
+    { viewport: width, as: 'and back to the window to carry on', ...as },
+  ];
+};
+
+/** DX-18 (a table) and TX-11 (a list with the chosen order's detail beside it): the seller's orders. */
+const ordersBlock = (width: Width, feature: string): Step[] => {
+  const id = width === 'desktop' ? 'DX-18' : 'TX-11';
+  const copy = 'Prepare dispatch and track every active trade.';
+  return [
+    { go: '/orders', actor: 'seller', as: `${id} — the seller opens Orders` },
+    { expectText: copy, actor: 'seller', as: `${id} — the wide screen’s own heading` },
+    fits(width, `${id} — Orders is not a phone column`, 'seller'),
+    width === 'desktop'
+      ? {
+          expectBeside: 'Amount',
+          and: 'Next step',
+          actor: 'seller',
+          as: 'DX-18 — the table’s columns run across the window: Amount, then Next step',
+        }
+      : {
+          expectBeside: '₦50,000',
+          and: 'Payment',
+          actor: 'seller',
+          as: 'TX-11 — the list of orders in one column and the chosen order’s detail (Payment, Protected) in the next',
+        },
+    { shot: `${feature}-${id}-orders`, actor: 'seller' },
+    ...onAPhone(width, 'the same screen', 'seller', {
+      expectNoText: copy,
+      as: `${id} — and the phone does not carry the wide screen’s heading, the same words the ${width} asserted`,
+    }),
+  ];
+};
+
+/**
+ * DX-19 / TX-12, the dispatch workspace: the checklist and the proof beside the order and the route.
+ * Reached the way a seller reaches it, by choosing to arrange the delivery themselves.
+ */
+const dispatchBlock = (width: Width, feature: string): Step[] => {
+  const id = width === 'desktop' ? 'DX-19' : 'TX-12';
+  return [
+    fits(width, `${id} — the dispatch workspace is not a phone column`, 'seller'),
+    { expectText: 'Proof of dispatch', actor: 'seller', as: `${id} — the wide screen’s proof block` },
+    {
+      expectBeside: 'Proof of dispatch',
+      and: 'How it travels',
+      actor: 'seller',
+      as: `${id} — the checklist and the proof in one column, the order and the route in the next`,
+    },
+    { shot: `${feature}-${id}-dispatch`, actor: 'seller' },
+    ...onAPhone(
+      width,
+      'the same form',
+      'seller',
+      { expectText: 'Waybill and driver', as: `${id} — the phone keeps the form, under its own heading` },
+      {
+        expectNoText: 'Proof of dispatch',
+        as: `${id} — and “Proof of dispatch” is not on the phone, the same words the ${width} asserted`,
+      },
+      {
+        expectNoText: 'How it travels',
+        as: `${id} — nor is the route column, “How it travels”`,
+      },
+    ),
+  ];
+};
+
+/** DX-21 / TX-13, the trade workspace: the trades, the trade, and on a desktop the money and proof rail. */
+const workspaceBlock = (width: Width, feature: string): Step[] => {
+  const id = width === 'desktop' ? 'DX-21' : 'TX-13';
+  const pane = 'Agreement, payment, delivery and inspection in one place.';
+  return [
+    fits(width, `${id} — the trade workspace is not a phone column`),
+    {
+      expectBeside: pane,
+      and: 'Your item is in transit',
+      as: `${id} — the list of trades in one column and the trade itself in the next`,
+    },
+    ...(width === 'desktop'
+      ? [
+          {
+            expectBeside: 'Your item is in transit',
+            and: 'Seller’s proof',
+            as: 'DX-21 — the trade in the middle and the money and proof rail to its right',
+          } as Step,
+        ]
+      : []),
+    { shot: `${feature}-${id}-workspace` },
+    ...onAPhone(
+      width,
+      'the same trade',
+      undefined,
+      { expectText: 'Your item is in transit', as: `${id} — still the trade the buyer was on` },
+      {
+        expectNoText: pane,
+        as: `${id} — and the phone has no list of trades beside it, the same words the ${width} asserted`,
+      },
+    ),
+  ];
+};
+
+/** DX-23 / TX-14, inspect and compare: what the seller showed beside what you received. */
+const inspectBlock = (width: Width, feature: string): Step[] => {
+  const id = width === 'desktop' ? 'DX-23' : 'TX-14';
+  return [
+    { expectText: 'Inspect & Confirm', as: `${id} — the buyer is deciding` },
+    fits(width, `${id} — inspect and compare is not a phone column`),
+    width === 'desktop'
+      ? {
+          expectBeside: 'What the seller showed',
+          and: 'What you received',
+          as: 'DX-23 — what the seller showed in one column and what the buyer received in the next',
+        }
+      : {
+          expectBeside: 'Delivery — what you received',
+          and: 'Checks',
+          as: 'TX-14 — the photos and the delivery in one column and the checks in the next',
+        },
+    { shot: `${feature}-${id}-inspect` },
+    ...onAPhone(
+      width,
+      'the same screen',
+      undefined,
+      { expectText: 'Inspect & Confirm', as: `${id} — still the decision` },
+      width === 'desktop'
+        ? {
+            expectNoText: 'What the seller showed',
+            as: 'DX-23 — and the phone has no such panel, the same words the desktop asserted',
+          }
+        : {
+            expectNoText: 'Checks',
+            as: 'TX-14 — and the phone has no “Checks” panel beside the photos, the same word the tablet asserted',
+          },
+    ),
+    // Not part of the width work, found on the way: the screen used to say "Reporting an issue isn't in the
+    // app yet" under three buttons while F-070's whole dispute flow was one tap away.
+    { expectText: 'Report an issue', as: `${id} — the buyer can report an issue from here` },
+    {
+      expectNoText: 'Reporting an issue isn’t in the app yet.',
+      as: `${id} — and is no longer told that it cannot be done`,
+    },
+  ];
+};
+
+/** DX-38 / TX-22, evidence across the trade. */
+const evidenceBlock = (width: Width, feature: string): Step[] => {
+  const id = width === 'desktop' ? 'DX-38' : 'TX-22';
+  return [
+    { go: '/trade/{{TRADE_ID}}/evidence', as: `${id} — the buyer opens the evidence` },
+    { expectText: 'Trade Evidence' },
+    fits(width, `${id} — evidence is not a phone column`),
+    ...(width === 'desktop'
+      ? ([
+          {
+            expectBeside: 'Before you accept',
+            and: 'During the Trade',
+            as: 'DX-38 — Before you accept and During the Trade are two panels side by side',
+          },
+          {
+            expectBeside: 'Before you accept',
+            and: 'After it’s complete',
+            // Not only in order: the three panels have to use the window. At 640px (the reading column a
+            // one-column screen is clamped to) the first and the third heading are ~440px apart; in a
+            // 1280px window they are ~710px apart.
+            apart: 600,
+            as: 'DX-38 — and After it’s complete is a third beside them, across the window and not one under the others',
+          },
+          { shot: `${feature}-${id}-evidence` },
+        ] as Step[])
+      : ([
+          {
+            expectText: 'Waybill',
+            as: 'TX-22 — an inspection-stage trade opens on During the Trade, which holds the dispatch record',
+          },
+          { click: 'button:Before you accept', as: 'TX-22 — the pills swap what one panel shows' },
+          { expectText: 'Shown when the Trade was agreed', as: 'TX-22 — Before you accept' },
+          { expectNoText: 'Waybill', as: 'TX-22 — and During the Trade’s record is no longer drawn' },
+          { shot: `${feature}-${id}-evidence` },
+        ] as Step[])),
+    ...onAPhone(
+      width,
+      'the same screen',
+      undefined,
+      { expectText: 'Trade Evidence', as: `${id} — still the evidence` },
+      {
+        expectNoText: 'Before you accept',
+        as: `${id} — and the phone has no state panels or pills, the same words the ${width} asserted`,
+      },
+    ),
+  ];
+};
+
+/** DX-31, desktop only: the trade complete. TX has no drawing for it. */
+const completedBlock = (feature: string): Step[] => [
+  { go: '/trade/{{TRADE_ID}}/completed', as: 'DX-31 — the buyer opens the finished trade' },
+  { expectText: 'Trade completed' },
+  fits('desktop', 'DX-31 — trade completed is not a phone column'),
+  {
+    expectBeside: 'Payment released',
+    and: 'Leave a review',
+    as: 'DX-31 — the result and what was done in one column, the review and the record in the next',
+  },
+  { shot: `${feature}-DX-31-completed` },
+  ...onAPhone('desktop', 'the same screen', undefined, {
+    expectBeside: 'Payment released',
+    and: 'Leave a review',
+    stacked: true,
+    as: 'DX-31 — on a phone they are one above the other, the same two things the desktop put side by side',
+  }),
+];
+
+/** DX-32 / TX-19, payouts and performance, as the seller whose payment has just been released. */
+const payoutsBlock = (width: Width, feature: string): Step[] => {
+  const id = width === 'desktop' ? 'DX-32' : 'TX-19';
+  return [
+    { go: '/account/payouts', actor: 'seller', as: `${id} — the seller opens payouts` },
+    { expectText: 'Payouts & performance', actor: 'seller', as: `${id} — the wide screen’s heading` },
+    fits(width, `${id} — payouts is not a phone column`, 'seller'),
+    width === 'desktop'
+      ? {
+          expectBeside: 'Payout history',
+          and: 'Available for withdrawal',
+          actor: 'seller',
+          as: 'DX-32 — the history in one column and the balance in the rail beside it',
+        }
+      : {
+          expectBeside: 'Available for withdrawal',
+          and: 'Payout history',
+          actor: 'seller',
+          as: 'TX-19 — the balance in a narrow column and the history beside it',
+        },
+    { expectText: 'Open disputes', actor: 'seller', as: `${id} — the performance tiles` },
+    { shot: `${feature}-${id}-payouts`, actor: 'seller' },
+    ...onAPhone(
+      width,
+      'the same screen',
+      'seller',
+      {
+        expectNoText: 'Payouts & performance',
+        as: `${id} — the phone keeps “Payouts” and not the wide heading`,
+      },
+      {
+        expectNoText: 'Open disputes',
+        as: `${id} — nor the performance tiles, the same words the ${width} asserted`,
+      },
+    ),
+  ];
+};
+
+/** What F-069's and F-073's walks found, which is the same for both: one journey at two widths. */
+const FULFIL_FINDINGS: readonly string[] = [
+  'DX-38 and TX-22 were a 640px column in a 1280px window, and the first assertions this walk had could not ' +
+    'see it. `Frame` clamps a wide one-column screen to a 640px reading column, and Evidence put its three ' +
+    'panels inside that clamp, under a page header that spans the window. `expectDesktop` measures the widest ' +
+    'direct child of `<main>` (the header), and `expectBeside` only asks for ORDER, which three 200px panels ' +
+    'satisfy. `expectBeside` now takes `apart`, the least distance between the two panels’ left edges: with the ' +
+    'clamp restored the walk failed on “Before you accept” and “After it’s complete” being 437px apart, where a ' +
+    'full-width draw puts them about 710px apart. The fix is `Frame`’s new `fill`, used by Evidence for its wait, ' +
+    'its failure and the loaded screen.',
+  'Inspect & Confirm told a buyer, under its three buttons, “Reporting an issue isn’t in the app yet.” F-070 ' +
+    'shipped the whole dispute flow (the workspace’s own “Report an issue” has led there since F-032), so on the ' +
+    'one screen where a buyer decides whether to accept, reporting a problem was the one thing they were told ' +
+    'they could not do. It is now a button to the dispute intake and the note is gone; the walk asserts both.',
+  'Orders waited in a 480px phone column (`ScreenColumn`) under a table that takes the whole window, so every ' +
+    'desktop load ended in a jump. It waits in `WideColumn` now, the column the wide screen draws in. This is the ' +
+    'loading-state defect of 2026-12-08’s home, payouts and addresses, found a fourth time. It is pinned by a ' +
+    'component test and NOT by this walk, which cannot stand on a skeleton.',
+  'Every layout assertion here was proved by making it fail on the real app, with the matching rule deleted ' +
+    'from the screen and the walk run against it: the DX-23, TX-14, TX-11, DX-18, DX-19, TX-12, DX-21 (list and ' +
+    'rail), TX-13, DX-31, DX-32, TX-19 and DX-38 pairs each FAILED with the screen broken and PASSED restored. ' +
+    'The phone negatives were proved the same way by drawing the wide copy on the phone: DX-18’s heading, ' +
+    'DX-23’s panels, TX-14’s Checks, DX-31’s stacking, DX-32’s heading and DX-38 / TX-22’s state panels. ' +
+    'DX-19’s negative failed one step early, on the positive “Waybill and driver” that sits before it, so the ' +
+    '“Proof of dispatch” and “How it travels” absences are not independently proved, and neither is the absence ' +
+    'of DX-32’s “Open disputes” tiles or of DX-21 / TX-13’s trade list on a phone.',
+  'Not found by an assertion and left alone: at 834px the account area’s top navigation (Personal info, ' +
+    'Verification, … Payouts, Park Agent) is wider than the window, so TX-19 sits under a bar that runs off ' +
+    'the right of the screen. It is the account shell’s, shared by every account screen, and belongs with ' +
+    'F-074 (tablet account); `expectTablet` measures `<main>` and cannot see it.',
+  'Left out because no API carries it: the reference’s fulfilment-rate, average-dispatch-time and returns ' +
+    'KPIs on payouts, the bulk bar on orders (no endpoint; couriers are out of the MVP; messaging is deferred), ' +
+    'and the due-time column. The performance tiles are To ship, In transit and Open disputes, counted from the ' +
+    'seller’s own trades and cases. No figure here is invented.',
+];
+
+/**
+ * F-069 and F-073: fulfil, deliver, inspect and complete, at a desktop's width and a tablet's.
+ *
+ * One journey, two widths. It starts where F-068's ends, with a funded trade (the whole of F-024), and
+ * carries it through every screen in the two features: the seller's orders, the dispatch workspace, the
+ * trade workspace for a shipped trade, inspect and compare, the evidence, the completed trade (a desktop
+ * drawing only) and the payouts. Each screen has `expectDesktop`/`expectTablet`, `expectBeside` for the
+ * arrangement that screen is drawn in, and the negative at 390px.
+ */
+const fulfilAtWidthLocally = (stagingWalks: Readonly<Record<string, Walk>>, width: Width): Walk => {
+  const fund = fundEscrowLocally(stagingWalks);
+  const feature = width === 'desktop' ? 'F-069' : 'F-073';
+  const carry = handoverAndArrival(feature);
+  const iCapture = carry.findIndex((step) => 'captureUrl' in step);
+  const iGo = carry.findIndex((step) => 'go' in step && step.go === '/home' && step.actor === 'seller');
+  const iShip = carry.findIndex((step) => 'click' in step && step.click === 'link:Ship this order');
+  const iShot = carry.findIndex((step) => 'shot' in step && step.shot === `${feature}-handover-confirmed`);
+  if ([iCapture, iGo, iShip, iShot].includes(-1) || !(iCapture < iGo && iGo < iShip && iShip < iShot)) {
+    throw new Error('handoverAndArrival no longer has the shape F-069’s walk is spliced from.');
+  }
+  const buyerSide = carry.slice(iShot + 1);
+  const intransit = buyerSide.findIndex(
+    (step) => 'expectText' in step && step.expectText === 'Your item is in transit',
+  );
+  const arrived = buyerSide.findIndex(
+    (step) => 'expectText' in step && step.expectText === 'Inspect the item',
+  );
+  if (intransit === -1 || arrived === -1)
+    throw new Error('the buyer’s half of handoverAndArrival has changed.');
+
+  const steps: Step[] = [
+    ...fund.steps,
+    { viewport: width, as: `the buyer opens a ${width}-width window` },
+    { viewport: width, actor: 'seller', as: 'and so does the seller' },
+    ...carry.slice(iCapture, iCapture + 1),
+    ...carry.slice(iGo, iShip),
+    ...ordersBlock(width, feature),
+    { go: '/trade/{{TRADE_ID}}', actor: 'seller', as: 'back to this run’s trade, by id' },
+    { click: 'link:Ship this order', actor: 'seller' },
+    {
+      expectText: 'Logistics: ready to ship',
+      actor: 'seller',
+      as: 'shipping is open because the payment is held',
+    },
+    { expectText: 'How will you send it?', actor: 'seller' },
+    {
+      click: 'radio:Arrange it myself — you send it and keep the waybill as proof',
+      actor: 'seller',
+      as: 'the seller arranges the delivery themselves',
+    },
+    ...dispatchBlock(width, feature),
+    { fill: 'label:Waybill number', value: `LOCALCHECK-${feature}`, actor: 'seller' },
+    {
+      upload: 'input[type="file"]',
+      file: 'staging-check-item-1.png',
+      actor: 'seller',
+      as: 'the photo of the courier’s receipt the platform requires',
+    },
+    {
+      waitFor: 'text=Replace the receipt photo',
+      actor: 'seller',
+      as: 'the screen says the photo is attached',
+    },
+    {
+      pause: 6_000,
+      actor: 'seller',
+      as: 'let the upload the platform accepted actually finish (RECEIPT_RACE)',
+    },
+    { fill: 'label:Driver or rider phone', value: '+442079460102', actor: 'seller' },
+    { fill: 'label:Vehicle registration plate', value: 'LCK123AA', actor: 'seller' },
+    { click: 'button:Mark as dispatched', actor: 'seller', as: 'the workspace’s own button hands it over' },
+    { expectText: 'Marked as shipped', actor: 'seller', as: 'the trade is shipped' },
+    ...buyerSide.slice(0, intransit + 1),
+    ...workspaceBlock(width, feature),
+    ...buyerSide.slice(intransit + 1, arrived + 1),
+    { click: 'link:Inspect & confirm', as: 'the buyer opens the inspection screen' },
+    ...inspectBlock(width, feature),
+    ...evidenceBlock(width, feature),
+    { go: '/trade/{{TRADE_ID}}/inspect', as: 'back to the decision' },
+    { click: 'button:Confirm & Release Payment', as: 'accept the item' },
+    {
+      click: 'label:I’ve compared the item to the seller’s proof and confirm it matches what was agreed.',
+      as: 'tick the acknowledgement the platform stores with the release',
+    },
+    { click: 'button:Confirm & Release' },
+    { expectText: 'You released the payment', as: 'the money left escrow, which completes the trade' },
+    ...(width === 'desktop' ? completedBlock(feature) : []),
+    ...payoutsBlock(width, feature),
+  ];
+  const screens =
+    width === 'desktop'
+      ? 'DX-18 orders (a table), DX-19 the dispatch workspace, DX-21 the trade workspace, DX-23 inspect and ' +
+        'compare, DX-38 evidence across the trade, DX-31 trade completed and DX-32 payouts and performance'
+      : 'TX-11 orders (a list with the chosen order’s detail beside it), TX-12 the dispatch workspace, TX-13 ' +
+        'the trade workspace, TX-14 inspect and compare, TX-22 evidence across the trade and TX-19 payouts';
+  return {
+    ...fund,
+    feature,
+    title:
+      width === 'desktop'
+        ? 'Fulfil, deliver, inspect and complete on a desktop (DX-18, DX-19, DX-21, DX-23, DX-38, DX-31, DX-32)'
+        : 'Fulfil, deliver, inspect and payouts on a tablet (TX-11, TX-12, TX-13, TX-14, TX-22, TX-19)',
+    steps,
+    proves:
+      `The fulfil, deliver, inspect and payout screens have a layout for ${width === 'desktop' ? 'a 1280px desktop' : 'an 834px tablet'}, ` +
+      'on a real trade. The walk funds a trade through the provider’s own test checkout (the whole of F-024, which is ' +
+      'where F-068’s ends), then both people are in the window: the seller opens Orders and chooses to arrange the ' +
+      'delivery themselves on the dispatch workspace, fills in the proof and marks it dispatched with that screen’s ' +
+      'own button; the buyer opens the shipped trade, confirms it arrived, compares what the seller showed with what ' +
+      'arrived, opens the evidence, and releases the payment; ' +
+      (width === 'desktop' ? 'the buyer reads the completed trade; ' : '') +
+      'and the seller opens payouts. That is ' +
+      screens +
+      '. Every screen is asserted with ' +
+      `\`${width === 'desktop' ? 'expectDesktop' : 'expectTablet'}\` (no 480px phone column in a ${width} window, no action drawn as a bar), ` +
+      'the arrangement it is drawn in is asserted with `expectBeside` (which names one thing from each panel and fails ' +
+      'when the second is not in a column to the right of the first), and the same words are then asserted ABSENT ' +
+      '(or stacked) in the same window narrowed to 390px. It is not a pixel check against the reference, which is ' +
+      '`pnpm visual-check`; the hole that left F-073 open (the harness scoring tablets at 560px) is not what a ' +
+      'local check measures. It does NOT assert a loading state: no step in this harness can stand on a skeleton.',
+    sideEffects: [
+      ...fund.sideEffects,
+      'Writes: the trade is carried from FUNDED through SHIPPED and INSPECTION to SETTLED, with a waybill, a receipt ' +
+        'photo, a driver and a plate against it, and the escrowed money is RELEASED to the seller. None of it can be ' +
+        'undone through any screen. The seller’s available balance rises by the item’s amount; nothing here withdraws it.',
+      'Local only: the trade, the shipment, the release and the payout figures are rows in this laptop’s Postgres, and ' +
+        'the money is Paystack’s own test mode.',
+    ],
+    findings: [RECEIPT_RACE, FULFIL_FINDINGS].flat(),
+  };
+};
+
 export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readonly<Record<string, Walk>> =>
   Object.freeze({
     'F-016': claimAHandleLocally(),
@@ -3926,6 +4362,10 @@ export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readon
     'F-072': proposeAndFundAtWidthLocally(stagingWalks),
 
     'F-068': proposeAndFundOnDesktopLocally(stagingWalks),
+
+    'F-069': fulfilAtWidthLocally(stagingWalks, 'desktop'),
+
+    'F-073': fulfilAtWidthLocally(stagingWalks, 'tablet'),
 
     'F-024': fundEscrowLocally(stagingWalks),
 

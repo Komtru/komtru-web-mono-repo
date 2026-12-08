@@ -605,6 +605,14 @@ describe('reading a persona’s email', () => {
       expect(outcome.steps[0]?.detail).toMatch(/stacked, not side by side/);
     });
 
+    it('FAILS panels in order but crowded into a narrow strip, when `apart` says how far they must be', async () => {
+      const wide = await ask({ expectBeside: 'The stage', and: 'The summary', apart: 500 }, columns);
+      expect(wide.steps[0]?.ok).toBe(true);
+      const crowded = await ask({ expectBeside: 'The stage', and: 'The summary', apart: 800 }, columns);
+      expect(crowded.steps[0]?.ok).toBe(false);
+      expect(crowded.steps[0]?.detail).toMatch(/only 600px apart/);
+    });
+
     it('FAILS the wrong way round, so the order named is the order asserted', async () => {
       const outcome = await ask({ expectBeside: 'The summary', and: 'The stage' }, columns);
       expect(outcome.steps[0]?.ok).toBe(false);
