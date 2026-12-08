@@ -962,7 +962,7 @@ list a trade.
 - **Actor:** buyer, seller
 - **Absorbs:** T-207 (todo)
 - **Backend scope:** Served by F-011, F-015, F-016 and F-045.
-- **Frontend scope:** Desktop · 01 · Arrive & verify (DX-01, DX-02), · 02 · Home (DX-03–DX-05) and · 03 · Discover (DX-06–DX-09). _9 v2 screens._ DX-03 and DX-04, the Buy and Sell dashboards, moved to F-083 on 2026-11-22.
+- **Frontend scope:** Desktop · 01 · Arrive & verify (DX-01, DX-02), · 02 · Home (DX-03–DX-05) and · 03 · Discover (DX-06, DX-08, DX-09). _8 v2 screens._ DX-03 and DX-04, the Buy and Sell dashboards, moved to F-083 on 2026-11-22. **DX-07 browse categories was cut on 2026-12-08 by the owner:** it browses a catalogue, and listings went with the F-041 withdrawal on 2026-11-20 — the same cut that took DX-20 and the DX-31/DX-32 shop panels out of F-069. It had been counted in scope for eighteen days, which is eighteen days in which F-067 could not have reached Done whatever was built.
 - **Status:** Not started
 - **Depends on:** F-015, F-016
 - **MVP:** yes
@@ -974,6 +974,29 @@ list a trade.
   searches the person's own trades, not listings, which are withdrawn. DX-03, DX-04, TX-02 and TX-03 came
   with F-083. **Not built:** DX-07 browse categories (needs listings, F-041, withdrawn), DX-02 (waits on the
   YouVerify rebuild), DX-08 and TX-06 (F-016). **Not Done:** the scored visual check has not run (captures only).
+- **Progress note (2026-12-08), DX-08 / TX-06 built — and two blockers above this line had gone stale.**
+  The note above says DX-08 and TX-06 wait on F-016 and DX-02 on the YouVerify rebuild. **Both were
+  finished weeks ago** — F-016 is Done and F-045 is Done — so two screens sat recorded as blocked by
+  things that had shipped. Read a blocker against the thing it names before believing it; this is the
+  third time in four days a stale note has been the obstacle rather than the code.
+  **Built: DX-08 and TX-06**, the seller's public Trust Passport at a tablet's and a desktop's width.
+  The reference asks one thing of this screen — "the Start a Trade panel stays in view while scrolling" —
+  so from `md` up the way in leaves the foot of the column and becomes a sticky rail beside the record,
+  carrying the promise ("Agree on the terms first. Nothing is paid until you accept the agreement.") and
+  DX-09's Trade Code as a way in for someone who was sent a code instead. It is **one element at every
+  width**, not two copies behind a media query: on a phone it is still the bar F-016 pinned to the bottom,
+  so the order a screen reader meets the page in is the same everywhere, and that order is asserted.
+  `ui-kit` gained **`WideColumn`** beside `ScreenColumn` and `RAIL_COLUMNS`; `TradeColumn` is now that
+  same component under its trade-screen name, so the three breakpoints have one definition instead of two
+  that could drift at a width nobody tests.
+  **Left out of DX-08 deliberately, each recorded rather than guessed:** the listings grid and "Completed
+  trades by category" need a catalogue, withdrawn with F-041; "Standards that apply" quotes a per-category
+  inspection window and cancellation rule that no passport response carries. F-070's precedent holds — a
+  plausible number on a trust page is worse than no number.
+  **Not Done:** the walk at width has not run yet. DX-05, DX-06, DX-09, TX-04 and TX-05 were built
+  responsive on 2026-11-22 and **have never been asserted at a desktop width by anything** — F-070's
+  harness note measured 68 of 108 app routes drawing a 480px phone column in a 1260px window, and nothing
+  in this journey is excluded from that count. DX-02 is unblocked but undrawn at width.
 
 #### F-068 — Desktop: propose, agree and fund
 
@@ -1066,6 +1089,10 @@ list a trade.
   beside the next steps. The checkout (DX-15) had its payment methods squeezed into a 200px column on desktop;
   fixed. Merged to `staging`. **Not Done:** the scored visual check has not run (captures only); DX-16 and DX-17
   were not reworked.
+- **Progress note (2026-12-08):** **TX-06 is built**, with DX-08 — one responsive pass over the public Trust
+  Passport, as F-068 and F-069 were. See F-067's 2026-12-08 note for what it draws, what it leaves out and
+  why, and for the two stale blockers found above it. **Not Done:** the walk at width has not run on this
+  journey's tablet screens either, and TX-01 to TX-05 have never been asserted at anything but 390px.
 
 #### F-073 — Tablet: fulfil, deliver, inspect and payouts
 

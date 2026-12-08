@@ -97,6 +97,7 @@ describe('@komtru/ui-kit', () => {
       'TrustTrail',
       'VersionTimeline',
       'WarnBanner',
+      'WideColumn',
       'cssVar',
       'cx',
       'isMediaGateSatisfied',

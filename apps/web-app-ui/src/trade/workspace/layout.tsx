@@ -1,14 +1,16 @@
 // What the tablet and desktop drawings of the deliver-and-inspect screens share (F-069, F-073).
-import { LoadingRail, Skeleton } from '@komtru/ui-kit';
+import { LoadingRail, Skeleton, WideColumn } from '@komtru/ui-kit';
 import type { Viewport } from './viewport';
 
 /**
  * The column a trade screen sits in: the phone's 480px, a 760px column on a tablet, and the whole content area on a
  * desktop, where the screen lays out its own columns. The same widths as `ProposeWorkspace`.
+ *
+ * It is `ui-kit`'s `WideColumn` under the name the trade screens call it by. The widths moved there when the Trust
+ * Passport (DX-08) needed the same column and was not a trade screen; keeping one definition is the point, because
+ * two copies of a breakpoint drift silently and the drift only shows at a width nobody tests.
  */
-export function TradeColumn({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return <div className="mx-auto w-full max-w-[480px] md:max-w-[760px] lg:max-w-none">{children}</div>;
-}
+export const TradeColumn = WideColumn;
 
 /**
  * The reference's `.dweb-panel`: a hairline card with a small heading, used for each block of a wide screen. It is a
