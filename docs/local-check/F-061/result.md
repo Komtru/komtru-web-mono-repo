@@ -1,19 +1,19 @@
 # F-061 — Log an arrival, inspect and hold an item in custody
 
 - **Result:** **PASS**
-- **Ran:** 2026-12-05T11:27:27.694Z
-- **App:** http://localhost:3001 (target `app`) against http://localhost:7813
-- **Persona:** buyer — @stagingcheckbuyer, staging-check-buyer@komtru.invalid
-- **Also signed in:** merchant — @stagingcheckmerchant, staging-check-merchant@komtru.invalid, on http://localhost:3001
-- **Also signed in:** parkagent — @localcheckparkagent, local-check-parkagent@komtru.invalid, on http://localhost:3004
-- **Commit:** `dd63973e`
+- **Ran:** 2026-12-08T12:10:58.143Z
+- **App:** http://localhost:3011 (target `app`) against http://localhost:7813
+- **Persona:** buyer — @stagingcheckbuyer, komtru-buyer-aiw865hc6xack3keyz7nm8us@mailinator.com
+- **Also signed in:** merchant — @stagingcheckmerchant, komtru-merchant-zej3sd54f26idxmtic4ic227@mailinator.com, on http://localhost:3011
+- **Also signed in:** parkagent — @localcheckparkagent, komtru-parkagent-skadhxz93jez2a5fxajp25kf@mailinator.com, on http://localhost:3004
+- **Commit:** `7b898ce1`
 - **Side effects:**
   - Money: pays a real checkout against staging’s Paystack keys. The harness refuses to open one unless the deployment answered with a TEST key (`payments.ts`), and the only card details a walk may type are the provider’s own documented test card — but read that guard before running this, because it is the only thing between this walk and a card being charged.
   - Writes: one trade, carried from a buyer’s request to an accepted agreement and then funded. Every row is permanent on staging, and a funded trade cannot be unfunded through any screen.
   - Writes: a delivery address on the seller persona, the first time this runs, because the seller cannot say where the item ships from without one. Kept, like the buyer’s.
   - Writes: three placeholder photos against the trade as the seller’s proof of the item. The category asks for three; the fixtures are obviously not photographs of anything.
   - Leaves behind: the trade itself, in whatever state the run reached. This walk deliberately has NO clean-up. A clean-up could only find the trade again as “the newest row in the buyer’s list”, and clean-up steps run even after one of them has failed — so a guard that said “only cancel an unfunded trade” would not stop the cancel that follows it. Cancelling a trade the walk did not create is worse than leaving one it did.
-  - Messages: a proposal notice, a revised-terms notice, an acceptance notice and a funding notice between staging-check-buyer@komtru.invalid and staging-check-seller@komtru.invalid, both registry personas on a reserved TLD that resolves nowhere. Staging sends real email.
+  - Messages: a proposal notice, a revised-terms notice, an acceptance notice and a funding notice between the buyer’s and the seller’s Mailinator inboxes, which belong to no person. Staging sends real email.
   - Local only: every row is in this laptop’s Postgres and every email is in sandbox. The money is Paystack’s own test mode, which the guard in payments.ts refuses to proceed without.
   - Writes: a second delivery address on the buyer and a second ships-from address on the seller, both in Aba — Park is offered only when both cities are served, and the personas’ standing addresses are the Lagos ones F-024 made. An address is never deleted (a trade snapshots it), so every run leaves one more.
   - Writes: a Park parcel against the funded trade, with a drop-off PIN and a pickup PIN, and the custody events the hub logs on it. None of it can be undone through any screen.
@@ -159,96 +159,95 @@ A Park agent takes a real parcel into custody and freezes it. The walk makes the
 114. pass — the funded trade is waiting on the seller — which is itself proof the money arrived _(merchant)_
 115. pass — open the trade this run funded _(merchant)_
 116. pass — and the seller is told the funds are protected _(merchant)_
-117. pass — widen the window — below 768px this app has no Park option at all (see the findings) _(merchant)_
-118. pass — click link:Ship this order _(merchant)_
-119. pass — X2, the ship workspace _(merchant)_
-120. pass — Park is available for this trade, so the platform asks which way _(merchant)_
-121. pass — see “Through a Park hub — the buyer collects it with a PIN, and Komtru holds the custody trail” _(merchant)_
-122. pass — choose Park _(merchant)_
-123. pass — see “Which hub will the buyer collect from?” _(merchant)_
-124. pass — the hub serving the delivery city is offered, by name and address _(merchant)_
-125. pass — and §7.8 did not refuse the city _(merchant)_
-126. pass — screenshot X2-choose-a-hub _(merchant)_
-127. pass — pick the hub _(merchant)_
-128. pass — click button:Use this hub _(merchant)_
-129. pass — the parcel exists _(merchant)_
-130. pass — and the platform does not call it shipped, because the seller still has it _(merchant)_
-131. pass — see “Your drop-off PIN” _(merchant)_
-132. pass — see “Only give this to the agent, in person, at the hub — never over the phone.” _(merchant)_
-133. pass — the seller reads their drop-off PIN, which is what they hand over at the counter _(merchant)_
-134. pass — screenshot X2-drop-off-pin _(merchant)_
-135. pass — the agent opens the hub dashboard (U1) _(parkagent)_
-136. pass — every screen names the hub the agent is claiming custody at _(parkagent)_
-137. pass — with its code _(parkagent)_
-138. pass — and the duty they hold there _(parkagent)_
-139. pass — the four groups, in the order the epic fixes _(parkagent)_
-140. pass — see “Awaiting pickup” _(parkagent)_
-141. pass — see “Exceptions” _(parkagent)_
-142. pass — see “Handover log” _(parkagent)_
-143. pass — the parcel the seller set up is already expected here _(parkagent)_
-144. pass — in the state the platform gives it _(parkagent)_
-145. pass — so Arriving is not empty _(parkagent)_
-146. pass — screenshot U1-hub-dashboard _(parkagent)_
-147. pass — click link:Log an arriving parcel _(parkagent)_
-148. pass — U2 _(parkagent)_
-149. pass — the screen offers both, and this walk takes the manual one _(parkagent)_
-150. pass — type the trade code the seller gave at the counter _(parkagent)_
-151. pass — the app recognises it as a parcel this hub is expecting, and asks for the PIN _(parkagent)_
-152. pass — the PIN the seller read off their own screen _(parkagent)_
-153. pass — screenshot U2-log-arrival _(parkagent)_
-154. pass — click button:Confirm arrival _(parkagent)_
-155. pass — and the screen says so only because Komtru answered, not because the tap happened _(parkagent)_
-156. pass — see “Next, check the seal and take a photo before anyone can collect it.” _(parkagent)_
-157. pass — one hub, both ends: this receipt is also the arrival the buyer is waiting for _(parkagent)_
-158. pass — screenshot U2-arrival-recorded _(parkagent)_
-159. pass — click link:Back to the hub dashboard _(parkagent)_
-160. pass — the parcel has moved out of Arriving and into the hub’s hands _(parkagent)_
-161. pass — so Awaiting pickup is not empty either _(parkagent)_
-162. pass — open the parcel _(parkagent)_
-163. pass — the parcel is this run’s trade _(parkagent)_
-164. pass — see “Drop-off PIN” _(parkagent)_
-165. pass — the seller’s PIN was spent on the arrival _(parkagent)_
-166. pass — see “Pickup PIN” _(parkagent)_
-167. pass — and the buyer’s has not been tried — the screen never shows either number _(parkagent)_
-168. pass — see “Custody timeline” _(parkagent)_
-169. pass — the arrival is on the record, with the server’s own time _(parkagent)_
-170. pass — do not see “Nothing has been logged on this parcel yet.” _(parkagent)_
-171. pass — screenshot U2-parcel-and-custody-timeline _(parkagent)_
-172. pass — start the inspection (U3) _(parkagent)_
-173. pass — see “Package seal condition” _(parkagent)_
-174. pass — the three seal states _(parkagent)_
-175. pass — see “Damaged — dented or torn packaging” _(parkagent)_
-176. pass — see “Tampered — resealed or opened” _(parkagent)_
-177. pass — the box is dented, so the agent says so _(parkagent)_
-178. pass — and is warned what that will mean before saving it _(parkagent)_
-179. pass — see “Photo of parcel on arrival” _(parkagent)_
-180. pass — the timestamped baseline photo, through the real custody evidence route _(parkagent)_
-181. pass — the upload finished and the platform confirmed the file _(parkagent)_
-182. pass — do not see “Photo not uploaded” _(parkagent)_
-183. pass — fill label:Note (optional) _(parkagent)_
-184. pass — screenshot U3-inspection _(parkagent)_
-185. pass — click button:Save inspection _(parkagent)_
-186. pass — U6 — and it is the SERVER that put the parcel on hold, not the tap _(parkagent)_
-187. pass — see “is on hold — neither released to the buyer nor returned to the seller until TrustOps” _(parkagent)_
-188. pass — with the instruction that matters at a counter _(parkagent)_
-189. pass — see “until you see it marked “Cleared for pickup” here” _(parkagent)_
-190. pass — and what happens to the money _(parkagent)_
-191. pass — screenshot U6-damage-logged _(parkagent)_
-192. pass — click link:Back to Hub Dashboard _(parkagent)_
-193. pass — the dashboard files it under Exceptions _(parkagent)_
-194. pass — do not see “No parcel is on hold.” _(parkagent)_
-195. pass — screenshot U1-exceptions _(parkagent)_
-196. pass — the buyer opens the trade whose parcel is frozen _(buyer)_
-197. pass — what can be done with it now _(buyer)_
-198. pass — the trade really did ship, on the agent’s receipt _(buyer)_
-199. pass — follow the parcel _(buyer)_
-200. pass — see “Custody timeline” _(buyer)_
-201. pass — click link:Delivery details _(buyer)_
-202. pass — AB2 — the buyer collects this one from a hub _(buyer)_
-203. pass — named, with its address and its code _(buyer)_
-204. pass — see “H-LOC-13D” _(buyer)_
-205. pass — and the buyer is told their parcel is frozen, in their own words _(buyer)_
-206. pass — screenshot AB2-parcel-on-hold _(buyer)_
+117. pass — on a 390px phone, and no wider — the window is never touched in this walk _(merchant)_
+118. pass — X2, the ship workspace _(merchant)_
+119. pass — Park is available for this trade, so the platform asks which way _(merchant)_
+120. pass — see “Through a Park hub — the buyer collects it with a PIN, and Komtru holds the custody trail” _(merchant)_
+121. pass — choose Park _(merchant)_
+122. pass — see “Which hub will the buyer collect from?” _(merchant)_
+123. pass — the hub serving the delivery city is offered, by name and address _(merchant)_
+124. pass — and §7.8 did not refuse the city _(merchant)_
+125. pass — screenshot X2-choose-a-hub _(merchant)_
+126. pass — pick the hub _(merchant)_
+127. pass — click button:Use this hub _(merchant)_
+128. pass — the parcel exists _(merchant)_
+129. pass — and the platform does not call it shipped, because the seller still has it _(merchant)_
+130. pass — see “Your drop-off PIN” _(merchant)_
+131. pass — see “Only give this to the agent, in person, at the hub — never over the phone.” _(merchant)_
+132. pass — the seller reads their drop-off PIN, which is what they hand over at the counter _(merchant)_
+133. pass — screenshot X2-drop-off-pin _(merchant)_
+134. pass — the agent opens the hub dashboard (U1) _(parkagent)_
+135. pass — every screen names the hub the agent is claiming custody at _(parkagent)_
+136. pass — with its code _(parkagent)_
+137. pass — and the duty they hold there _(parkagent)_
+138. pass — the four groups, in the order the epic fixes _(parkagent)_
+139. pass — see “Awaiting pickup” _(parkagent)_
+140. pass — see “Exceptions” _(parkagent)_
+141. pass — see “Handover log” _(parkagent)_
+142. pass — the parcel the seller set up is already expected here _(parkagent)_
+143. pass — in the state the platform gives it _(parkagent)_
+144. pass — so Arriving is not empty _(parkagent)_
+145. pass — screenshot U1-hub-dashboard _(parkagent)_
+146. pass — click link:Log an arriving parcel _(parkagent)_
+147. pass — U2 _(parkagent)_
+148. pass — the screen offers both, and this walk takes the manual one _(parkagent)_
+149. pass — type the trade code the seller gave at the counter _(parkagent)_
+150. pass — the app recognises it as a parcel this hub is expecting, and asks for the PIN _(parkagent)_
+151. pass — the PIN the seller read off their own screen _(parkagent)_
+152. pass — screenshot U2-log-arrival _(parkagent)_
+153. pass — click button:Confirm arrival _(parkagent)_
+154. pass — and the screen says so only because Komtru answered, not because the tap happened _(parkagent)_
+155. pass — see “Next, check the seal and take a photo before anyone can collect it.” _(parkagent)_
+156. pass — one hub, both ends: this receipt is also the arrival the buyer is waiting for _(parkagent)_
+157. pass — screenshot U2-arrival-recorded _(parkagent)_
+158. pass — click link:Back to the hub dashboard _(parkagent)_
+159. pass — the parcel has moved out of Arriving and into the hub’s hands _(parkagent)_
+160. pass — so Awaiting pickup is not empty either _(parkagent)_
+161. pass — open the parcel _(parkagent)_
+162. pass — the parcel is this run’s trade _(parkagent)_
+163. pass — see “Drop-off PIN” _(parkagent)_
+164. pass — the seller’s PIN was spent on the arrival _(parkagent)_
+165. pass — see “Pickup PIN” _(parkagent)_
+166. pass — and the buyer’s has not been tried — the screen never shows either number _(parkagent)_
+167. pass — see “Custody timeline” _(parkagent)_
+168. pass — the arrival is on the record, with the server’s own time _(parkagent)_
+169. pass — do not see “Nothing has been logged on this parcel yet.” _(parkagent)_
+170. pass — screenshot U2-parcel-and-custody-timeline _(parkagent)_
+171. pass — start the inspection (U3) _(parkagent)_
+172. pass — see “Package seal condition” _(parkagent)_
+173. pass — the three seal states _(parkagent)_
+174. pass — see “Damaged — dented or torn packaging” _(parkagent)_
+175. pass — see “Tampered — resealed or opened” _(parkagent)_
+176. pass — the box is dented, so the agent says so _(parkagent)_
+177. pass — and is warned what that will mean before saving it _(parkagent)_
+178. pass — see “Photo of parcel on arrival” _(parkagent)_
+179. pass — the timestamped baseline photo, through the real custody evidence route _(parkagent)_
+180. pass — the upload finished and the platform confirmed the file _(parkagent)_
+181. pass — do not see “Photo not uploaded” _(parkagent)_
+182. pass — fill label:Note (optional) _(parkagent)_
+183. pass — screenshot U3-inspection _(parkagent)_
+184. pass — click button:Save inspection _(parkagent)_
+185. pass — U6 — and it is the SERVER that put the parcel on hold, not the tap _(parkagent)_
+186. pass — see “is on hold — neither released to the buyer nor returned to the seller until TrustOps” _(parkagent)_
+187. pass — with the instruction that matters at a counter _(parkagent)_
+188. pass — see “until you see it marked “Cleared for pickup” here” _(parkagent)_
+189. pass — and what happens to the money _(parkagent)_
+190. pass — screenshot U6-damage-logged _(parkagent)_
+191. pass — click link:Back to Hub Dashboard _(parkagent)_
+192. pass — the dashboard files it under Exceptions _(parkagent)_
+193. pass — do not see “No parcel is on hold.” _(parkagent)_
+194. pass — screenshot U1-exceptions _(parkagent)_
+195. pass — the buyer opens the trade whose parcel is frozen _(buyer)_
+196. pass — what can be done with it now _(buyer)_
+197. pass — the trade really did ship, on the agent’s receipt _(buyer)_
+198. pass — follow the parcel _(buyer)_
+199. pass — see “Custody timeline” _(buyer)_
+200. pass — click link:Delivery details _(buyer)_
+201. pass — AB2 — the buyer collects this one from a hub _(buyer)_
+202. pass — named, with its address and its code _(buyer)_
+203. pass — see “H-LOC-13D” _(buyer)_
+204. pass — and the buyer is told their parcel is frozen, in their own words _(buyer)_
+205. pass — screenshot AB2-parcel-on-hold _(buyer)_
 
 ## Money
 

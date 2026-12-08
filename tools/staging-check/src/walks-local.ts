@@ -308,13 +308,13 @@ const fundInAbaLocally = (
 /**
  * X2's Park branch: the seller sends a funded trade through a hub and gets their drop-off PIN.
  *
- * The `viewport` step is the finding, not a convenience. `DispatchRoute` draws the phone's dispatch
- * step below 768px and the ship workspace at or above it, and the ship workspace is the ONLY place
- * in the consumer app where Park is offered — `shipHref`, the one helper that answers "where does a
- * seller ship", returns `/trade/:id/dispatch`, and nothing anywhere links to `/trade/:id/ship`. So
- * on the phone this app is built for, a seller cannot choose Park at all. The walk widens the window
- * because that is what a seller would have to do, and says so in the record rather than quietly
- * running the whole walk at tablet width and letting the gap disappear.
+ * This walk used to WIDEN THE WINDOW here, to 834px, and said so in its findings: `DispatchRoute`
+ * drew the phone's own dispatch step below 768px and the ship workspace above it, and the workspace
+ * was the only place in the app where Park was offered. On the phone this app is built for, a seller
+ * could not choose Park at all. The widening was never a convenience — it was the gap, written down.
+ *
+ * The branch is gone (2026-12-08) and the walk stays on the phone the whole way through, which is
+ * the only version of this that proves anything about a real seller.
  */
 const SHIP_VIA_PARK_STEPS: readonly Step[] = Object.freeze([
   { go: '/home', actor: 'seller', as: 'the seller opens the app' },
@@ -332,11 +332,10 @@ const SHIP_VIA_PARK_STEPS: readonly Step[] = Object.freeze([
     as: 'and the seller is told the funds are protected',
   },
   {
-    viewport: 'tablet',
+    click: 'link:Ship this order',
     actor: 'seller',
-    as: 'widen the window — below 768px this app has no Park option at all (see the findings)',
+    as: 'on a 390px phone, and no wider — the window is never touched in this walk',
   },
-  { click: 'link:Ship this order', actor: 'seller' },
   { expectText: 'Logistics: ready to ship', actor: 'seller', as: 'X2, the ship workspace' },
   {
     expectText: 'How will you send it?',
@@ -541,7 +540,7 @@ const handoverAndArrival = (tag: string): readonly Step[] =>
       as: 'remember which trade this run paid for, so every later screen is about that one',
     },
 
-    // The seller hands the item over (F-028's self-arranged path, CWT-S08 → CWT-S09).
+    // The seller hands the item over (F-028's self-arranged path, chosen on X2 and finished on CWT-S09).
     { go: '/home', actor: 'seller', as: 'the seller opens the app' },
     { click: 'button:Sell', actor: 'seller', as: 'switch to the selling side' },
     { go: '/trades', actor: 'seller', as: 'open the trades they are selling' },
@@ -561,14 +560,27 @@ const handoverAndArrival = (tag: string): readonly Step[] =>
       as: 'and the seller is told the buyer’s funds are protected',
     },
     { click: 'link:Ship this order', actor: 'seller' },
-    { expectText: 'Ready to Dispatch', actor: 'seller' },
     {
-      expectText: 'Payment is protected',
+      expectText: 'Logistics: ready to ship',
       actor: 'seller',
-      as: 'dispatch is open because the payment really is held, not because a screen said so',
+      as: 'shipping is open because the payment really is held, not because a screen said so',
     },
     { expectNoText: 'Dispatch locked', actor: 'seller' },
-    { click: 'link:Add waybill details', actor: 'seller' },
+    {
+      expectText: 'How will you send it?',
+      actor: 'seller',
+      as: 'the chooser, on a 390px phone — it used to take a 768px window to see this at all',
+    },
+    {
+      click: 'radio:Arrange it myself — you send it and keep the waybill as proof',
+      actor: 'seller',
+      as: 'this walk is the self-arranged path, so say so rather than being dropped into it',
+    },
+    {
+      click: 'link:Hand over step by step',
+      actor: 'seller',
+      as: 'X2, which is a mobile web screen and is reachable from a phone again',
+    },
     { expectText: 'Hand Over', actor: 'seller' },
     { fill: 'label:Waybill number', value: `LOCALCHECK-${tag}`, actor: 'seller' },
     {
@@ -1249,12 +1261,13 @@ const parkCustodyLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk 
         'the wrong place to look. The local walk adds two positives after it — the seller lands on “Request ' +
         'sent”, and the Trade Code on that screen is this run’s, which is also the only proof the seller ' +
         'filled in the right trade.',
-      'GAP — on a phone, a seller cannot send through a Park hub at all. `shipHref` returns ' +
-        '`/trade/:id/dispatch` and nothing in the app links to `/trade/:id/ship`; `DispatchRoute` draws the ' +
-        'self-arranged dispatch step below 768px and the ship workspace at or above it, and the ship ' +
-        'workspace is the only place the Park branch exists. The consumer app is drawn mobile-first at 390px. ' +
-        'The walk widens the window to 834px with a `viewport` step, which is exactly what a seller would have ' +
-        'to do, and says so here rather than running at tablet width throughout and letting the gap disappear.',
+      'GAP, now FIXED (2026-12-08) — on a phone a seller could not send through a Park hub at all, and this ' +
+        'walk used to widen the window to 834px to get past it. `shipHref` returns `/trade/:id/dispatch`, and ' +
+        '`DispatchRoute` drew the phone\u2019s own dispatch step below 768px and the ship workspace above it, ' +
+        'so the Park branch — which lives only in the workspace — was unreachable on the width this app is ' +
+        'drawn for. The chooser itself was never gated: `/trade/:id/ship` drew it fine at 390px and nothing ' +
+        'linked there. `DispatchRoute` now renders the ship screen at every width, and this walk runs at ' +
+        '390px throughout, which is the only version of it that says anything about a real seller.',
       'NARROWING (already known, confirmed) — X2 sends only a destination hub, so a Park trade is a one-hub ' +
         'journey: the parcel is logged in at the SOURCE hub and stays `AT_SOURCE_HUB` until it is released. ' +
         '`PARCEL_WORDS` in `delivery/Pickup.tsx` has an `AT_DESTINATION_HUB` line — “At the collection hub, ' +
@@ -1514,12 +1527,13 @@ const parkHandoverLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk
         'the wrong place to look. The local walk adds two positives after it — the seller lands on “Request ' +
         'sent”, and the Trade Code on that screen is this run’s, which is also the only proof the seller ' +
         'filled in the right trade.',
-      'GAP — on a phone, a seller cannot send through a Park hub at all. `shipHref` returns ' +
-        '`/trade/:id/dispatch` and nothing in the app links to `/trade/:id/ship`; `DispatchRoute` draws the ' +
-        'self-arranged dispatch step below 768px and the ship workspace at or above it, and the ship ' +
-        'workspace is the only place the Park branch exists. The consumer app is drawn mobile-first at 390px. ' +
-        'The walk widens the window to 834px with a `viewport` step, which is exactly what a seller would have ' +
-        'to do, and says so here rather than running at tablet width throughout and letting the gap disappear.',
+      'GAP, now FIXED (2026-12-08) — on a phone a seller could not send through a Park hub at all, and this ' +
+        'walk used to widen the window to 834px to get past it. `shipHref` returns `/trade/:id/dispatch`, and ' +
+        '`DispatchRoute` drew the phone\u2019s own dispatch step below 768px and the ship workspace above it, ' +
+        'so the Park branch — which lives only in the workspace — was unreachable on the width this app is ' +
+        'drawn for. The chooser itself was never gated: `/trade/:id/ship` drew it fine at 390px and nothing ' +
+        'linked there. `DispatchRoute` now renders the ship screen at every width, and this walk runs at ' +
+        '390px throughout, which is the only version of it that says anything about a real seller.',
       'NARROWING (already known, confirmed) — X2 sends only a destination hub, so a Park trade is a one-hub ' +
         'journey: the parcel is logged in at the SOURCE hub and stays `AT_SOURCE_HUB` until it is released. ' +
         '`PARCEL_WORDS` in `delivery/Pickup.tsx` has an `AT_DESTINATION_HUB` line — “At the collection hub, ' +
@@ -2548,12 +2562,13 @@ const COURIER_WORKING_SET =
 /**
  * X2's company branch: the seller hands a funded trade to a named logistics company.
  *
- * The `viewport` step is the same finding the Park walks record, and it is not a convenience.
- * `shipHref` — the one helper that answers "where does a seller ship" — returns
- * `/trade/:id/dispatch`, and `DispatchRoute` draws the phone's dispatch step below 768px and the
- * ship workspace at or above it. The chooser lives only in the ship workspace, so on the phone this
- * app is built for, a seller cannot pick a logistics company at all. The walk widens the window
- * because that is what a seller would have to do, and says so rather than letting the gap vanish.
+ * This walk used to WIDEN THE WINDOW to 834px here, and recorded the reason as its sharpest finding:
+ * the chooser lived only in the ship workspace, `DispatchRoute` drew the phone's own dispatch step
+ * below 768px, and so a seller on a phone could not pick a logistics company at all. F-066 passed
+ * its check and was still unreachable by every real seller — the widening was the gap, written down.
+ *
+ * The branch is gone (2026-12-08). This walk now runs at 390px from end to end, which is the only
+ * width that proves anything about the people who actually sell on Komtru.
  */
 const SHIP_VIA_COMPANY: readonly Step[] = Object.freeze([
   { go: '/home', actor: 'seller', as: 'the seller opens the app' },
@@ -2567,11 +2582,10 @@ const SHIP_VIA_COMPANY: readonly Step[] = Object.freeze([
   { go: '/trade/{{TRADE_ID}}', actor: 'seller', as: 'open the trade this run funded' },
   { expectText: 'Prepare and dispatch', actor: 'seller', as: 'the funds are protected and it is their move' },
   {
-    viewport: 'tablet',
+    click: 'link:Ship this order',
     actor: 'seller',
-    as: 'widen the window — below 768px this app offers no ship chooser at all (see the findings)',
+    as: 'on the 390px phone this walk has been on since it started, and never widened',
   },
-  { click: 'link:Ship this order', actor: 'seller' },
   { expectText: 'Logistics: ready to ship', actor: 'seller', as: 'X2, the ship workspace' },
   { expectText: 'How will you send it?', actor: 'seller', as: 'the platform asks which way' },
   {
@@ -2882,11 +2896,15 @@ const shipThroughACompanyLocally = (stagingWalks: Readonly<Record<string, Walk>>
         'wrong thing until the screenshot was read. A guard written against one spelling of one refusal is not ' +
         'a guard against the refusal. It is in `walks.ts` (F-024) and so is left alone here: correcting a ' +
         'staging walk is a claim about a deployed screen, and no local run may make it.',
-      'A seller cannot choose a logistics company on a phone, for the same structural reason Park cannot be ' +
-        'chosen on one: `shipHref` returns `/trade/:id/dispatch`, nothing links to `/trade/:id/ship`, and the ' +
-        'chooser is only drawn at or above 768px. This walk widens the window to reach it. On an app whose ' +
-        'sellers are on phones that is the whole feature being unreachable, and it is now the second feature ' +
-        'this one defect hides.',
+      'FIXED in this branch, and it was the finding that mattered most about this feature: a seller could not ' +
+        'choose a logistics company on a phone, for the same reason Park could not be chosen on one. This walk ' +
+        'used to widen the window to 834px to reach the chooser, which is not a thing a seller can do. ' +
+        '`DispatchRoute` now renders the ship screen at every width and the walk runs at 390px throughout. ' +
+        'Worth keeping: the earlier note said "the chooser is only drawn at or above 768px", and that was ' +
+        'WRONG — the chooser has no width gate at all and `ShipMethodChoice` was written for mobile web in ' +
+        'the first place. Nothing ROUTED a phone to it. Reading the finding as written would have bought a ' +
+        'layout change nobody needed; a finding about a screen is worth re-reading against the code before ' +
+        'it is acted on.',
     ],
   };
 };

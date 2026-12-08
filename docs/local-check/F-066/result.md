@@ -1,12 +1,12 @@
 # F-066 — Ship a funded trade through a logistics company, end to end
 
 - **Result:** **PASS**
-- **Ran:** 2026-12-08T10:20:50.036Z
+- **Ran:** 2026-12-08T12:09:20.550Z
 - **App:** http://localhost:3011 (target `app`) against http://localhost:7813
 - **Persona:** buyer — @stagingcheckbuyer, komtru-buyer-aiw865hc6xack3keyz7nm8us@mailinator.com
 - **Also signed in:** seller — @stagingcheckseller, komtru-seller-dxe7ym3gwkgzm3yab5i3aqyv@mailinator.com, on http://localhost:3011
 - **Also signed in:** logistics — @stagingcheckcourier, komtru-logistics-iaaq67k2z45egmhcupziewhk@mailinator.com, on http://localhost:3003
-- **Commit:** `84b78230`
+- **Commit:** `7b898ce1`
 - **Side effects:**
   - Money: pays a real checkout against staging’s Paystack keys. The harness refuses to open one unless the deployment answered with a TEST key (`payments.ts`), and the only card details a walk may type are the provider’s own documented test card — but read that guard before running this, because it is the only thing between this walk and a card being charged.
   - Writes: one trade, carried from a buyer’s request to an accepted agreement and then funded. Every row is permanent on staging, and a funded trade cannot be unfunded through any screen.
@@ -157,80 +157,79 @@ A seller ships a funded trade through a named logistics company, that company ca
 114. pass — the funded trade is waiting on the seller — which is itself proof the money arrived _(seller)_
 115. pass — open the trade this run funded _(seller)_
 116. pass — the funds are protected and it is their move _(seller)_
-117. pass — widen the window — below 768px this app offers no ship chooser at all (see the findings) _(seller)_
-118. pass — click link:Ship this order _(seller)_
-119. pass — X2, the ship workspace _(seller)_
-120. pass — the platform asks which way _(seller)_
-121. pass — the company is offered BY NAME, out of the platform’s own list of enabled companies _(seller)_
-122. pass — and the row says what choosing it means _(seller)_
-123. pass — screenshot F-066-X2-choose-a-company _(seller)_
-124. pass — choose the company _(seller)_
-125. pass — X3 — and nothing has been sent yet _(seller)_
-126. pass — the carriage fee is outside escrow (m2 §11), and the screen says so before the seller commits _(seller)_
-127. pass — screenshot F-066-X3-ask-a-courier _(seller)_
-128. pass — the press that puts a real request on a real company’s board _(seller)_
-129. pass — the ask went through, and the trade is now parked at AWAITING_SHIPMENT _(seller)_
-130. pass — and the platform does NOT call it shipped, because nobody has collected anything _(seller)_
-131. pass — the self-arranged screen’s words are absent — this is the company branch _(seller)_
-132. pass — screenshot F-066-X3-awaiting-courier _(seller)_
-133. pass — the courier opens their board _(logistics)_
-134. pass — see “What your company has been asked to carry” _(logistics)_
-135. pass — this run’s trade is on it — the seller’s ask reached a different company’s portal _(logistics)_
-136. pass — the board says where the job runs between, which is what a company needs to decide to take it _(logistics)_
-137. pass — and NOT the buyer’s street — a board that carried one would hand the whole roster a home address _(logistics)_
-138. pass — nor anybody’s number _(logistics)_
-139. pass — screenshot F-066-board-requested _(logistics)_
-140. pass — open the package _(logistics)_
-141. pass — the screen says what it is withholding and when it stops, rather than drawing a blank _(logistics)_
-142. pass — at both ends of the journey _(logistics)_
-143. pass — and the address really is not there _(logistics)_
-144. pass — screenshot F-066-package-requested _(logistics)_
-145. pass — start refusing the job _(logistics)_
-146. pass — the field says who the reason is for _(logistics)_
-147. pass — try to send it with nothing written _(logistics)_
-148. pass — refused before the request went _(logistics)_
-149. pass — and the package is still REQUESTED — both choices stand _(logistics)_
-150. pass — the courier is taking the job after all _(logistics)_
-151. pass — take the job _(logistics)_
-152. pass — and what the platform will show changes with the job, in its own words _(logistics)_
-153. pass — the buyer’s address, which was withheld on this same screen one step ago _(logistics)_
-154. pass — and the seller’s, so the courier knows where to collect from _(logistics)_
-155. pass — the holding line is gone _(logistics)_
-156. pass — but still NO phone number at rest — that is asked for, one step at a time _(logistics)_
-157. pass — screenshot F-066-package-accepted _(logistics)_
-158. pass — the screen warns that asking is recorded, before it is asked _(logistics)_
-159. pass — ask for the number for THIS step _(logistics)_
-160. pass — see “Call before you collect” _(logistics)_
-161. pass — the seller’s, revealed one step at a time _(logistics)_
-162. pass — screenshot F-066-pickup-contact _(logistics)_
-163. pass — the courier has it _(logistics)_
-164. pass — see “Picked up” _(logistics)_
-165. pass — click button:Mark packaged _(logistics)_
-166. pass — see “Packaged” _(logistics)_
-167. pass — try to ship it with no tracking number _(logistics)_
-168. pass — refused before the request went _(logistics)_
-169. pass — fill label:Tracking number _(logistics)_
-170. pass — click button:Mark shipped _(logistics)_
-171. pass — the platform kept the number, and the detail reads it back off the platform _(logistics)_
-172. pass — screenshot F-066-package-shipped _(logistics)_
-173. pass — the delivery step’s number, which this screen did not offer one stage ago _(logistics)_
-174. pass — see “Call before you deliver” _(logistics)_
-175. pass — the buyer’s _(logistics)_
-176. pass — the buyer has it _(logistics)_
-177. pass — see “This package is delivered, which is the end of it — nothing else can be recorded against it.” _(logistics)_
-178. pass — and the line offers nothing further _(logistics)_
-179. pass — screenshot F-066-package-delivered _(logistics)_
-180. pass — let the outbox carry `logistics.package.delivered` to the trades module’s subscriber _(buyer)_
-181. pass — back to the phone the buyer actually holds _(buyer)_
-182. pass — the buyer opens the trade the courier just delivered _(buyer)_
-183. pass — the inspection window is OPEN — the courier’s delivery moved the trade, with nothing typed by the buyer _(buyer)_
-184. pass — and the three things the buyer may now do _(buyer)_
-185. pass — the buyer was never asked to confirm receipt, because a trusted partner had already said it arrived _(buyer)_
-186. pass — and it is no longer in transit _(buyer)_
-187. pass — screenshot F-066-buyer-inspection-open _(buyer)_
-188. pass — and the seller opens the same trade _(seller)_
-189. pass — there is nothing left for the seller to dispatch — the company did it _(seller)_
-190. pass — screenshot F-066-seller-after-delivery _(seller)_
+117. pass — on the 390px phone this walk has been on since it started, and never widened _(seller)_
+118. pass — X2, the ship workspace _(seller)_
+119. pass — the platform asks which way _(seller)_
+120. pass — the company is offered BY NAME, out of the platform’s own list of enabled companies _(seller)_
+121. pass — and the row says what choosing it means _(seller)_
+122. pass — screenshot F-066-X2-choose-a-company _(seller)_
+123. pass — choose the company _(seller)_
+124. pass — X3 — and nothing has been sent yet _(seller)_
+125. pass — the carriage fee is outside escrow (m2 §11), and the screen says so before the seller commits _(seller)_
+126. pass — screenshot F-066-X3-ask-a-courier _(seller)_
+127. pass — the press that puts a real request on a real company’s board _(seller)_
+128. pass — the ask went through, and the trade is now parked at AWAITING_SHIPMENT _(seller)_
+129. pass — and the platform does NOT call it shipped, because nobody has collected anything _(seller)_
+130. pass — the self-arranged screen’s words are absent — this is the company branch _(seller)_
+131. pass — screenshot F-066-X3-awaiting-courier _(seller)_
+132. pass — the courier opens their board _(logistics)_
+133. pass — see “What your company has been asked to carry” _(logistics)_
+134. pass — this run’s trade is on it — the seller’s ask reached a different company’s portal _(logistics)_
+135. pass — the board says where the job runs between, which is what a company needs to decide to take it _(logistics)_
+136. pass — and NOT the buyer’s street — a board that carried one would hand the whole roster a home address _(logistics)_
+137. pass — nor anybody’s number _(logistics)_
+138. pass — screenshot F-066-board-requested _(logistics)_
+139. pass — open the package _(logistics)_
+140. pass — the screen says what it is withholding and when it stops, rather than drawing a blank _(logistics)_
+141. pass — at both ends of the journey _(logistics)_
+142. pass — and the address really is not there _(logistics)_
+143. pass — screenshot F-066-package-requested _(logistics)_
+144. pass — start refusing the job _(logistics)_
+145. pass — the field says who the reason is for _(logistics)_
+146. pass — try to send it with nothing written _(logistics)_
+147. pass — refused before the request went _(logistics)_
+148. pass — and the package is still REQUESTED — both choices stand _(logistics)_
+149. pass — the courier is taking the job after all _(logistics)_
+150. pass — take the job _(logistics)_
+151. pass — and what the platform will show changes with the job, in its own words _(logistics)_
+152. pass — the buyer’s address, which was withheld on this same screen one step ago _(logistics)_
+153. pass — and the seller’s, so the courier knows where to collect from _(logistics)_
+154. pass — the holding line is gone _(logistics)_
+155. pass — but still NO phone number at rest — that is asked for, one step at a time _(logistics)_
+156. pass — screenshot F-066-package-accepted _(logistics)_
+157. pass — the screen warns that asking is recorded, before it is asked _(logistics)_
+158. pass — ask for the number for THIS step _(logistics)_
+159. pass — see “Call before you collect” _(logistics)_
+160. pass — the seller’s, revealed one step at a time _(logistics)_
+161. pass — screenshot F-066-pickup-contact _(logistics)_
+162. pass — the courier has it _(logistics)_
+163. pass — see “Picked up” _(logistics)_
+164. pass — click button:Mark packaged _(logistics)_
+165. pass — see “Packaged” _(logistics)_
+166. pass — try to ship it with no tracking number _(logistics)_
+167. pass — refused before the request went _(logistics)_
+168. pass — fill label:Tracking number _(logistics)_
+169. pass — click button:Mark shipped _(logistics)_
+170. pass — the platform kept the number, and the detail reads it back off the platform _(logistics)_
+171. pass — screenshot F-066-package-shipped _(logistics)_
+172. pass — the delivery step’s number, which this screen did not offer one stage ago _(logistics)_
+173. pass — see “Call before you deliver” _(logistics)_
+174. pass — the buyer’s _(logistics)_
+175. pass — the buyer has it _(logistics)_
+176. pass — see “This package is delivered, which is the end of it — nothing else can be recorded against it.” _(logistics)_
+177. pass — and the line offers nothing further _(logistics)_
+178. pass — screenshot F-066-package-delivered _(logistics)_
+179. pass — let the outbox carry `logistics.package.delivered` to the trades module’s subscriber _(buyer)_
+180. pass — back to the phone the buyer actually holds _(buyer)_
+181. pass — the buyer opens the trade the courier just delivered _(buyer)_
+182. pass — the inspection window is OPEN — the courier’s delivery moved the trade, with nothing typed by the buyer _(buyer)_
+183. pass — and the three things the buyer may now do _(buyer)_
+184. pass — the buyer was never asked to confirm receipt, because a trusted partner had already said it arrived _(buyer)_
+185. pass — and it is no longer in transit _(buyer)_
+186. pass — screenshot F-066-buyer-inspection-open _(buyer)_
+187. pass — and the seller opens the same trade _(seller)_
+188. pass — there is nothing left for the seller to dispatch — the company did it _(seller)_
+189. pass — screenshot F-066-seller-after-delivery _(seller)_
 
 ## Money
 

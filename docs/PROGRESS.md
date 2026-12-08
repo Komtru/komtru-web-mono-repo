@@ -7,11 +7,11 @@ behind it is [`BUILD_PLAN.md`](BUILD_PLAN.md). The unit of work is the feature, 
 thing in an app.
 
 ```
-MVP   ███████████████████████···········  45/67   (67%)
-Total ██████████████████················  45/84   (54%)
+MVP   ███████████████████████···········  46/67   (69%)
+Total ███████████████████···············  46/84   (55%)
 ```
 
-22 MVP features left, 17 deferred past it.
+21 MVP features left, 17 deferred past it.
 
 ## Backend done, UI outstanding
 
@@ -37,7 +37,7 @@ None.
 | Account, trust & support                | 3    | 5     | 3        | 3         |
 | TrustOps console                        | 3    | 11    | 3        | 7         |
 | Park network                            | 3    | 5     | 3        | 5         |
-| Logistics partner                       | 1    | 2     | 1        | 2         |
+| Logistics partner                       | 2    | 2     | 2        | 2         |
 | Desktop & tablet journeys               | 0    | 8     | 0        | 6         |
 | Launch & assurance (not a user journey) | 5    | 10    | 5        | 8         |
 
@@ -53,7 +53,6 @@ None.
 | F-054   | Directory, roles, approvals and impersonation                   | TrustOps console                        | yes |
 | F-063   | Park fees, handover log, hub tools and stock count              | Park network                            | yes |
 | F-064   | Park network oversight in TrustOps                              | Park network                            | yes |
-| F-066   | Ship through a logistics company                                | Logistics partner                       | yes |
 | F-067   | Desktop: arrive, home and discover                              | Desktop & tablet journeys               | yes |
 | F-068   | Desktop: propose, agree and fund                                | Desktop & tablet journeys               | yes |
 | F-069   | Desktop: fulfil, deliver, inspect and complete                  | Desktop & tablet journeys               | yes |
@@ -83,7 +82,6 @@ None.
 | F-055   | Audit, compliance and the trust trail                           | TrustOps console                        | yes |
 | F-063   | Park fees, handover log, hub tools and stock count              | Park network                            | yes |
 | F-064   | Park network oversight in TrustOps                              | Park network                            | yes |
-| F-066   | Ship through a logistics company                                | Logistics partner                       | yes |
 | F-067   | Desktop: arrive, home and discover                              | Desktop & tablet journeys               | yes |
 | F-068   | Desktop: propose, agree and fund                                | Desktop & tablet journeys               | yes |
 | F-069   | Desktop: fulfil, deliver, inspect and complete                  | Desktop & tablet journeys               | yes |

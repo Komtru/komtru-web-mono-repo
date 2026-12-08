@@ -1,12 +1,12 @@
 # F-035 — Decide a dispute in TrustOps (OP-20–OP-22)
 
 - **Result:** **PASS**
-- **Ran:** 2026-12-07T14:10:31.198Z
+- **Ran:** 2026-12-08T12:25:17.757Z
 - **App:** http://localhost:3011 (target `app`) against http://localhost:7813
 - **Persona:** buyer — @stagingcheckbuyer, komtru-buyer-aiw865hc6xack3keyz7nm8us@mailinator.com
-- **Also signed in:** seller — @stagingcheckseller, komtru-seller-dxe7ym3gwkgzm3yab5i3aqyv@mailinator.com, on http://localhost:3001
+- **Also signed in:** seller — @stagingcheckseller, komtru-seller-dxe7ym3gwkgzm3yab5i3aqyv@mailinator.com, on http://localhost:3011
 - **Also signed in:** trustops — @stagingcheckstaff, komtru-trustops-j42s2t6mig6usmw2zc57dtgi@mailinator.com, on http://localhost:3002
-- **Commit:** `699bdbfc`
+- **Commit:** `7b898ce1`
 - **Side effects:**
   - Money: pays a real checkout against staging’s Paystack keys. The harness refuses to open one unless the deployment answered with a TEST key (`payments.ts`), and the only card details a walk may type are the provider’s own documented test card — but read that guard before running this, because it is the only thing between this walk and a card being charged.
   - Writes: one trade, carried from a buyer’s request to an accepted agreement and then funded. Every row is permanent on staging, and a funded trade cannot be unfunded through any screen.
@@ -190,78 +190,79 @@ A dispute on a trade whose money is really held reaches a TrustOps reviewer and 
 104.  pass — open the trade to dispatch — by its id, so it is this run’s and not an earlier one’s _(seller)_
 105.  pass — and the seller is told the buyer’s funds are protected _(seller)_
 106.  pass — click link:Ship this order _(seller)_
-107.  pass — see “Ready to Dispatch” _(seller)_
-108.  pass — dispatch is open because the payment really is held, not because a screen said so _(seller)_
-109.  pass — do not see “Dispatch locked” _(seller)_
-110.  pass — click link:Add waybill details _(seller)_
-111.  pass — see “Hand Over” _(seller)_
-112.  pass — fill label:Waybill number _(seller)_
-113.  pass — the photo of the courier’s receipt the platform requires _(seller)_
-114.  pass — the screen says the photo is attached _(seller)_
-115.  pass — let the upload the platform accepted actually finish (see the findings) _(seller)_
-116.  pass — fill label:Driver or rider phone _(seller)_
-117.  pass — fill label:Vehicle registration plate _(seller)_
-118.  pass — click label:The courier has collected the parcel _(seller)_
-119.  pass — click button:Confirm handover _(seller)_
-120.  pass — the trade is shipped _(seller)_
-121.  pass — screenshot F-035-handover-confirmed _(seller)_
-122.  pass — the buyer opens their trades _(buyer)_
-123.  pass — the platform tells the buyer the item has been dispatched _(buyer)_
-124.  pass — open the shipped trade — this run’s, by id _(buyer)_
-125.  pass — see “Your item is in transit” _(buyer)_
-126.  pass — and what confirming means _(buyer)_
-127.  pass — the buyer says it arrived _(buyer)_
-128.  pass — which opened the inspection window (INSPECTION) _(buyer)_
-129.  pass — and the three things the buyer may now do _(buyer)_
-130.  pass — screenshot F-035-inspection-open _(buyer)_
-131.  pass — the buyer opens Report an Issue on this run’s trade _(buyer)_
-132.  pass — see “Report an Issue” _(buyer)_
-133.  pass — the screen states the money is held before it asks what went wrong — which is the thing a dispute is about _(buyer)_
-134.  pass — pick a reason; nothing is pre-selected on purpose _(buyer)_
-135.  pass — fill label:Tell us what happened _(buyer)_
-136.  pass — screenshot F-035-report-an-issue _(buyer)_
-137.  pass — click button:Continue to issue review _(buyer)_
-138.  pass — the platform repeats the report back as a case _(buyer)_
-139.  pass — remember the case code, so the console is asked about THIS dispute and not a leftover _(buyer)_
-140.  pass — screenshot F-035-DI-01-issue-review _(buyer)_
-141.  pass — click link:See where the case stands _(buyer)_
-142.  pass — C13: the case opens in MEDIATION, not in a reviewer’s queue _(buyer)_
-143.  pass — and the financial state is stated on the case, not only on the trade _(buyer)_
-144.  pass — screenshot F-035-C8-case-mediation _(buyer)_
-145.  pass — a dispute reviewer opens the queue (TrustOps · 07) _(trustops)_
-146.  pass — see “Disputes” _(trustops)_
-147.  pass — see “Disputes and appeals that need a decision, oldest first, with the money held on each.” _(trustops)_
-148.  pass — and this case is NOT there — it is still the parties’ own to settle. This is the assertion the clocks have to move. _(trustops)_
-149.  pass — screenshot F-035-queue-before _(trustops)_
-150.  pass — the 48 hours the parties had to settle it between themselves run out, and the platform’s own sweep sends the case to evidence _(buyer)_
-151.  pass — the buyer looks again _(buyer)_
-152.  pass — the stage the platform moved the case to is the stage the buyer is shown _(buyer)_
-153.  pass — screenshot F-035-C8-case-evidence _(buyer)_
-154.  pass — the evidence window closes, which is the event the console’s empty state names _(buyer)_
-155.  pass — the reviewer opens the queue again _(trustops)_
-156.  pass — and the case is now waiting for a decision — the same code, in a queue that was without it _(trustops)_
-157.  pass — screenshot F-035-queue-after _(trustops)_
-158.  pass — open this case, by its code _(trustops)_
-159.  pass — OP-20–OP-22: the decision panel is offered _(trustops)_
-160.  pass — under the console’s standing promise that no decision here is automatic _(trustops)_
-161.  pass — and the rule the reviewer is deciding under, cited on the panel itself _(trustops)_
-162.  pass — and what the press will do _(trustops)_
-163.  pass — see “Either side may appeal once” _(trustops)_
-164.  pass — screenshot F-035-OP-20-decision-panel _(trustops)_
-165.  pass — D4’s first outcome — the whole item amount goes back _(trustops)_
-166.  pass — fill label:Reason (saved to the case record) _(trustops)_
-167.  pass — screenshot F-035-OP-20-decision-made _(trustops)_
-168.  pass — click button:Record decision _(trustops)_
-169.  pass — the decision settled escrow in the same transaction, and the console says what moved _(trustops)_
-170.  pass — see “To the buyer” _(trustops)_
-171.  pass — see “To the seller” _(trustops)_
-172.  pass — screenshot F-035-OP-22-money-settled _(trustops)_
-173.  pass — the buyer opens the case _(buyer)_
-174.  pass — the same case _(buyer)_
-175.  pass — screenshot F-035-buyer-outcome _(buyer)_
-176.  pass — and so does the seller _(seller)_
-177.  pass — see “{{CASE}}” _(seller)_
-178.  pass — screenshot F-035-seller-outcome _(seller)_
+107.  pass — shipping is open because the payment really is held, not because a screen said so _(seller)_
+108.  pass — do not see “Dispatch locked” _(seller)_
+109.  pass — the chooser, on a 390px phone — it used to take a 768px window to see this at all _(seller)_
+110.  pass — this walk is the self-arranged path, so say so rather than being dropped into it _(seller)_
+111.  pass — X2, which is a mobile web screen and is reachable from a phone again _(seller)_
+112.  pass — see “Hand Over” _(seller)_
+113.  pass — fill label:Waybill number _(seller)_
+114.  pass — the photo of the courier’s receipt the platform requires _(seller)_
+115.  pass — the screen says the photo is attached _(seller)_
+116.  pass — let the upload the platform accepted actually finish (see the findings) _(seller)_
+117.  pass — fill label:Driver or rider phone _(seller)_
+118.  pass — fill label:Vehicle registration plate _(seller)_
+119.  pass — click label:The courier has collected the parcel _(seller)_
+120.  pass — click button:Confirm handover _(seller)_
+121.  pass — the trade is shipped _(seller)_
+122.  pass — screenshot F-035-handover-confirmed _(seller)_
+123.  pass — the buyer opens their trades _(buyer)_
+124.  pass — the platform tells the buyer the item has been dispatched _(buyer)_
+125.  pass — open the shipped trade — this run’s, by id _(buyer)_
+126.  pass — see “Your item is in transit” _(buyer)_
+127.  pass — and what confirming means _(buyer)_
+128.  pass — the buyer says it arrived _(buyer)_
+129.  pass — which opened the inspection window (INSPECTION) _(buyer)_
+130.  pass — and the three things the buyer may now do _(buyer)_
+131.  pass — screenshot F-035-inspection-open _(buyer)_
+132.  pass — the buyer opens Report an Issue on this run’s trade _(buyer)_
+133.  pass — see “Report an Issue” _(buyer)_
+134.  pass — the screen states the money is held before it asks what went wrong — which is the thing a dispute is about _(buyer)_
+135.  pass — pick a reason; nothing is pre-selected on purpose _(buyer)_
+136.  pass — fill label:Tell us what happened _(buyer)_
+137.  pass — screenshot F-035-report-an-issue _(buyer)_
+138.  pass — click button:Continue to issue review _(buyer)_
+139.  pass — the platform repeats the report back as a case _(buyer)_
+140.  pass — remember the case code, so the console is asked about THIS dispute and not a leftover _(buyer)_
+141.  pass — screenshot F-035-DI-01-issue-review _(buyer)_
+142.  pass — click link:See where the case stands _(buyer)_
+143.  pass — C13: the case opens in MEDIATION, not in a reviewer’s queue _(buyer)_
+144.  pass — and the financial state is stated on the case, not only on the trade _(buyer)_
+145.  pass — screenshot F-035-C8-case-mediation _(buyer)_
+146.  pass — a dispute reviewer opens the queue (TrustOps · 07) _(trustops)_
+147.  pass — see “Disputes” _(trustops)_
+148.  pass — see “Disputes and appeals that need a decision, oldest first, with the money held on each.” _(trustops)_
+149.  pass — and this case is NOT there — it is still the parties’ own to settle. This is the assertion the clocks have to move. _(trustops)_
+150.  pass — screenshot F-035-queue-before _(trustops)_
+151.  pass — the 48 hours the parties had to settle it between themselves run out, and the platform’s own sweep sends the case to evidence _(buyer)_
+152.  pass — the buyer looks again _(buyer)_
+153.  pass — the stage the platform moved the case to is the stage the buyer is shown _(buyer)_
+154.  pass — screenshot F-035-C8-case-evidence _(buyer)_
+155.  pass — the evidence window closes, which is the event the console’s empty state names _(buyer)_
+156.  pass — the reviewer opens the queue again _(trustops)_
+157.  pass — and the case is now waiting for a decision — the same code, in a queue that was without it _(trustops)_
+158.  pass — screenshot F-035-queue-after _(trustops)_
+159.  pass — open this case, by its code _(trustops)_
+160.  pass — OP-20–OP-22: the decision panel is offered _(trustops)_
+161.  pass — under the console’s standing promise that no decision here is automatic _(trustops)_
+162.  pass — and the rule the reviewer is deciding under, cited on the panel itself _(trustops)_
+163.  pass — and what the press will do _(trustops)_
+164.  pass — see “Either side may appeal once” _(trustops)_
+165.  pass — screenshot F-035-OP-20-decision-panel _(trustops)_
+166.  pass — D4’s first outcome — the whole item amount goes back _(trustops)_
+167.  pass — fill label:Reason (saved to the case record) _(trustops)_
+168.  pass — screenshot F-035-OP-20-decision-made _(trustops)_
+169.  pass — click button:Record decision _(trustops)_
+170.  pass — the decision settled escrow in the same transaction, and the console says what moved _(trustops)_
+171.  pass — see “To the buyer” _(trustops)_
+172.  pass — see “To the seller” _(trustops)_
+173.  pass — screenshot F-035-OP-22-money-settled _(trustops)_
+174.  pass — the buyer opens the case _(buyer)_
+175.  pass — the same case _(buyer)_
+176.  pass — screenshot F-035-buyer-outcome _(buyer)_
+177.  pass — and so does the seller _(seller)_
+178.  pass — see “{{CASE}}” _(seller)_
+179.  pass — screenshot F-035-seller-outcome _(seller)_
 
 ## Money
 
@@ -294,31 +295,3 @@ The local backend issued a checkout, and its Paystack public key is a **test**-m
 - `docs/local-check/F-035/18-F-035-OP-22-money-settled.png` (not committed; re-run to regenerate)
 - `docs/local-check/F-035/19-F-035-buyer-outcome.png` (not committed; re-run to regenerate)
 - `docs/local-check/F-035/20-F-035-seller-outcome.png` (not committed; re-run to regenerate)
-
-## Why port 3011, and what the two clocks did
-
-`web-app-ui` was served on **3011** rather than 3001 because another worktree (`park-check`) holds
-3001 and could not be stopped. That port is now allowlisted properly in `targets.ts`
-(`LOCAL_ALTERNATE_PORTS`) instead of being hand-edited per run, which is what F-016's run had to do.
-The TrustOps console is this checkout's own build on 3002 and the partner portal on 3003; both are
-`next build` + `next start`, which watches no files and so has none of `next dev`'s EMFILE ceiling
-(see [local-check.md](../../runbooks/local-check.md)).
-
-**The passage of time is the only thing this run simulated.** A dispute reaches a reviewer only
-after C13's mediation window and M3 D2's evidence window have both closed, and the shortest the two
-can be configured to is about twenty-five hours — which is why this feature had never been walked
-anywhere and why the console's queue was always empty. The walk sets this one dispute's deadlines a
-minute into the past and then asks the **real worker** to run the **real sweep**, by putting one
-occurrence on the `scheduler.cron` queue the scheduler already listens on. Everything else is the
-platform's: the buyer opened the dispute through the intake screen, the platform computed the
-deadlines, `sweepMediationDeadlines` and `sweepEvidenceDeadlines` decided the case could move, the
-platform's own guarded transitions moved it, and a reviewer decided it in the console.
-
-The clocks are load-bearing in the assertions, not decorative: the console is shown that this
-case's code is **not** in the queue first, and that the same code **is** in it after. A walk that
-only looked at the end state would pass against a sweep that never ran.
-
-**Verified in the database afterwards**, not just on screen: the case is `DECIDED`, the decision log
-holds `REFUND_BUYER_FULL` with 5 000 000 kobo to the buyer and 0 to the seller, the trade is
-`RESOLVED_REFUNDED`, and `admin.admin_action_log` carries one `ADMIN_DISPUTES_DECIDE_SET` row whose
-reason is the reviewer's own words.

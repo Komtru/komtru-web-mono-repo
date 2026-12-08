@@ -1,18 +1,22 @@
 'use client';
 
-import { Dispatch } from '../delivery/Dispatch';
 import { ShipOrder } from './ShipOrder';
-import { useViewportTier } from './viewport';
 
 /**
- * `/trade/[id]/dispatch`. On a phone it is the dispatch step (CWT-S08), which leads on to the ship screen. A
- * tablet and a desktop draw the checklist, the proof and the route as one workspace (DX-19, TX-12), which is the
- * ship screen arranged for the width, so Orders' Dispatch action lands on it directly.
+ * `/trade/[id]/dispatch`. The ship screen, at every width.
  *
- * The two are different screens, so crossing 768px mid-visit swaps one for the other. What the workspace holds (the
- * checklist ticks and every typed field) lives above its own layout branch, so a resize between tablet and desktop,
- * or back, loses nothing; the phone's dispatch step is a separate screen with state of its own.
+ * It used to draw the phone's own dispatch step (CWT-S08) below 768px and `ShipOrder` above it, and that one
+ * branch is what hid two shipped features from every seller on a phone. `shipHref` — the only link anywhere
+ * that means "seller, ship this" — lands here; `/trade/[id]/ship` draws the chooser perfectly well at 390px
+ * and nothing in the app ever linked to it. So a phone seller reached a screen hard-coded to
+ * "Delivery: Arranged by you" whose one action was the waybill form, and could not choose a Park hub (F-062)
+ * or a logistics company (F-066) at all. Both had passed their own checks, because both checks widened the
+ * window to reach the chooser — which is not a thing a seller can do.
+ *
+ * `ShipOrder` already lays itself out for all three tiers and gates on the trade's status the same way the
+ * dispatch step did, so nothing is lost by dropping the branch: `ShipMethodChoice` was written for mobile web
+ * in the first place, and the handover checklist it drew is now drawn on the phone too.
  */
 export function DispatchRoute({ id }: { id: string }): React.JSX.Element {
-  return useViewportTier() === 'base' ? <Dispatch id={id} /> : <ShipOrder id={id} />;
+  return <ShipOrder id={id} />;
 }

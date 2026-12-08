@@ -1600,3 +1600,64 @@ What Done does **not** mean here, and what is still owed:
 The precedent worth keeping: a blocker that lives in a third party's account settings rather than in
 Komtru's code or screens does not hold a feature back, as long as it is named in the feature map, is
 named here, and is on the release gate. A blocker in our own code still does.
+
+## 2026-12-08 — one branch was hiding two shipped features from every phone
+
+F-066's own check recorded the sharpest finding this project has produced, and then nearly sent the
+fix in the wrong direction. The note said a seller could not choose a logistics company on a phone
+**because "the chooser is only drawn at or above 768px"**. The first half was true and the second
+half was wrong. `ShipMethodChoice` has no width gate at all — its own comment says it was written
+for mobile web, and `/trade/:id/ship` draws it perfectly well at 390px. **Nothing routed a phone
+there.** `DispatchRoute` drew the phone's own dispatch step (CWT-S08) below 768px and `ShipOrder`
+above it, and `shipHref` — the only link anywhere meaning "seller, ship this" — lands on
+`/trade/:id/dispatch`. So a phone seller met a screen hard-coded to "Delivery: Arranged by you"
+whose single action was the waybill form, and never learned the other ways existed.
+
+Acting on the finding as written would have bought a responsive layout nobody needed. **Re-read a
+finding against the code before building from it**, especially one you wrote yourself.
+
+**The fix is one branch deleted.** `DispatchRoute` renders `ShipOrder` at every width, which is what
+tablet and desktop already did. Three things had to go with it so nothing was lost:
+
+- The phone would have lost DX-19's handover checklist, which only the wide layout drew. `ShipOrder`
+  now draws it at every width.
+- X2 "Hand Over" is a **mobile web screen in the reference** and was reached through the deleted
+  step's "Add waybill details". The phone now gets the same "Hand over step by step" link the wide
+  layout already had — without it the fix would have introduced the very defect it removes.
+- `ship-order.test.tsx` guarded the self-arranged form against `/PIN|handover/i`, to keep Park
+  content out. The new checklist's label tripped it. The guard is now on the PIN it actually means,
+  with a positive assertion for the checklist beside it, rather than deleted.
+
+The dead CWT-S08 component and its test are removed. `ShipOrder` already gates on the same statuses
+and has its own report-delivered state, so nothing it did is gone.
+
+### What it was worth
+
+Six walks re-run, **every one of them at 390px with the window never touched**:
+
+| Walk  | Before               | Now                  |
+| ----- | -------------------- | -------------------- |
+| F-066 | 190/190 **at 834px** | **189/189 at 390px** |
+| F-061 | 205/205 **at 834px** | **205/205 at 390px** |
+| F-062 | 231/231 **at 834px** | **231/231 at 390px** |
+| F-031 | 167/167              | **171/171**          |
+| F-035 | passed               | **179/179**          |
+| F-038 | passed               | **196/196**          |
+
+Three of those used to widen the window, which is not a thing a seller can do. **F-066 is Done.**
+Park (F-061, F-062) is choosable on a phone for the first time. The whole change is 41 lines added
+and 16 removed.
+
+### Two things found on the way, neither fixed here
+
+- **F-038 failed once at step 147 of 147 and passed 196/196 on a clean re-run**, so it was delivery
+  timing on the `trades.rating.invited` notification and not a regression. The template exists and
+  the rest of the walk was untouched by any of this.
+- **That step's guard is weak, though, and the near-miss showed why.** It asserts the bare text
+  `is complete.` on `/alerts`, and the seeder clears notification PREFERENCES but never delivered
+  notifications — so the inbox carries every run this laptop has ever made, the list pages behind
+  "Show older", and the assertion is scoped to neither this run's trade nor a fresh inbox. An older
+  run's completion notification would satisfy it; a busy inbox can push this run's off the first
+  page. It should assert the trade's own code, which the walk could capture off the ship screen's
+  "Ship KMT-…" heading. Left alone because F-038 is not this change's subject, and recorded here so
+  it is not met cold a third time — it is the same family as the false guards already logged above.

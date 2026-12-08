@@ -1,11 +1,11 @@
 # F-038 — Leave a review, and answer one (AC5, SR1, SR2)
 
 - **Result:** **PASS**
-- **Ran:** 2026-12-07T12:15:25.951Z
+- **Ran:** 2026-12-08T12:31:26.795Z
 - **App:** http://localhost:3011 (target `app`) against http://localhost:7813
 - **Persona:** buyer — @stagingcheckbuyer, komtru-buyer-aiw865hc6xack3keyz7nm8us@mailinator.com
 - **Also signed in:** seller — @stagingcheckseller, komtru-seller-dxe7ym3gwkgzm3yab5i3aqyv@mailinator.com, on http://localhost:3011
-- **Commit:** `72290089`
+- **Commit:** `7b898ce1`
 - **Side effects:**
   - Money: pays a real checkout against staging’s Paystack keys. The harness refuses to open one unless the deployment answered with a TEST key (`payments.ts`), and the only card details a walk may type are the provider’s own documented test card — but read that guard before running this, because it is the only thing between this walk and a card being charged.
   - Writes: one trade, carried from a buyer’s request to an accepted agreement and then funded. Every row is permanent on staging, and a funded trade cannot be unfunded through any screen.
@@ -187,95 +187,96 @@ A buyer who has just completed a trade is asked to rate the seller, can do it fr
 104.  pass — open the trade to dispatch — by its id, so it is this run’s and not an earlier one’s _(seller)_
 105.  pass — and the seller is told the buyer’s funds are protected _(seller)_
 106.  pass — click link:Ship this order _(seller)_
-107.  pass — see “Ready to Dispatch” _(seller)_
-108.  pass — dispatch is open because the payment really is held, not because a screen said so _(seller)_
-109.  pass — do not see “Dispatch locked” _(seller)_
-110.  pass — click link:Add waybill details _(seller)_
-111.  pass — see “Hand Over” _(seller)_
-112.  pass — fill label:Waybill number _(seller)_
-113.  pass — the photo of the courier’s receipt the platform requires _(seller)_
-114.  pass — the screen says the photo is attached _(seller)_
-115.  pass — let the upload the platform accepted actually finish (see the findings) _(seller)_
-116.  pass — fill label:Driver or rider phone _(seller)_
-117.  pass — fill label:Vehicle registration plate _(seller)_
-118.  pass — click label:The courier has collected the parcel _(seller)_
-119.  pass — click button:Confirm handover _(seller)_
-120.  pass — the trade is shipped _(seller)_
-121.  pass — screenshot F-038-handover-confirmed _(seller)_
-122.  pass — the buyer opens their trades _(buyer)_
-123.  pass — the platform tells the buyer the item has been dispatched _(buyer)_
-124.  pass — open the shipped trade — this run’s, by id _(buyer)_
-125.  pass — see “Your item is in transit” _(buyer)_
-126.  pass — and what confirming means _(buyer)_
-127.  pass — the buyer says it arrived _(buyer)_
-128.  pass — which opened the inspection window (INSPECTION) _(buyer)_
-129.  pass — and the three things the buyer may now do _(buyer)_
-130.  pass — screenshot F-038-inspection-open _(buyer)_
-131.  pass — the buyer opens the inspection screen _(buyer)_
-132.  pass — see “Inspect & Confirm” _(buyer)_
-133.  pass — and is told what confirming does before being offered it _(buyer)_
-134.  pass — accept the item _(buyer)_
-135.  pass — Z5 asks again, naming the seller it is about to pay _(buyer)_
-136.  pass — and says so in the sheet, not only on the screen behind it _(buyer)_
-137.  pass — the acknowledgement the platform stores with the release _(buyer)_
-138.  pass — screenshot F-038-release-acknowledgement _(buyer)_
-139.  pass — tick it — nothing is sent until it is ticked _(buyer)_
-140.  pass — click button:Confirm & Release _(buyer)_
-141.  pass — the money left escrow, which is what completes the trade _(buyer)_
-142.  pass — see “The item is confirmed. Komtru is paying the seller from the funds it held.” _(buyer)_
-143.  pass — do not see “We couldn’t release the payment. Nothing was sent. Try again.” _(buyer)_
-144.  pass — screenshot F-038-payment-released _(buyer)_
-145.  pass — the buyer opens their notifications (SP-M24) _(buyer)_
-146.  pass — the platform told the buyer the trade finished, unprompted _(buyer)_
-147.  pass — and asked for the review — the invitation, not a button the buyer went looking for _(buyer)_
-148.  pass — screenshot F-038-invited-on-alerts _(buyer)_
-149.  pass — the Trade Completed screen the notification links to _(buyer)_
-150.  pass — see “Trade completed” _(buyer)_
-151.  pass — see “Your completed trade has been added to your record.” _(buyer)_
-152.  pass — DX-31 offers the review, drawn from the server’s own canRate _(buyer)_
-153.  pass — wait for link:Leave a review _(buyer)_
-154.  pass — screenshot F-038-dx31-offer _(buyer)_
-155.  pass — click link:Leave a review _(buyer)_
-156.  pass — see “Leave a Review” _(buyer)_
-157.  pass — the screen names the trade it is about, so it cannot be a rating floating free of one _(buyer)_
-158.  pass — see “How did this go?” _(buyer)_
-159.  pass — see “Anyone reading their Trust Passport can see this.” _(buyer)_
-160.  pass — and the one-shot rule is stated before the press, not after it _(buyer)_
-161.  pass — click radio:5 out of 5 stars _(buyer)_
-162.  pass — fill label:Tell other buyers what happened (optional) _(buyer)_
-163.  pass — screenshot F-038-ac5-filled _(buyer)_
-164.  pass — click button:Submit review _(buyer)_
-165.  pass — AC5 — the review is in _(buyer)_
-166.  pass — do not see “We couldn’t post that. Try again.” _(buyer)_
-167.  pass — do not see “Your review is already in. Each side rates a trade once.” _(buyer)_
-168.  pass — screenshot F-038-review-posted _(buyer)_
-169.  pass — open /trade/{{TRADE_ID}}/completed _(buyer)_
-170.  pass — the same screen as before _(buyer)_
-171.  pass — and the offer is gone, because the server now answers canRate: false _(buyer)_
-172.  pass — screenshot F-038-offer-spent _(buyer)_
-173.  pass — the seller opens the finished trade _(seller)_
-174.  pass — see “Trade completed” _(seller)_
-175.  pass — the seller is asked for their own rating, in their own words _(seller)_
-176.  pass — click link:Rate this buyer _(seller)_
-177.  pass — see “Rate This Buyer” _(seller)_
-178.  pass — and told what it is for _(seller)_
-179.  pass — click radio:5 out of 5 stars _(seller)_
-180.  pass — fill label:Anything else? (optional) _(seller)_
-181.  pass — click button:Submit rating _(seller)_
-182.  pass — see “Rating posted” _(seller)_
-183.  pass — screenshot F-038-seller-rated-buyer _(seller)_
-184.  pass — open /trade/{{TRADE_ID}}/completed _(seller)_
-185.  pass — the seller is offered the response, and told it is one _(seller)_
-186.  pass — click link:Respond to the review _(seller)_
-187.  pass — see “Respond to Review” _(seller)_
-188.  pass — the buyer’s words reached the seller — the review is a real row, not a screen state _(seller)_
-189.  pass — fill label:Your public response _(seller)_
-190.  pass — screenshot F-038-sr2-filled _(seller)_
-191.  pass — click button:Post response _(seller)_
-192.  pass — see “Response posted” _(seller)_
-193.  pass — do not see “We couldn’t post your response. Try again.” _(seller)_
-194.  pass — do not see “Your response is already posted. A review gets one response.” _(seller)_
-195.  pass — screenshot F-038-response-posted _(seller)_
+107.  pass — shipping is open because the payment really is held, not because a screen said so _(seller)_
+108.  pass — do not see “Dispatch locked” _(seller)_
+109.  pass — the chooser, on a 390px phone — it used to take a 768px window to see this at all _(seller)_
+110.  pass — this walk is the self-arranged path, so say so rather than being dropped into it _(seller)_
+111.  pass — X2, which is a mobile web screen and is reachable from a phone again _(seller)_
+112.  pass — see “Hand Over” _(seller)_
+113.  pass — fill label:Waybill number _(seller)_
+114.  pass — the photo of the courier’s receipt the platform requires _(seller)_
+115.  pass — the screen says the photo is attached _(seller)_
+116.  pass — let the upload the platform accepted actually finish (see the findings) _(seller)_
+117.  pass — fill label:Driver or rider phone _(seller)_
+118.  pass — fill label:Vehicle registration plate _(seller)_
+119.  pass — click label:The courier has collected the parcel _(seller)_
+120.  pass — click button:Confirm handover _(seller)_
+121.  pass — the trade is shipped _(seller)_
+122.  pass — screenshot F-038-handover-confirmed _(seller)_
+123.  pass — the buyer opens their trades _(buyer)_
+124.  pass — the platform tells the buyer the item has been dispatched _(buyer)_
+125.  pass — open the shipped trade — this run’s, by id _(buyer)_
+126.  pass — see “Your item is in transit” _(buyer)_
+127.  pass — and what confirming means _(buyer)_
+128.  pass — the buyer says it arrived _(buyer)_
+129.  pass — which opened the inspection window (INSPECTION) _(buyer)_
+130.  pass — and the three things the buyer may now do _(buyer)_
+131.  pass — screenshot F-038-inspection-open _(buyer)_
+132.  pass — the buyer opens the inspection screen _(buyer)_
+133.  pass — see “Inspect & Confirm” _(buyer)_
+134.  pass — and is told what confirming does before being offered it _(buyer)_
+135.  pass — accept the item _(buyer)_
+136.  pass — Z5 asks again, naming the seller it is about to pay _(buyer)_
+137.  pass — and says so in the sheet, not only on the screen behind it _(buyer)_
+138.  pass — the acknowledgement the platform stores with the release _(buyer)_
+139.  pass — screenshot F-038-release-acknowledgement _(buyer)_
+140.  pass — tick it — nothing is sent until it is ticked _(buyer)_
+141.  pass — click button:Confirm & Release _(buyer)_
+142.  pass — the money left escrow, which is what completes the trade _(buyer)_
+143.  pass — see “The item is confirmed. Komtru is paying the seller from the funds it held.” _(buyer)_
+144.  pass — do not see “We couldn’t release the payment. Nothing was sent. Try again.” _(buyer)_
+145.  pass — screenshot F-038-payment-released _(buyer)_
+146.  pass — the buyer opens their notifications (SP-M24) _(buyer)_
+147.  pass — the platform told the buyer the trade finished, unprompted _(buyer)_
+148.  pass — and asked for the review — the invitation, not a button the buyer went looking for _(buyer)_
+149.  pass — screenshot F-038-invited-on-alerts _(buyer)_
+150.  pass — the Trade Completed screen the notification links to _(buyer)_
+151.  pass — see “Trade completed” _(buyer)_
+152.  pass — see “Your completed trade has been added to your record.” _(buyer)_
+153.  pass — DX-31 offers the review, drawn from the server’s own canRate _(buyer)_
+154.  pass — wait for link:Leave a review _(buyer)_
+155.  pass — screenshot F-038-dx31-offer _(buyer)_
+156.  pass — click link:Leave a review _(buyer)_
+157.  pass — see “Leave a Review” _(buyer)_
+158.  pass — the screen names the trade it is about, so it cannot be a rating floating free of one _(buyer)_
+159.  pass — see “How did this go?” _(buyer)_
+160.  pass — see “Anyone reading their Trust Passport can see this.” _(buyer)_
+161.  pass — and the one-shot rule is stated before the press, not after it _(buyer)_
+162.  pass — click radio:5 out of 5 stars _(buyer)_
+163.  pass — fill label:Tell other buyers what happened (optional) _(buyer)_
+164.  pass — screenshot F-038-ac5-filled _(buyer)_
+165.  pass — click button:Submit review _(buyer)_
+166.  pass — AC5 — the review is in _(buyer)_
+167.  pass — do not see “We couldn’t post that. Try again.” _(buyer)_
+168.  pass — do not see “Your review is already in. Each side rates a trade once.” _(buyer)_
+169.  pass — screenshot F-038-review-posted _(buyer)_
+170.  pass — open /trade/{{TRADE_ID}}/completed _(buyer)_
+171.  pass — the same screen as before _(buyer)_
+172.  pass — and the offer is gone, because the server now answers canRate: false _(buyer)_
+173.  pass — screenshot F-038-offer-spent _(buyer)_
+174.  pass — the seller opens the finished trade _(seller)_
+175.  pass — see “Trade completed” _(seller)_
+176.  pass — the seller is asked for their own rating, in their own words _(seller)_
+177.  pass — click link:Rate this buyer _(seller)_
+178.  pass — see “Rate This Buyer” _(seller)_
+179.  pass — and told what it is for _(seller)_
+180.  pass — click radio:5 out of 5 stars _(seller)_
+181.  pass — fill label:Anything else? (optional) _(seller)_
+182.  pass — click button:Submit rating _(seller)_
+183.  pass — see “Rating posted” _(seller)_
+184.  pass — screenshot F-038-seller-rated-buyer _(seller)_
+185.  pass — open /trade/{{TRADE_ID}}/completed _(seller)_
+186.  pass — the seller is offered the response, and told it is one _(seller)_
+187.  pass — click link:Respond to the review _(seller)_
+188.  pass — see “Respond to Review” _(seller)_
+189.  pass — the buyer’s words reached the seller — the review is a real row, not a screen state _(seller)_
+190.  pass — fill label:Your public response _(seller)_
+191.  pass — screenshot F-038-sr2-filled _(seller)_
+192.  pass — click button:Post response _(seller)_
+193.  pass — see “Response posted” _(seller)_
+194.  pass — do not see “We couldn’t post your response. Try again.” _(seller)_
+195.  pass — do not see “Your response is already posted. A review gets one response.” _(seller)_
+196.  pass — screenshot F-038-response-posted _(seller)_
 
 ## Money
 
@@ -284,18 +285,6 @@ The local backend issued a checkout, and its Paystack public key is a **test**-m
 ## What this run found
 
 - Hand Over says the waybill receipt photo is attached before the platform can use it. The upload is finalized with a 202 and a worker finishes it about a second and a half later, but `ShipOrder` flips the box to “Replace the receipt photo” the moment that 202 lands. `checkReceipt` (`trades/services/fulfilment.service.ts`) requires the file to be READY, so a handover confirmed inside that gap is refused 422 — “Not a usable photo upload. Add the receipt photo again.” — and the screen then CLEARS the photo, so a seller who did everything right is looking at an empty upload box and an error blaming their photo. Reproduced on this machine: the first F-038 run failed here at step 118 of 118. It is the same 202-and-a-worker race F-061’s findings record for proof capture, found again on a second screen. The walk now waits six seconds after the upload; the screen should wait for the file instead of the 202.
-
-## Why port 3011, and not the 3001 the harness names
-
-Two Next dev servers belonging to a DIFFERENT worktree (`.claude/worktrees/park-check`) held 3001 and
-3004 for the whole of this run and could not be stopped, so this checkout's `web-app-ui` was served on
-3011 instead, with `NEXT_PUBLIC_KOMTRU_APP_URL` pointed at itself and `ALLOWED_ORIGINS` widened by that
-one loopback origin. `LOCAL_TARGETS` was edited to match for the run and restored afterwards — the
-committed allowlist still says 3001, and still refuses every production host by name.
-
-The port is the only thing that differed. The app, the API, the worker, the database and the personas
-were this checkout's, and nothing about what the walk asserts depends on which loopback port served it.
-It is recorded here because the record says 3011 and a reader should not have to guess why.
 
 ## Screenshots
 

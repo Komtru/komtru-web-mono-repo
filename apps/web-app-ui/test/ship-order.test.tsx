@@ -137,7 +137,11 @@ describe('Seller-3 and X2: ship it yourself, with proof', () => {
     // The chooser offered Park and said why it was refused; once the seller has picked their own
     // arrangement the form is about that arrangement only, and nothing here mentions a hub PIN.
     expect(screen.queryByText(/Park/)).toBeNull();
-    expect(screen.queryByText(/PIN|handover/i)).toBeNull();
+    expect(screen.queryByText(/PIN/i)).toBeNull();
+    // `handover` used to be refused alongside the PIN, and that is now too blunt: the phone draws
+    // DX-19's "Handover checklist" since the phone's own dispatch step stopped being routed to, and
+    // it has nothing to do with a Park hub. The PIN is the thing this guard is really about.
+    expect(screen.getByRole('group', { name: 'Handover checklist' })).toBeTruthy();
     const submit = screen.getByRole<HTMLButtonElement>('button', { name: 'Mark as shipped' });
     expect(submit.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Waybill number'), { target: { value: 'KT-883192' } });

@@ -82,9 +82,9 @@ const Alert = ({ children }: { children: React.ReactNode }): React.JSX.Element =
  * trade's status: locked until the escrow is funded (X1), the ways to ship while it is `FUNDED`, and the
  * confirmation once it has moved on.
  *
- * Two of the platform's ways are built: a Park hub (F-062) and the seller's own arrangement. Which are offered
- * is the platform's answer — a city Park does not serve has no Park option, with its reason — and courier
- * companies are still unbuilt, so nothing is drawn for them.
+ * All three of the platform's ways are built: a Park hub (F-062), a logistics company (F-066) and the seller's
+ * own arrangement. Which are offered is the platform's answer, never this screen's — a city Park does not serve
+ * has no Park option, and carries its reason with it.
  */
 export function ShipOrder({ id }: { id: string }): React.JSX.Element {
   const tier = useViewportTier();
@@ -534,7 +534,20 @@ function ShipForm({ trade }: { trade: TradeView }): React.JSX.Element {
       <NoteBanner>
         You arrange the delivery yourself. Collection is confirmed from the waybill, so keep the receipt.
       </NoteBanner>
+      <HandoverChecklist ticked={ticked} onTick={setTicked} />
       {evidence}
+      {/*
+        X2 "Hand Over", the same way out the wide layout offers. It belongs on the phone most of
+        all: X2 is a MOBILE WEB screen in the reference, and until the chooser was routed to on a
+        phone the seller reached it from the dispatch step's "Add waybill details". That step is no
+        longer drawn, so without this link the phone would have no way to the step-by-step handover
+        at all — which is the same shape of defect as the one dropping the branch just fixed.
+      */}
+      <p className="mb-[14px] mt-[-4px] text-[12px]">
+        <a href={waybillHref(trade.id)} className="font-semibold text-info-on-soft">
+          Hand over step by step
+        </a>
+      </p>
       <ActionStack>
         <Button type="button" onClick={onShip} disabled={!ready || uploading || ship.isPending}>
           {shipLabel}
@@ -549,7 +562,7 @@ function ShipForm({ trade }: { trade: TradeView }): React.JSX.Element {
 
 const TRADES_HREF = '/trades';
 const DISPATCH_SUBTITLE = 'Payment is protected. Confirm the route and hand the item over.';
-/** The reminders DX-19 draws; the same two as the phone's dispatch step. The platform's gates are the evidence below. */
+/** The reminders DX-19 draws, at every width since the phone's own dispatch step stopped being routed to. */
 const CHECKLIST = ['Package sealed and labelled', 'Waybill or courier receipt ready'] as const;
 
 /**
