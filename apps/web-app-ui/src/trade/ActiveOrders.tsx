@@ -11,6 +11,7 @@ import {
   SectionLabel,
   Skeleton,
   TradeRow,
+  WideColumn,
 } from '@komtru/ui-kit';
 import { useEffect, useState } from 'react';
 import { describeTrade, initialsOf, nairaShort, partyName } from './format';
@@ -40,12 +41,15 @@ export function ActiveOrders(): React.JSX.Element {
   useTradeLive(shown.map((trade) => ({ id: trade.id, code: trade.tradeCode })));
 
   if (list.isPending) {
+    // The wait stands in the column the orders arrive in: `WideColumn` is the phone's 480px below `md` and the
+    // tablet's and desktop's width above it, which is what `OrdersWide` draws in. It was `ScreenColumn`, a fixed
+    // 480px under a table that goes the width of the window.
     return (
-      <ScreenColumn>
+      <WideColumn>
         <div role="status" aria-label="Loading your orders" aria-busy="true">
           <Skeleton width="full" lines={3} />
         </div>
-      </ScreenColumn>
+      </WideColumn>
     );
   }
   if (list.isError && list.data === undefined) {

@@ -27,6 +27,7 @@ export function Frame({
   title,
   id,
   wide = false,
+  fill = false,
   aside,
   asideLabel,
   children,
@@ -35,6 +36,11 @@ export function Frame({
   id: string;
   /** Lets the screen use a tablet's and a desktop's width. The sheets are drawn for a phone and stay in its column. */
   wide?: boolean;
+  /**
+   * A wide screen that lays out its own columns (DX-38's three panels) takes the whole content area instead of the
+   * 640px reading column a single-column wide screen is clamped to. Only meaningful with `wide` and no `aside`.
+   */
+  fill?: boolean;
   /**
    * The second column of a wide screen (DX-24, DX-25; owner direction 2026-11-22): beside the content from tablet up,
    * sticky, and after it on a phone, so the reading order is the same at every width. Only drawn when `wide`.
@@ -67,7 +73,7 @@ export function Frame({
     return (
       <Column>
         {header}
-        <div className="mx-auto md:max-w-[640px]">{children}</div>
+        <div className={fill ? '' : 'mx-auto md:max-w-[640px]'}>{children}</div>
       </Column>
     );
   }

@@ -15,6 +15,8 @@ import {
 } from '@komtru/ui-kit';
 import { addressLine, hoursLabel } from '../format';
 import { trackHref } from '../workspace-state';
+import { Panel } from '../workspace/layout';
+import { useViewport } from '../workspace/viewport';
 import { Frame, Refusal, SubReadFailed, TradeGate, tradeHref } from './parts';
 
 const TITLE = 'Delivery Details';
@@ -162,13 +164,16 @@ function ParkPickup({
   const showPin = handover.pin !== null && !handover.pinVerified && !handover.pinLocked;
   const ready =
     handover.status === 'AT_DESTINATION_HUB' || (handover.sameHub && handover.status === 'AT_SOURCE_HUB');
-  return (
-    <Frame title={TITLE} id={trade.id}>
-      <p className="mb-[14px] text-[12.5px] leading-[1.6] text-slate">
-        {pickup
-          ? `You collect this item from a Park hub, not a doorstep delivery. Show your PIN to the agent at ${hub.name} — it is the only thing that unlocks your parcel.`
-          : `Take the item to ${hub.name} and give the agent your drop-off PIN. Custody — and the buyer's protection — starts the moment they log it in.`}
-      </p>
+  const wide = useViewport() !== 'mobile';
+  const intro = (
+    <p className="mb-[14px] text-[12.5px] leading-[1.6] text-slate">
+      {pickup
+        ? `You collect this item from a Park hub, not a doorstep delivery. Show your PIN to the agent at ${hub.name} — it is the only thing that unlocks your parcel.`
+        : `Take the item to ${hub.name} and give the agent your drop-off PIN. Custody — and the buyer's protection — starts the moment they log it in.`}
+    </p>
+  );
+  const pin = (
+    <>
       {showPin ? (
         <CodeCard label={pickup ? 'Your pickup PIN' : 'Your drop-off PIN'} code={handover.pin as string} />
       ) : handover.pinLocked ? (
@@ -189,30 +194,80 @@ function ParkPickup({
           messages asking for it.
         </p>
       )}
+    </>
+  );
+  const hubCard = (
+    <>
       <SectionLabel>{pickup ? 'Collect from' : 'Drop off at'}</SectionLabel>
       <HubCard hub={hub} title={pickup ? 'Collection hub' : 'Drop-off hub'} />
-      <InfoCard aria-label="Where the parcel is">
-        <InfoRow
-          title={PARCEL_WORDS[handover.status] ?? 'With Park'}
-          {...(ready && pickup
-            ? { detail: 'Bring your PIN and collect it at any time the hub is open.' }
-            : {})}
-        />
-      </InfoCard>
-      {buyer && trade.terms !== null && (
-        <p className="mb-[14px] text-[11.5px] leading-[1.6] text-trust-gray">
-          Your {hoursLabel(trade.terms.inspectionWindowHours)} of inspection time starts when the agent hands
-          the parcel over, so you have time to collect it first.
-        </p>
-      )}
-      <ActionStack>
-        <Button asChild>
-          <a href={tradeHref(trade.id)}>Back to trade</a>
-        </Button>
-        <Button asChild variant="secondary">
-          <a href={trackHref(trade.id)}>Track the delivery</a>
-        </Button>
-      </ActionStack>
+    </>
+  );
+  const where = (
+    <InfoCard aria-label="Where the parcel is">
+      <InfoRow
+        title={PARCEL_WORDS[handover.status] ?? 'With Park'}
+        {...(ready && pickup ? { detail: 'Bring your PIN and collect it at any time the hub is open.' } : {})}
+      />
+    </InfoCard>
+  );
+  const inspectionNote =
+    buyer && trade.terms !== null ? (
+      <p className="mb-[14px] text-[11.5px] leading-[1.6] text-trust-gray">
+        Your {hoursLabel(trade.terms.inspectionWindowHours)} of inspection time starts when the agent hands
+        the parcel over, so you have time to collect it first.
+      </p>
+    ) : null;
+  const actions = (
+    <ActionStack>
+      <Button asChild>
+        <a href={tradeHref(trade.id)}>Back to trade</a>
+      </Button>
+      <Button asChild variant="secondary">
+        <a href={trackHref(trade.id)}>Track the delivery</a>
+      </Button>
+    </ActionStack>
+  );
+  if (!wide) {
+    return (
+      <Frame title={TITLE} id={trade.id}>
+        {intro}
+        {pin}
+        {hubCard}
+        {where}
+        {inspectionNote}
+        {actions}
+      </Frame>
+    );
+  }
+  // DX-22: the PIN and the place to go in one column, where the parcel is and what to check beside it. The reference
+  // also draws an inspection clock that "starts automatically 12 hours after arrival", which is not what the
+  // platform does (the window opens when the agent hands the parcel over, as the note below says), so it is left out.
+  return (
+    <Frame
+      title={TITLE}
+      id={trade.id}
+      wide
+      aside={
+        <>
+          {where}
+          {pickup && (
+            <Panel title="Before you collect" className="mb-[14px]">
+              <ul className="m-0 list-disc pl-[18px] text-[12.5px] leading-[1.7]">
+                <li>Check the seal on the parcel is intact</li>
+                <li>Check the parcel matches the waybill</li>
+                <li>Open it with the agent present</li>
+              </ul>
+            </Panel>
+          )}
+          {inspectionNote}
+        </>
+      }
+      asideLabel="Where the parcel is and what to check"
+    >
+      {intro}
+      {pin}
+      {hubCard}
+      {actions}
     </Frame>
   );
 }

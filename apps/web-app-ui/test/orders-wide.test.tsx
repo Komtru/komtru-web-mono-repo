@@ -201,6 +201,29 @@ describe('Orders across a resize and for the keyboard', () => {
   });
 });
 
+describe('Orders while they load', () => {
+  it('waits in the width the wide screen arrives in, so a desktop load does not jump', async () => {
+    setWidth('desktop');
+    answerWith(api.call, { 'GET /trades': list([toShip]) });
+    const loaded = renderWithApi(api.call, <ActiveOrders />);
+    await screen.findByRole('table', { name: 'Orders' });
+    const arrives = loaded.container.firstElementChild?.className ?? '';
+    cleanup();
+
+    api.call.mockReset();
+    api.call.mockImplementation(() => new Promise(() => undefined));
+    const waiting = renderWithApi(api.call, <ActiveOrders />);
+    expect(screen.getByRole('status', { name: 'Loading your orders' })).toBeTruthy();
+    const waits = waiting.container.firstElementChild?.className ?? '';
+    // Read off the loaded screen rather than restated: the wait and the table agree on the widths they open up at.
+    // The defect this pins: a fixed 480px wait under a table that takes the whole window.
+    for (const width of ['md:max-w-[760px]', 'lg:max-w-none']) {
+      expect(arrives).toContain(width);
+      expect(waits).toContain(width);
+    }
+  });
+});
+
 describe('Orders on a phone', () => {
   it('stays the grouped list', async () => {
     setWidth('phone');

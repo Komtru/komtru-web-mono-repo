@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 // F-028 / CWT-S11, and AB2 for a trade going through Park (F-062). Which one the screen draws is the platform's
 // answer: a trade with a Park parcel has a handover read, and a trade without one answers 404.
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Pickup } from '../src/trade/delivery/Pickup';
 import { expectNoAxeViolations } from './axe';
+import { atWidth, unwidth } from './support/viewport';
 import {
   SHELL_RULES,
   answerWith,
@@ -16,7 +17,10 @@ import {
 } from './support/workspace';
 
 const api = vi.hoisted(() => ({ call: vi.fn<CallFn>() }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  unwidth();
+});
 beforeEach(() => {
   api.call.mockReset();
 });
@@ -157,5 +161,54 @@ describe('AB2: collecting from a Park hub', () => {
     });
     expect(await screen.findByText(/There is no release PIN/)).toBeTruthy();
     expect(screen.queryByText('Your pickup PIN')).toBeNull();
+  });
+});
+
+describe('DX-22: the PIN and the place beside where the parcel is and what to check', () => {
+  const park = () =>
+    serve(workspaceTrade('SHIPPED', 'BUYER'), { 'GET /trades/:id/park-handover': handover() });
+
+  it('draws “Before you collect” and the parcel’s state in a second column from a tablet up, and not on a phone', async () => {
+    atWidth('desktop');
+    park();
+    await screen.findByText('7392');
+    const rail = screen.getByRole('region', { name: 'Where the parcel is and what to check' });
+    expect(within(rail).getByRole('heading', { name: 'Before you collect' })).toBeTruthy();
+    expect(within(rail).getByText('At the collection hub, ready for you')).toBeTruthy();
+    expect(
+      within(rail).getByText(/inspection time starts when the agent hands the parcel over/),
+    ).toBeTruthy();
+    // The PIN and the hub stay in the main column, not the rail.
+    expect(within(rail).queryByText('7392')).toBeNull();
+    cleanup();
+    atWidth('mobile');
+    park();
+    await screen.findByText('7392');
+    expect(screen.queryByRole('heading', { name: 'Before you collect' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Where the parcel is and what to check' })).toBeNull();
+    // The phone still says where the parcel is, in its own order.
+    expect(screen.getByText('At the collection hub, ready for you')).toBeTruthy();
+  });
+
+  it('does not draw the reference’s “12 hours after arrival” clock, which is not the platform’s rule', async () => {
+    atWidth('desktop');
+    park();
+    await screen.findByText('7392');
+    expect(screen.queryByText(/12 hours after arrival/)).toBeNull();
+    expect(screen.queryByText(/starts automatically/)).toBeNull();
+  });
+
+  it('gives the seller’s drop-off leg no collection checks', async () => {
+    atWidth('desktop');
+    serve(workspaceTrade('FUNDED', 'SELLER'), {
+      'GET /trades/:id/park-handover': handover({
+        yourRole: 'SELLER',
+        leg: 'DROPOFF',
+        pin: '1188',
+        status: 'AWAITING_SOURCE_DROPOFF',
+      }),
+    });
+    await screen.findByText('1188');
+    expect(screen.queryByRole('heading', { name: 'Before you collect' })).toBeNull();
   });
 });
