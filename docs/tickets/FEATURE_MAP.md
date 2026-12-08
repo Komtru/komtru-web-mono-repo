@@ -1088,13 +1088,15 @@ list a trade.
 
 - **Journey:** Desktop & tablet journeys
 - **Actor:** buyer, seller
-- **Absorbs:** T-209 (todo)
+- **Absorbs:** T-209 (done)
 - **Backend scope:** Served by F-026, F-027 and F-037. The F-041 dependency went with the 2026-11-15 catalogue cut; DX-31 and DX-32 lose their shop panel.
-- **Frontend scope:** Desktop · 06 · Fulfil & dispatch (DX-18–DX-20), · 07 · Deliver & inspect (DX-21–DX-23, DX-38) and · 09 · Complete & grow (DX-31, DX-32). _9 v2 screens._
-- **Status:** Not started
+- **Frontend scope:** Desktop · 06 · Fulfil & dispatch (DX-18–DX-20), · 07 · Deliver & inspect (DX-21–DX-23, DX-38) and · 09 · Complete & grow (DX-31, DX-32). _9 v2 screens, 8 after the cut._ **DX-20 create listing is out of scope:** it is the catalogue listing form, and listings went with the F-041 withdrawal on 2026-11-20 — the same ruling that took DX-07 out of F-067 on 2026-12-08 and the DX-31/DX-32 shop panels out of this feature. It was recorded as “not built (F-041, deferred)” rather than as cut, so for eighteen days it read as a screen still owed.
+- **Status:** Done
 - **Depends on:** F-022, F-026, F-027, F-028, F-037
 - **MVP:** yes
 - **Progress note (2026-11-19):** Merged to `staging` with F-073 as one responsive pass, built by two agents split by journey (fulfil and payouts; deliver and inspect), each reviewed and fixed. **7 of 9 screens built:** DX-18 orders (no bulk bar: no endpoint, couriers out of MVP, messaging deferred), DX-19 dispatch workspace, DX-21 trades workspace, DX-23 inspect and compare, DX-38 evidence, DX-31 trade completed (at `/trade/[id]/completed`, because `/complete` is F-018's; drawn only from recorded activity, no review form while F-038 is deferred) and DX-32 payouts and performance (no fulfilment-rate, dispatch-time or returns KPIs: no data). **Not built:** DX-20 create listing (F-041, deferred) and DX-22 Park pickup (needs F-062). **Not Done:** those two screens, and the deviations listed in `docs/ui-review/T-209/` await the owner. Visual check ran through the stand-in for every built screen (3–8% of pixels differ).
+
+- **Progress note (2026-12-08), local check:** `pnpm local-check --feature F-069` passes **196/196** (`docs/local-check/F-069/result.md`), and the Park pickup half **206/206** (`docs/local-check/F-069/DX-22/result.md`). The walk funds a real trade, then drives both personas through it in a 1280px window: the seller opens Orders, picks “Arrange it myself”, uploads the receipt photo and dispatches; the buyer confirms arrival, inspects, opens the evidence and releases the payment. Each screen is asserted with `expectDesktop`, with `expectBeside` for the arrangement it is drawn in, and with the same words asserted absent or stacked at 390px. **All 8 in-scope screens are now proved at a desktop's width** — DX-18, DX-19, DX-21, DX-22, DX-23, DX-38, DX-31, DX-32. **DX-22 Park pickup was built here:** its blocker (“needs F-062”) was stale — F-062 is Done, the hub, PIN and parcel state were already read, and the screen only ever lacked a layout. **Three defects found and fixed:** DX-38's evidence was crammed into a 640px reading column in a 1280px window and both `expectDesktop` and a plain `expectBeside` passed it, so the step gained an `apart` distance (`Frame` gained `fill`); Inspect & Confirm still told the buyer “Reporting an issue isn't in the app yet” after F-070 shipped the dispute flow, and is now a “Report an issue” button to the intake; and Orders waited in a 480px phone column under a table that spans the window. **Left out, with no figure invented:** the fulfilment-rate, dispatch-time and returns KPIs on payouts, the bulk bar and the due-time column on orders (no endpoint), and DX-22's “inspection starts 12 hours after arrival” clock, “Ready since” and “Hold period” (the platform opens the window at handover, and the parcel read carries neither row). **Not proved by mutation:** DX-32's tiles and DX-21's trade-list absences at 390px, and DX-22's `expectBeside`. The record names commit `c04a03d3`; the only app change after it was Pickup, which this journey never opens. No pixel comparison was run — the local check closes the feature since 2026-12-04.
 
 #### F-070 — Desktop and tablet: issues and resolution
 
@@ -1195,13 +1197,15 @@ list a trade.
 
 - **Journey:** Desktop & tablet journeys
 - **Actor:** buyer, seller
-- **Absorbs:** T-213 (todo)
+- **Absorbs:** T-213 (done)
 - **Backend scope:** Served by F-026, F-027 and F-037.
 - **Frontend scope:** Tablet · 06 · Fulfil & dispatch (TX-11, TX-12), · 07 · Deliver & inspect (TX-13, TX-14, TX-22) and · 09 · Complete & grow (TX-19). _6 v2 screens._
-- **Status:** Not started
+- **Status:** Done
 - **Depends on:** F-026, F-027, F-028, F-037
 - **MVP:** yes
 - **Progress note (2026-11-19):** Merged to `staging` with F-069 (see that note). **All 6 screens built:** TX-11 orders (list with a detail pane), TX-12 dispatch, TX-13 trade workspace, TX-14 inspect and compare, TX-22 evidence, TX-19 payouts. **Not Done:** the harness compares tablet screens at the reference frame's 560px, below the app's 768px `md` breakpoint, so its tablet score measures the phone layout; the agents re-rendered the reference at 820px by hand (TX-13 3.9%, TX-14 10.0%, TX-22 7.4%; TX-11, TX-12 and TX-19 read by eye). The harness needs a tablet width before this can pass, and the deviations in `docs/ui-review/T-213/` await the owner.
+
+- **Progress note (2026-12-08), local check:** `pnpm local-check --feature F-073` passes **189/189** (`docs/local-check/F-073/result.md`), commit `efc5c059`, against a production build — two dev-server attempts failed on 20s `page.goto` timeouts while Next recompiled `/orders` and `/account/payouts`, which was environmental. **All 6 screens are proved at 834px:** TX-11, TX-12, TX-13, TX-14, TX-22, TX-19, each with `expectTablet`, `expectBeside` and the same words asserted absent or stacked at 390px. **The 560px visual-check blocker is dead:** it said the harness compares tablet screens below the app's 768px `md` breakpoint, so its tablet score measured the phone layout. Since 2026-12-04 the local check is what closes a feature and `pnpm visual-check` is a release gate, so the walk closes this at a real 834px and the harness limitation no longer holds the feature back. **F-073 has no pixel score, by design, and the 560px harness bug is still open** for whoever needs the release gate to read a tablet. **Not proved by mutation:** TX-22's pill-switch steps and TX-13's trade-list absence at 390px. **Found and left for F-074:** at 834px the account shell's top navigation is wider than the window, so TX-19 sits under a bar that runs off the right edge. It is the shell's, shared by every account screen, and `expectTablet` cannot see it.
 
 #### F-074 — Tablet: messages, account and help
 
@@ -1545,11 +1549,11 @@ Every ticket in `docs/tickets/`, in id order, with the feature that absorbs it.
 | T-206 | Park agent hub tools and hub count                                        | Not started   | F-063   | Not started                  |
 | T-207 | Desktop: arrive, home and discover                                        | Done          | F-067   | Done                         |
 | T-208 | Desktop: propose, agree and fund                                          | Done          | F-068   | Done                         |
-| T-209 | Desktop: fulfil, deliver, inspect and complete                            | Not started   | F-069   | Not started                  |
+| T-209 | Desktop: fulfil, deliver, inspect and complete                            | Done          | F-069   | Done                         |
 | T-210 | Desktop: issues and resolution, messages, trust and account               | Not started   | F-071   | Not started                  |
 | T-211 | Desktop: help, documents and settings                                     | Not started   | F-071   | Not started                  |
 | T-212 | Tablet: arrive, home, discover, propose and fund                          | Done          | F-072   | Done                         |
-| T-213 | Tablet: fulfil, deliver, inspect and payouts                              | Not started   | F-073   | Not started                  |
+| T-213 | Tablet: fulfil, deliver, inspect and payouts                              | Done          | F-073   | Done                         |
 | T-214 | Tablet: issues, messages, account and help                                | Not started   | F-074   | Not started                  |
 | T-215 | TrustOps: operations control, knowledge and quality                       | Not started   | F-057   | Not started                  |
 | T-216 | TrustOps: governance                                                      | Not started   | F-057   | Not started                  |

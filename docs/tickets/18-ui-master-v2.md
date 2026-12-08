@@ -205,6 +205,8 @@ What changed, from [`screens-v2.tsv`](../design-reference/screens-v2.tsv) (437 s
 
 ### T-209 — Desktop: fulfil, deliver, inspect and complete
 
+- **Status:** Done (2026-12-08). All 8 in-scope screens proved at 1280px by `docs/local-check/F-069/result.md` (196/196) and `docs/local-check/F-069/DX-22/result.md` (206/206). DX-22 was built here — its “needs F-062” blocker was stale. DX-20 create listing is out of scope: it is a catalogue listing form, cut with the F-041 withdrawal on 2026-11-20, so the acceptance criteria's 9 screens are 8.
+
 - **Status note (2026-11-19):** merged to `staging`, not done; see the F-069 progress note in `docs/tickets/FEATURE_MAP.md`. Plans: `docs/superpowers/plans/2026-11-19-f-069-f-073-fulfil-payouts.md`, `docs/superpowers/plans/2026-11-19-f-069-f-073-deliver-inspect.md`.
 
 - **Depends on:** T-191, T-116, T-118, T-122, T-123, T-124, T-195, T-190
@@ -238,6 +240,8 @@ What changed, from [`screens-v2.tsv`](../design-reference/screens-v2.tsv) (437 s
 - **Acceptance criteria:** the 11 v2 screens TX-01, TX-02, TX-03, TX-04, TX-05, TX-06, TX-07, TX-07B, TX-08, TX-09, TX-10 are built to the reference rows in `SCREEN_INDEX.md`, with copy taken from the reference and every data-backed screen showing loading, empty, error and offline states.
 
 ### T-213 — Tablet: fulfil, deliver, inspect and payouts
+
+- **Status:** Done (2026-12-08). All 6 screens proved at 834px by `docs/local-check/F-073/result.md` (189/189). No pixel score: the visual-check harness still compares tablet screens at 560px, below the app's 768px `md` breakpoint, but since 2026-12-04 the local check is what closes a feature and `pnpm visual-check` is a release gate.
 
 - **Status note (2026-11-19):** merged to `staging`, not done; see the F-073 progress note in `docs/tickets/FEATURE_MAP.md`. Plans: `docs/superpowers/plans/2026-11-19-f-069-f-073-fulfil-payouts.md`, `docs/superpowers/plans/2026-11-19-f-069-f-073-deliver-inspect.md`.
 
