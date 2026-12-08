@@ -817,16 +817,7 @@ describe.runIf(infraEnabled)('custody operations (T-092)', () => {
       expect((await pinRow(parcelId, 'PICKUP'))?.attempts_count).toBe(0);
       expect((await parcelRow(parcelId))?.status).toBe('EXCEPTION');
     });
-
-    it('writes no ledger posting of any kind (C23)', async () => {
-      const { custody, caller, parcelId } = await scene({ status: 'AT_DESTINATION_HUB' });
-      const pin = await newPin(custody, parcelId, 'PICKUP');
-      await releaseParcel(custody, caller, { parcelId, pin });
-      const { rows } = await t
-        .owner()
-        .query<{ n: string }>(`SELECT count(*) AS n FROM ledger.ledger_journal_entries`);
-      expect(Number(rows[0]?.n)).toBe(0);
-    });
+    // The ledger claim (C23) is proved against a funded trade with real journals in release-ledger.int.test.ts.
   });
 
   // -------------------------------------------------------------------------

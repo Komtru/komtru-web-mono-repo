@@ -39,6 +39,14 @@ node tools/fee-version-check/cli.mjs origin/main
 
 It affects **new** trades and new Park parcels only.
 
+> **Open owner decision (F-063).** The words "and new Park parcels" describe an intent, not what is built.
+> As built, a Park parcel snapshots nothing: the cash handling fee is read live from this file every time
+> it is shown (`cashHandlingFeeView`), so a fee change shows on parcels that already exist. The money
+> effect is nil, because the fee is display-only and never posted (C23), but the sentence above is not
+> true for parcels. `snapshotParkCashFee` and `ParkCashFeeSnapshot` exist in code and are unused. Whether
+> to snapshot the fee onto the parcel, or to change this rule to say the parcel shows the current fee, is
+> the owner's call; the rule statement above is left as written until then.
+
 When a trade's terms are accepted, `snapshotFees` freezes the schedule version, the computed
 amounts and the terms they were derived under onto the trade. Every ledger posting for that trade
 reads the snapshot, never the live file, so a buyer who was quoted a total before funding pays
@@ -46,7 +54,10 @@ exactly that total however many times the file changes afterwards. The snapshot 
 `buyerProtectionRefundableOnFullRefund`, so a refund months later follows the rule that was in force
 when the trade was accepted.
 
-The same goes for a Park parcel: it snapshots the cash handling range it told the buyer to expect.
+A Park parcel does **not** snapshot the cash handling range (T-094 needed no migration, and `park_parcels` has no
+column for it): the buyer's handover read and the "parcel arrived" notice show the **live** range from this file, as
+words only. Nothing is charged or posted from it (C23), so a change moves what a buyer is told, never what anyone
+owes. If the owner wants the told-range frozen per parcel, that is a migration.
 
 So a fee change is never retroactive, and you cannot fix a mispriced open trade by editing this
 file. That trade has to be handled through a refund or an adjustment.

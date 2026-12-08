@@ -42,5 +42,6 @@ export {
   NO_COVERAGE_CACHE,
   type CoverageCache,
 } from './infrastructure/redis/coverage-cache.js';
+export { arrivalAudience, type ArrivalRecipient } from './services/arrivalNotice.js';
 export { decisionLine, type DecisionNotice } from './domain/notification.js';
 export { createParkModule, parkModule } from './module.js';

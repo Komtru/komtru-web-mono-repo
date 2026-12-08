@@ -5,6 +5,7 @@ import {
   getLogisticsMe,
   getParkAgentHubs,
   getParkAgentParcel,
+  getParkHandoverLog,
   logParkArrival,
   releaseParkParcel,
   listParkAgentParcelEvents,
@@ -119,6 +120,29 @@ export function parkAgentParcel(parcelId: string): ParkParcelDetail | undefined 
     : { ...found, hub: HUB, pins: { DROPOFF: { ...pin, verified: true }, PICKUP: pin } };
 }
 export const parkAgentEvents = () => paged(EVENTS);
+
+/**
+ * F-063 PE1: the handover log. Counts and releases, the trade codes the reference's own "Recent handovers" list
+ * draws, and no money: the contract has no field for it (C23).
+ */
+export const parkAgentHandovers = () => ({
+  hub: { id: PARK_HUB_ID, code: HUB.code, name: HUB.name },
+  counts: { today: 3, last7Days: 62, last30Days: 141, allTime: 480 },
+  items: [
+    ['KMT-88213', '2026-11-19T15:41:00.000Z'],
+    ['KMT-88301', '2026-11-19T10:20:00.000Z'],
+    ['KMT-90301', '2026-11-18T16:05:00.000Z'],
+    ['KMT-88101', '2026-11-18T12:00:00.000Z'],
+  ].map(([tradeCode, releasedAt], index) => ({
+    parcelId: id(0xb70 + index),
+    tradeCode: tradeCode ?? null,
+    hubId: PARK_HUB_ID,
+    releasedAt: releasedAt ?? '2026-11-18T12:00:00.000Z',
+  })),
+  page: 1,
+  limit: 20,
+  total: 4,
+});
 /** An arrival the server froze: a damaged seal, so the parcel is in EXCEPTION and a custody case is open. */
 export const parkAgentFrozenArrival = () => ({
   parcelId: PARK_PARCEL_IDS.held,
@@ -175,5 +199,6 @@ export function checkParkAgentFixtures(failures: string[], check: Check): void {
   );
   check(failures, 'park agent frozen arrival', logParkArrival.schema.response, parkAgentFrozenArrival());
   check(failures, 'park agent events', listParkAgentParcelEvents.schema.response, parkAgentEvents());
+  check(failures, 'park agent handovers', getParkHandoverLog.schema.response, parkAgentHandovers());
   check(failures, 'park agent release', releaseParkParcel.schema.response, parkAgentRelease());
 }

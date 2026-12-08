@@ -7,8 +7,14 @@ shell. The shell names the agent's hub (name and code) on every screen, offers a
 more than one hub, shows an offline banner and a "waiting to send" indicator, and sends a member of any other
 company to the logistics portal. Screens: the hub dashboard (U1), log arrival (U2), a parcel and its custody
 timeline, inspection (U3, with U6 when the server puts the parcel on hold), the custody incident (PA10) and the
-safe handover (U4, with U5 when the PIN does not match or is locked — F-062). The handover log and hub profile
-are T-174; the stock count is T-206.
+safe handover (U4, with U5 when the PIN does not match or is locked — F-062).
+
+**F-063:** the handover log (PE1, `/handovers`), the hub and agent profile (PA9, `/hub`), scan a parcel (SP-M30,
+`/scan`), shift and hours (SP-M31, `/shift`), the handover statement (SP-M32, `/statement`) and the hub count
+(SP-M43/44/45, `/count`, `/count/scan`, `/count/summary`). PE1 and SP-M32 are the reference's "Hub Earnings" and
+"Commission statement" with the money taken out (C23): counts and recent releases only, and PA9 has no payout row.
+The count is kept on the phone; only a parcel the agent says they cannot find becomes a server write (a custody
+incident, through the queue). Hours and operating state are read-only: no agent endpoint changes them.
 
 Every custody write goes through the durable retry queue (`src/queue/`): one Idempotency-Key per tap, and a
 screen says _queued_, _retrying_, _confirmed_ or _rejected_ from the queue's own events, never "recorded"

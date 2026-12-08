@@ -1,4 +1,4 @@
-// The Park Agent's custody surface (F-061, T-092): the ten `LOGISTICS` routes under `/park/agent`. Mirrors
+// The Park Agent's custody surface (F-061, T-092): the eleven `LOGISTICS` routes under `/park/agent`. Mirrors
 // `apps/backend-api/src/modules/park/http/validations.ts` field for field; dates arrive as ISO strings.
 //
 // What an agent may do is their hub assignment's flags (`canReceive`, `canInspect`, `canRelease`), which the
@@ -193,6 +193,37 @@ export const listParkAgentParcelEvents = defineEndpoint({
   scope: 'LOGISTICS',
   paginated: 'page',
   schema: { params: parcelParams, query: page, response: pagedSchema(parkCustodyEventSchema) },
+});
+
+/**
+ * PE1's handover log (F-063, T-094): how many parcels the hub(s) handed over today, in the last 7 and 30 days
+ * and ever, and the most recent releases. Counts and releases only: no earnings, balance or withdrawal exists in
+ * this app (C23). `hubId` narrows it to one of the caller's hubs; a hub they are not at is a 404.
+ */
+export const parkHandoverLogSchema = pagedSchema(
+  z.object({
+    parcelId: z.uuid(),
+    tradeCode: z.string().nullable(),
+    hubId: z.uuid(),
+    releasedAt: iso,
+  }),
+).extend({
+  hub: z.object({ id: z.uuid(), code: z.string(), name: z.string() }).nullable(),
+  counts: z.object({
+    today: z.number().int().min(0),
+    last7Days: z.number().int().min(0),
+    last30Days: z.number().int().min(0),
+    allTime: z.number().int().min(0),
+  }),
+});
+export type ParkHandoverLog = z.infer<typeof parkHandoverLogSchema>;
+
+export const getParkHandoverLog = defineEndpoint({
+  method: 'get',
+  path: '/park/agent/handovers',
+  scope: 'LOGISTICS',
+  paginated: 'page',
+  schema: { query: page.extend({ hubId: z.uuid().optional() }), response: parkHandoverLogSchema },
 });
 
 // --- writes: every one is guarded by an Idempotency-Key, so every one may go through the retry queue --

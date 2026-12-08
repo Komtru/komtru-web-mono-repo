@@ -13,6 +13,7 @@ import {
   sweepAgeingParcels,
   openRedirectionCases,
 } from '../../../src/modules/park/services/parcel.service.js';
+import { cashHandlingFeeView } from '../../../src/modules/park/services/cashFee.js';
 import { livePinFacts, revealPin, type PinDeps } from '../../../src/modules/park/services/pin.service.js';
 import { createEncryption } from '../../../src/platform/crypto/encryption.js';
 import { createHmacHasher } from '../../../src/platform/crypto/hmac.js';
@@ -233,10 +234,20 @@ describe.runIf(infraEnabled)('park parcels (T-093)', () => {
       expect(rows).toHaveLength(2);
     });
 
-    it('carries no money, in any field', async () => {
+    it('carries money only as the display-only cash handling fee, and nowhere else (C23, T-094)', async () => {
       const { tradeId } = await scene();
       const view = await handoverForLeg(db(), pins(), { tradeId, leg: 'PICKUP' });
-      expect(moneyKeys(view)).toEqual([]);
+      const { cashHandlingFee, ...rest } = view ?? {};
+      expect(moneyKeys(rest)).toEqual([]);
+      expect(cashHandlingFee).toEqual(cashHandlingFeeView());
+      expect(cashHandlingFee?.paidTo).toBe('AGENT_IN_CASH');
+      expect(cashHandlingFee?.notice).toMatch(/not through Komtru/i);
+    });
+
+    it('shows the same fee notice to the seller, whose leg is the drop-off', async () => {
+      const { tradeId } = await scene();
+      const view = await handoverForLeg(db(), pins(), { tradeId, leg: 'DROPOFF' });
+      expect(view?.cashHandlingFee).toEqual(cashHandlingFeeView());
     });
 
     it('stops showing a PIN once it is locked, because there is nothing to do with it', async () => {

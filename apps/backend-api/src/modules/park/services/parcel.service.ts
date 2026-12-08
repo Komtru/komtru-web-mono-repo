@@ -13,6 +13,7 @@ import type { ParcelStatus } from '../domain/parcel.js';
 import type { PinLeg } from '../domain/pin.js';
 import { parkHubs, type ParkHub } from '../infrastructure/postgres/schema/hubs.js';
 import { parkParcels, type ParkParcel } from '../infrastructure/postgres/schema/parcels.js';
+import { cashHandlingFeeView, type CashHandlingFeeView } from './cashFee.js';
 import { hubForParcel } from './coverage.service.js';
 import { issuePin, livePinFacts, revealPin, type PinDeps } from './pin.service.js';
 import { openCustodyCase } from './trail.js';
@@ -233,6 +234,8 @@ export interface HandoverView {
   pinLocked: boolean;
   attemptsRemaining: number;
   pinVerified: boolean;
+  /** Display only (C23, T-094): cash to the agent at pickup, never through Komtru. */
+  cashHandlingFee: CashHandlingFeeView;
 }
 
 /**
@@ -273,6 +276,7 @@ export async function handoverForLeg(
     pinLocked: facts?.lockedAt !== undefined && facts.lockedAt !== null,
     attemptsRemaining: facts ? Math.max(0, facts.maxAttempts - facts.attemptsCount) : 0,
     pinVerified: facts?.verifiedAt !== undefined && facts.verifiedAt !== null,
+    cashHandlingFee: cashHandlingFeeView(),
   };
 }
 

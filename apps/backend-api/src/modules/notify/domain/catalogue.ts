@@ -243,10 +243,29 @@ const PARK_TEMPLATES: unknown[] = [
     body: 'We have reviewed your Park hub application.\n\n{{outcomeLine}}',
     variables: ['outcomeLine'],
   },
+  // T-094: the parcel is at the hub the buyer collects from. The hub address and the cash-fee notice
+  // (cash to the agent at pickup, not through Komtru) are the whole point of it (design §7.7). The notice
+  // text is rendered from the fee file by the park module, never written here.
+  ...(['IN_APP', 'PUSH'] as const).map((channel) => ({
+    templateKey: 'park.parcel.arrived',
+    channel,
+    category: 'TRADE',
+    body: 'Trade {{tradeCode}} has arrived at {{hubName}}, {{hubAddress}}. Bring your pickup PIN. {{feeNotice}} {{link}}',
+    variables: ['tradeCode', 'hubName', 'hubAddress', 'feeNotice', 'link'],
+  })),
+  {
+    templateKey: 'park.parcel.arrived',
+    channel: 'EMAIL',
+    category: 'TRADE',
+    subject: 'Your parcel for trade {{tradeCode}} is at the hub',
+    body: 'Your parcel for trade {{tradeCode}} has arrived at {{hubName}}.\n\nCollect it at: {{hubAddress}}\n\nBring your pickup PIN from the trade. {{feeNotice}}\n\nOpen the trade: {{link}}',
+    variables: ['tradeCode', 'hubName', 'hubAddress', 'feeNotice', 'link'],
+  },
 ];
 
 const PARK_MAPPINGS: unknown[] = [
   { eventName: 'park.application.decided', templateKey: 'park.application.decided' },
+  { eventName: 'park.parcel.received', templateKey: 'park.parcel.arrived' },
 ];
 
 /**

@@ -6,6 +6,9 @@
 #   2. Bump `version` (date.counter, e.g. 2026-10-05.2). CI fails on a changed value without it.
 #   3. Open a PR. Git history is the audit trail.
 #   4. Deploy. Trades and Park parcels already created keep the fees they were snapshotted under.
+#      (As built, only trades snapshot. A Park parcel's cash handling fee is read live from this file and
+#      shown, never posted, so a change shows on existing parcels. Open owner decision: snapshot it, or
+#      reword this step. See docs/runbooks/fees.md.)
 # Full runbook: docs/runbooks/fees.md
 version: 2026-11-20.1
 currency: NGN

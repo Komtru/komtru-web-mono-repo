@@ -23,9 +23,11 @@
 //
 //   GET  /park/coverage                                  the cities Park serves today (X2, §7.8)
 //   GET  /park/coverage/cities/:cityId/hubs              the hubs a seller may choose in one city
+//   GET  /park/fees/cash-handling                        the cash handling fee notice, display only (§7.7)
 //
 //   GET  /park/agent/me                                  the caller's hubs and permission flags (U1)
 //   GET  /park/agent/parcels                             parcels at the caller's hubs
+//   GET  /park/agent/handovers                           the handover log: counts per period, recent releases (PE1)
 //   GET  /park/agent/parcels/:id                         one parcel, with each leg's PIN state (never a PIN)
 //   GET  /park/agent/parcels/:id/events                  the custody timeline
 //   POST /park/agent/arrivals                            log an arrival by trade code or waybill (U2)
@@ -43,12 +45,17 @@ import { pageRequestSchema } from '@komtru/shared-types';
 import { defineRoute, type RouteDefinition } from '../../../platform/http/route.js';
 import * as agent from './agent.controller.js';
 import type { AgentHttpDeps } from './agent.controller.js';
+import * as fees from './fees.controller.js';
+import * as handovers from './handovers.controller.js';
 import * as coverage from './public.controller.js';
 import type { CoverageHttpDeps } from './public.controller.js';
 import * as http from './controllers.js';
 import type { ParkHttpDeps } from './controllers.js';
 import {
   applicantViewSchema,
+  cashHandlingFeeResponse,
+  handoversQuery,
+  handoversResponse,
   arrivalBody,
   clearExceptionBody,
   clearExceptionResponse,
@@ -195,6 +202,16 @@ export function parkRoutes(deps: ParkHttpDeps & AgentHttpDeps & CoverageHttpDeps
 
     defineRoute({
       method: 'get',
+      path: '/park/fees/cash-handling',
+      scope: 'CONSUMER',
+      summary: 'The Park cash handling fee: paid in cash to the agent at pickup, not through Komtru',
+      rateLimit: READ_BUDGET,
+      schema: { response: cashHandlingFeeResponse },
+      handler: () => fees.cashHandlingFeeHandler(),
+    }),
+
+    defineRoute({
+      method: 'get',
       path: '/park/coverage/cities/:cityId/hubs',
       scope: 'CONSUMER',
       summary: 'The Park hubs serving one city',
@@ -230,6 +247,17 @@ export function parkRoutes(deps: ParkHttpDeps & AgentHttpDeps & CoverageHttpDeps
       rateLimit: READ_BUDGET,
       schema: { query: parcelsQuery, response: parcelsResponse },
       handler: (ctx) => agent.parcelsHandler(deps, ctx, ctx.query),
+    }),
+
+    defineRoute({
+      method: 'get',
+      path: '/park/agent/handovers',
+      scope: 'LOGISTICS',
+      summary: 'Handovers at your hubs: counts per period and the most recent releases',
+      paginated: 'page',
+      rateLimit: READ_BUDGET,
+      schema: { query: handoversQuery, response: handoversResponse },
+      handler: (ctx) => handovers.handoversHandler(deps, ctx, ctx.query),
     }),
 
     // Registered before `/:id`, so "arrivals" is never read as a parcel id.

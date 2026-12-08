@@ -61,7 +61,7 @@ const parkHubSchema = z.object({
   operatingHours: z.string().nullable(),
 });
 
-/** No money: the cash handling fee is T-094's to put on a read model (C23). */
+/** No money: the seller's ship response carries no fee. The handover read below carries the display-only one. */
 export const parkShipmentResponseSchema = z.looseObject({
   parcel: z.looseObject({
     id: z.uuid(),
@@ -86,6 +86,16 @@ export const parkHandoverResponseSchema = z.looseObject({
   dropoffHub: parkHubSchema,
   collectionHub: parkHubSchema,
   sameHub: z.boolean(),
+  /** Display only (C23, T-094): cash to the agent at pickup, not through Komtru. */
+  cashHandlingFee: z.strictObject({
+    currency: z.string(),
+    minMinor: z.string(),
+    maxMinor: z.string(),
+    rangeLabel: z.string(),
+    paidTo: z.literal('AGENT_IN_CASH'),
+    throughKomtru: z.literal(false),
+    notice: z.string(),
+  }),
 });
 
 export const shipOptionsResponseSchema = z.looseObject({

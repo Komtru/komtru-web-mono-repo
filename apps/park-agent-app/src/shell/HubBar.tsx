@@ -2,6 +2,7 @@
 
 import type { ParkAgentAssignment } from '@komtru/api-client';
 import { FOCUS_RING, cx } from '@komtru/ui-kit';
+import Link from 'next/link';
 
 const ROLE: Record<ParkAgentAssignment['roleLabel'], string> = {
   PRIMARY_AGENT: 'Primary agent',
@@ -39,7 +40,9 @@ export function HubBar({
   return (
     <div className="flex items-center justify-between gap-[12px] bg-surface-primary pt-[16px] pr-[16px] pb-[10px] pl-[16px]">
       <div className="min-w-0">
-        <b className="block truncate text-[14px]">{hub.name}</b>
+        <Link href="/hub" className="block truncate text-[14px] font-bold text-midnight-text no-underline">
+          {hub.name}
+        </Link>
         <div className="text-[10.5px] text-slate">
           <span>{hub.code}</span>
           <span aria-hidden> · </span>
