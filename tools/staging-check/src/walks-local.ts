@@ -4401,7 +4401,7 @@ const parkPickupOnDesktopLocally = (stagingWalks: Readonly<Record<string, Walk>>
   ];
   return {
     ...base,
-    feature: 'DX-22',
+    feature: 'F-069/DX-22',
     title: 'Park pickup on a desktop (DX-22)',
     proves:
       'The buyer’s Park pickup screen has a layout for a 1280px desktop, on a real parcel. It is F-062’s journey up to ' +
@@ -4462,7 +4462,10 @@ export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readon
 
     'F-062': parkHandoverLocally(stagingWalks),
 
-    'F-069-DX-22': parkPickupOnDesktopLocally(stagingWalks),
+    // Keyed by the path its record is written to: `run.ts` joins the record directory with `feature`, so this
+    // one files itself under F-069's folder beside the main walk. The table's invariant is that the key and
+    // `feature` are the same string — the one `--feature` takes — so both carry the slash.
+    'F-069/DX-22': parkPickupOnDesktopLocally(stagingWalks),
 
     'F-084': {
       feature: 'F-084',
