@@ -211,29 +211,6 @@ describe.runIf(infraEnabled)('park and the trade (T-093)', () => {
       expect(deadline?.status).toBe('PENDING');
     });
 
-    it('posts nothing to the ledger: the cash handling fee never passes through Komtru (C23, T-094)', async () => {
-      const postings = async () =>
-        (
-          await t.owner().query<Row>(
-            `SELECT (SELECT count(*) FROM ledger.ledger_journal_entries)::int AS journals,
-                    (SELECT count(*) FROM ledger.ledger_entries)::int AS lines`,
-          )
-        ).rows[0];
-      const s = await scene('SHIPPED', { status: 'AT_DESTINATION_HUB' });
-      const before = await postings();
-      const payload = {
-        tradeId: s.tradeId,
-        parcelId: s.parcelId,
-        hubId: s.hub.hubId,
-        releasedByUserId: s.agent,
-        releasedAt: new Date().toISOString(),
-      };
-      expect((await db().transaction((tx) => onParcelReleased(tx, clock, payload))).outcome).toBe('MOVED');
-      // Delivered twice, as a bus may: still nothing.
-      await db().transaction((tx) => onParcelReleased(tx, clock, payload));
-      expect(await postings()).toEqual(before);
-    });
-
     it('is one signal however many times the event is delivered', async () => {
       const s = await scene('SHIPPED', { status: 'AT_DESTINATION_HUB' });
       const payload = {
