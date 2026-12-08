@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '../src/client.js';
 import {
+  approveTwoStep,
   cancelStaffInvitation,
   createStaffInvitation,
   getAdminUser,
@@ -40,6 +41,7 @@ describe('the team and access endpoints', () => {
       [listStaffInvitations, 'get', '/admin/staff-invitations'],
       [createStaffInvitation, 'post', '/admin/staff-invitations'],
       [cancelStaffInvitation, 'delete', '/admin/staff-invitations/:invitationId'],
+      [approveTwoStep, 'post', '/admin/approvals/:approvalId/approve'],
       [rejectApproval, 'post', '/admin/approvals/:approvalId/reject'],
       [startImpersonation, 'post', '/admin/impersonation'],
       [getImpersonation, 'get', '/admin/impersonation'],
@@ -120,6 +122,15 @@ describe('the team and access endpoints', () => {
     const answer = await client.call(listStaffInvitations, { query: { reason: 'Team page' } });
     expect(answer.items[0]?.maskedDestination).toBe('a•••@komtru.com');
     expect(answer.total).toBe(1);
+  });
+
+  it('carry the identity challenge to the approval of an MFA reset', async () => {
+    const { client, fetch } = clientFor({ approvalId: id, action: 'MFA_RESET', state: 'EXECUTED' });
+    await client.call(approveTwoStep, {
+      params: { approvalId: id },
+      body: { reason: 'Checked on the call', identityChallengeRef: 'CALL-4411' },
+    });
+    expect(String(sent(fetch).init.body)).toContain('"identityChallengeRef":"CALL-4411"');
   });
 
   it('read the live impersonation, or none', async () => {

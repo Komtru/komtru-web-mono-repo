@@ -186,6 +186,27 @@ export const cancelStaffInvitation = defineEndpoint({
   },
 });
 
+/**
+ * `POST /admin/approvals/:approvalId/approve`, with the one member `kyc.ts`'s `approveApproval` cannot
+ * carry: `identityChallengeRef`, the ticket or call that proves the identity challenge happened, which
+ * the platform requires before it lets an MFA reset through.
+ */
+export const approveTwoStep = defineEndpoint({
+  method: 'post',
+  path: '/admin/approvals/:approvalId/approve',
+  scope: 'STAFF',
+  retryable: true,
+  schema: {
+    params: z.object({ approvalId: z.uuid() }),
+    body: z.strictObject({ reason, identityChallengeRef: z.string().trim().min(3).max(120).optional() }),
+    response: z.object({
+      approvalId: z.uuid(),
+      action: z.string(),
+      state: z.enum(['EXECUTED', 'APPROVED', 'REJECTED']),
+    }),
+  },
+});
+
 /** `POST /admin/approvals/:approvalId/reject` — the permission is that of the action the approval names. */
 export const rejectApproval = defineEndpoint({
   method: 'post',
