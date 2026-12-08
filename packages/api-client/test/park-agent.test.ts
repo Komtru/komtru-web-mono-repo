@@ -4,6 +4,7 @@ import {
   PARK_QUEUE_ENDPOINTS,
   getParkAgentHubs,
   getParkAgentParcel,
+  getParkHandoverLog,
   inspectParkParcel,
   listParkAgentParcels,
   logParkArrival,
@@ -86,6 +87,28 @@ describe('park agent contracts', () => {
     const parcel = await api.call(getParkAgentParcel, { params: { id: id(1) } });
     expect(parcel.pins.PICKUP.attemptsRemaining).toBe(3);
     expect(JSON.stringify(parcel)).not.toMatch(/"pin":/);
+  });
+
+  it('reads the handover log: counts and releases, for one hub when asked, and nothing that is money', async () => {
+    const { api, fetchMock } = client(() =>
+      json({
+        hub: { id: id(2), code: 'H-JIB-004', name: 'Jibowu Park Hub' },
+        counts: { today: 2, last7Days: 9, last30Days: 40, allTime: 120 },
+        items: [
+          { parcelId: id(3), tradeCode: 'KMT-88213', hubId: id(2), releasedAt: '2026-12-08T10:00:00.000Z' },
+        ],
+        page: 1,
+        limit: 20,
+        total: 120,
+      }),
+    );
+    const log = await api.call(getParkHandoverLog, { query: { hubId: id(2), limit: 20 } });
+    expect(log.counts.last7Days).toBe(9);
+    expect(log.items[0]?.tradeCode).toBe('KMT-88213');
+    const url = String((fetchMock.mock.calls[0] as unknown as [string])[0]);
+    expect(url).toContain('/park/agent/handovers');
+    expect(url).toContain(`hubId=${id(2)}`);
+    expect(Object.keys(log)).not.toContain('earnings');
   });
 
   it('filters the parcel list by status', async () => {
