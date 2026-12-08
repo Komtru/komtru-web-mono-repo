@@ -7,7 +7,6 @@ import {
   Button,
   NoteBanner,
   RiskBanner,
-  ScreenColumn,
   ScreenHeader,
   SectionLabel,
   TermList,
@@ -17,6 +16,7 @@ import {
 import { useState } from 'react';
 import { partyName, problemMessage } from '../format';
 import { ConfirmSheet, ItemSummary } from '../parts';
+import { ProposeWorkspace } from './ProposeWorkspace';
 import { readRequest } from './read';
 
 const WAITING = <span className="font-semibold text-warning-on-soft">Waiting</span>;
@@ -53,8 +53,34 @@ export function SellerRequest({ trade }: { trade: TradeView }): React.JSX.Elemen
   };
 
   return (
-    <ScreenColumn>
-      <ScreenHeader title="Trade Request" backHref="/trades" />
+    // TX-08 and DX-12 for a buyer's request: what was asked for on the left, the decision beside it, sticky; a phone
+    // stacks them in the order it always has. Same frame as `AnswerProposal`, the screen a counter-proposal opens.
+    <ProposeWorkspace
+      header={<ScreenHeader title="Trade Request" backHref="/trades" />}
+      decision={
+        <>
+          <NoteBanner>
+            The buyer can&apos;t edit item details. What you confirm becomes the accepted specification.
+          </NoteBanner>
+          {problem !== undefined && <RiskBanner>{problem}</RiskBanner>}
+          <ActionStack>
+            <Button asChild>
+              <a href={`/trade/${trade.id}/complete`}>Complete the details</a>
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              className="self-center"
+              onClick={() => {
+                setDeclining(true);
+              }}
+            >
+              Decline
+            </Button>
+          </ActionStack>
+        </>
+      }
+    >
       <ItemSummary trade={trade} />
       {buyer !== undefined && <p className="-mt-[8px] mb-[16px] text-[12px] text-slate">Buyer: {buyer}</p>}
       <SectionLabel>What the buyer asked for</SectionLabel>
@@ -71,25 +97,6 @@ export function SellerRequest({ trade }: { trade: TradeView }): React.JSX.Elemen
         <TermRow label="Delivery charge">{WAITING}</TermRow>
         <TermRow label="Delivery promise">{WAITING}</TermRow>
       </TermList>
-      <NoteBanner>
-        The buyer can&apos;t edit item details. What you confirm becomes the accepted specification.
-      </NoteBanner>
-      {problem !== undefined && <RiskBanner>{problem}</RiskBanner>}
-      <ActionStack>
-        <Button asChild>
-          <a href={`/trade/${trade.id}/complete`}>Complete the details</a>
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          className="self-center"
-          onClick={() => {
-            setDeclining(true);
-          }}
-        >
-          Decline
-        </Button>
-      </ActionStack>
       <ConfirmSheet
         open={declining}
         title="Decline this request"
@@ -114,6 +121,6 @@ export function SellerRequest({ trade }: { trade: TradeView }): React.JSX.Elemen
             : {})}
         />
       </ConfirmSheet>
-    </ScreenColumn>
+    </ProposeWorkspace>
   );
 }

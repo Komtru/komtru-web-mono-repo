@@ -46,6 +46,16 @@ describe('VF1 — starting a verification', () => {
     expect(screen.queryByText(/nothing to fix/i)).toBeNull();
   });
 
+  it('says why it asks, and draws no step count, which nothing supplies (DX-02)', async () => {
+    show();
+    const panel = await screen.findByRole('region', { name: 'Why we ask' });
+    expect(panel.textContent).toContain('licensed provider');
+    expect(panel.textContent).toContain('Only a Verified badge');
+    expect(panel.textContent).toContain('The outcome, not the raw numbers');
+    // The reference's "Step 2 of 4 · about 2 minutes left": no source for either number.
+    expect(screen.queryByText(/step \d of \d|minutes left/i)).toBeNull();
+  });
+
   it('offers the selfie check once an ID is verified and liveness is not', async () => {
     show({
       requirements: { identifier: true, liveness: false, business: false, businessBankAccount: false },

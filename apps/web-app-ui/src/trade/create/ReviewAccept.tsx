@@ -19,6 +19,7 @@ import { useEffect, useState } from 'react';
 import { isProblem, itemSub, itemTitle, naira, partyName, problemMessage } from '../format';
 import { ConfirmSheet } from '../parts';
 import { Agreement } from './parts';
+import { ProposeWorkspace } from './ProposeWorkspace';
 import { readRequest } from './read';
 
 /**
@@ -111,8 +112,37 @@ export function ReviewAccept({ trade }: { trade: TradeView }): React.JSX.Element
   };
 
   return (
-    <ScreenColumn>
-      <ScreenHeader title="Review & Accept" backHref="/trades" />
+    // The buyer's half of the same pair as `SellerRequest` (TX-08, DX-12): the agreement on the left, the decision
+    // beside it, sticky; a phone stacks them in the order it always has.
+    <ProposeWorkspace
+      header={<ScreenHeader title="Review & Accept" backHref="/trades" />}
+      decision={
+        <>
+          <p className="mb-[12px] mt-[12px] text-[11px] leading-[1.5] text-trust-gray md:mt-0">
+            Accepting locks this version as the agreement. Funds are protected only after you fund the Trade.
+          </p>
+          {problem !== undefined && <RiskBanner>{problem}</RiskBanner>}
+          <ActionStack>
+            <Button type="button" onClick={onAccept} disabled={request.open || accept.isPending}>
+              {accept.isPending ? 'Accepting…' : 'Accept & continue to payment'}
+            </Button>
+            <Button asChild variant="secondary">
+              <a href={`/trade/${trade.id}/counter`}>Propose a change</a>
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              className="self-center"
+              onClick={() => {
+                setDeclining(true);
+              }}
+            >
+              Decline
+            </Button>
+          </ActionStack>
+        </>
+      }
+    >
       {request.open ? (
         <NoteBanner title="Still waiting on the seller">
           {seller} hasn&apos;t confirmed the item details yet, so there is nothing to accept.
@@ -140,28 +170,6 @@ export function ReviewAccept({ trade }: { trade: TradeView }): React.JSX.Element
         fees={fees}
         totalNote="The delivery charge is paid to the seller outside Komtru protection and is not part of this total."
       />
-      <p className="mb-[12px] mt-[12px] text-[11px] leading-[1.5] text-trust-gray">
-        Accepting locks this version as the agreement. Funds are protected only after you fund the Trade.
-      </p>
-      {problem !== undefined && <RiskBanner>{problem}</RiskBanner>}
-      <ActionStack>
-        <Button type="button" onClick={onAccept} disabled={request.open || accept.isPending}>
-          {accept.isPending ? 'Accepting…' : 'Accept & continue to payment'}
-        </Button>
-        <Button asChild variant="secondary">
-          <a href={`/trade/${trade.id}/counter`}>Propose a change</a>
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          className="self-center"
-          onClick={() => {
-            setDeclining(true);
-          }}
-        >
-          Decline
-        </Button>
-      </ActionStack>
       <ConfirmSheet
         open={declining}
         title="Decline these terms"
@@ -186,6 +194,6 @@ export function ReviewAccept({ trade }: { trade: TradeView }): React.JSX.Element
             : {})}
         />
       </ConfirmSheet>
-    </ScreenColumn>
+    </ProposeWorkspace>
   );
 }
