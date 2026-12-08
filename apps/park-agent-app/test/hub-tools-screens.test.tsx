@@ -189,6 +189,20 @@ describe('scan a parcel (SP-M30)', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Log arrival' }).disabled).toBe(true);
   });
 
+  it('does not match a parcel that is at another hub, even with the right code', async () => {
+    client = platform([
+      list([
+        parcel('AT_DESTINATION_HUB', { tradeCode: 'KMT-OTHER', hubId: id(101), destinationHubId: id(101) }),
+      ]),
+    ]).client;
+    renderFrame(client, <ScanScreen />);
+    fireEvent.change(await screen.findByLabelText('Waybill or trade code'), {
+      target: { value: 'KMT-OTHER' },
+    });
+    expect(await screen.findByText('Not expected at this hub')).toBeTruthy();
+    expect(screen.queryByText('KMT-OTHER · matched')).toBeNull();
+  });
+
   it('does not offer logging to an agent without receive rights', async () => {
     client = platform([list([parcel('AT_DESTINATION_HUB', { tradeCode: 'KMT-1' })])], undefined, [
       assignment(HUB_A, 'Jibowu Park Hub', 'H-JIB-004', { canReceive: false }),

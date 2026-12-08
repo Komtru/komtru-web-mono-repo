@@ -83,7 +83,10 @@ describe('the handover log (PE1)', () => {
       on('GET', '/park/agent/handovers', () => problem(503, 'UNAVAILABLE', 'No line')),
     ]).client;
     renderFrame(client, <HandoversScreen />);
-    expect(await screen.findAllByText("You're offline")).not.toHaveLength(0);
+    // The screen's own state, not just the shell's banner: it says what to expect and offers the retry.
+    expect(await screen.findByText(/Loads when you have a line/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.queryByText("We couldn't load the handover log")).toBeNull();
   });
 
   it('asks for more when there are older handovers than the page', async () => {
