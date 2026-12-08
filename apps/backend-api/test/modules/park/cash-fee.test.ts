@@ -38,7 +38,12 @@ describe('the cash handling fee view', () => {
 describe('C23: Park only ever displays the fee', () => {
   const READERS = ['services/cashFee.ts'];
   // The only files allowed to import the one reader: the read models and the notice that quote it.
-  const DISPLAY = ['services/parcel.service.ts', 'services/arrivalNotice.ts', 'services/cashFee.ts'];
+  const DISPLAY = [
+    'http/fees.controller.ts',
+    'services/parcel.service.ts',
+    'services/arrivalNotice.ts',
+    'services/cashFee.ts',
+  ];
 
   it('has exactly one file that reads the fee schedule', () => {
     const readers = sources(PARK_SRC)
@@ -56,7 +61,11 @@ describe('C23: Park only ever displays the fee', () => {
       .filter((file) => /from '[^']*cashFee\.js'/.test(readFileSync(file, 'utf8')))
       .map((file) => path.relative(PARK_SRC, file))
       .sort();
-    expect(importers).toEqual(['services/arrivalNotice.ts', 'services/parcel.service.ts']);
+    expect(importers).toEqual([
+      'http/fees.controller.ts',
+      'services/arrivalNotice.ts',
+      'services/parcel.service.ts',
+    ]);
     for (const importer of importers) expect(DISPLAY).toContain(importer);
   });
 

@@ -444,6 +444,37 @@ export const parcelDetailResponse = parcelItem.extend({
 
 export const custodyEventsQuery = pageRequestSchema;
 
+/** PE1: the handover log, for one of the caller's hubs or all of them. No money anywhere in it (C23). */
+export const handoversQuery = pageRequestSchema.extend({ hubId: z.uuid().optional() });
+
+export const handoversResponse = pagedSchema(
+  z.object({
+    parcelId: z.uuid(),
+    tradeCode: z.string().nullable(),
+    hubId: z.uuid(),
+    releasedAt: z.date(),
+  }),
+).extend({
+  hub: z.object({ id: z.uuid(), code: z.string(), name: z.string() }).nullable(),
+  counts: z.object({
+    today: z.number().int().min(0),
+    last7Days: z.number().int().min(0),
+    last30Days: z.number().int().min(0),
+    allTime: z.number().int().min(0),
+  }),
+});
+
+/** Display only (C23, design §7.7): cash to the agent at pickup, never through Komtru. */
+export const cashHandlingFeeResponse = z.object({
+  currency: z.string(),
+  minMinor: z.string(),
+  maxMinor: z.string(),
+  rangeLabel: z.string(),
+  paidTo: z.literal('AGENT_IN_CASH'),
+  throughKomtru: z.literal(false),
+  notice: z.string(),
+});
+
 export const custodyEventsResponse = pagedSchema(
   z.object({
     id: z.uuid(),
