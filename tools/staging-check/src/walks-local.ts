@@ -4353,6 +4353,77 @@ const fulfilAtWidthLocally = (stagingWalks: Readonly<Record<string, Walk>>, widt
   };
 };
 
+/**
+ * DX-22, Park pickup, on a desktop: the buyer's own PIN and the hub, with where the parcel is and what to check beside.
+ *
+ * F-069's note recorded this screen as needing F-062. F-062 is Done, its walk reaches AB2 (the buyer's pickup
+ * screen, `delivery/Pickup.tsx`) on a real parcel the agent has inspected INTACT, and that screen already read the
+ * hub, the PIN and the parcel's state. So this is that walk, cut at the end of AB2, with the buyer's window widened
+ * there. Nothing about the custody chain is changed: it still funds a trade, sends it through the hub, logs it in and
+ * inspects it, as F-062 does, and stops before the handover.
+ */
+const parkPickupOnDesktopLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk => {
+  const base = parkHandoverLocally(stagingWalks);
+  const end = base.steps.findIndex((step) => 'shot' in step && step.shot === 'AB2-pickup-pin');
+  if (end === -1) throw new Error('F-062 no longer has the AB2 step this walk is cut from.');
+  const steps: Step[] = [
+    ...base.steps.slice(0, end + 1),
+    {
+      expectNoText: 'Before you collect',
+      as: 'DX-22 — on a phone there is no “Before you collect” panel, the same words the desktop asserts',
+    },
+    { viewport: 'desktop', as: 'the buyer widens the window to 1280px' },
+    { expectText: 'Your pickup PIN', as: 'DX-22 — still the buyer’s own PIN' },
+    { expectText: 'Before you collect', as: 'DX-22 — the checks the reference draws beside it' },
+    { expectDesktop: true, as: 'DX-22 — the pickup screen is not a phone column on a desktop' },
+    {
+      expectBeside: 'Your pickup PIN',
+      and: 'Before you collect',
+      as: 'DX-22 — the PIN and the hub in one column, the checks and where the parcel is in the next',
+    },
+    {
+      expectBeside: 'Collect from',
+      and: 'Before you collect',
+      apart: 400,
+      as: 'DX-22 — and the hub is in the first column, not above the checks',
+    },
+    {
+      expectNoText: '12 hours after arrival',
+      as: 'DX-22 — and the reference’s inspection clock is not drawn: the window opens at the handover, not at arrival',
+    },
+    { shot: 'F-069-DX-22-park-pickup' },
+    { viewport: 'phone', as: 'the same screen, narrowed to 390px' },
+    { expectText: 'Your pickup PIN', as: 'DX-22 — still the PIN' },
+    {
+      expectNoText: 'Before you collect',
+      as: 'DX-22 — and the panel is gone again, so it was the width that drew it',
+    },
+  ];
+  return {
+    ...base,
+    feature: 'DX-22',
+    title: 'Park pickup on a desktop (DX-22)',
+    proves:
+      'The buyer’s Park pickup screen has a layout for a 1280px desktop, on a real parcel. It is F-062’s journey up to ' +
+      'AB2: a trade is funded, sent through the hub, logged in and inspected INTACT, and the buyer opens their ' +
+      'delivery details. On a phone “Before you collect” is not on the screen; widened to 1280px the PIN and the ' +
+      'hub are in one column and the checks and where the parcel is are in the next, then the window is narrowed ' +
+      'again and the panel goes. It does NOT hand the parcel over (F-062’s record proves that), it is not a pixel ' +
+      'check against the reference, and it does not draw the reference’s “inspection starts 12 hours after arrival” ' +
+      'because that is not the platform’s rule.',
+    steps,
+    findings: [
+      'DX-22 was recorded as not built because F-062 did not exist. F-062 is Done (232/232 on 2026-12-05) and the ' +
+        'screen already read the hub, the PIN and the parcel’s state; what it lacked was a layout. It now uses ' +
+        '`Frame`’s second column from a tablet up and is unchanged on a phone.',
+      'The reference’s “Before you collect” items are advice, not data: the platform records no seal check on the ' +
+        'buyer’s side, so they are three reminders and nothing ticks. The reference’s “Ready since” and “Hold ' +
+        'period” rows are not drawn: the parcel read carries neither.',
+      ...(base.findings ?? []).filter((finding) => finding.startsWith('NARROWING')),
+    ],
+  };
+};
+
 export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readonly<Record<string, Walk>> =>
   Object.freeze({
     'F-016': claimAHandleLocally(),
@@ -4390,6 +4461,8 @@ export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readon
     'F-061': parkCustodyLocally(stagingWalks),
 
     'F-062': parkHandoverLocally(stagingWalks),
+
+    'F-069-DX-22': parkPickupOnDesktopLocally(stagingWalks),
 
     'F-084': {
       feature: 'F-084',
