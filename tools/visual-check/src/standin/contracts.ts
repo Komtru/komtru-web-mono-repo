@@ -73,6 +73,7 @@ import {
   viewerFactsFor,
 } from './fixtures.ts';
 import { checkLogisticsFixtures } from './logistics.ts';
+import { checkTeamOpsFixtures } from './teamOps.ts';
 import { checkParkAgentFixtures } from './parkAgent.ts';
 import { checkDisputeOpsFixtures } from './disputesOps.ts';
 import { checkRiskOpsFixtures } from './riskOps.ts';
@@ -139,6 +140,7 @@ export function checkFixtures(): void {
   checkParkAgentFixtures(failures, check);
   checkDisputeOpsFixtures(failures, check);
   checkRiskOpsFixtures(failures, check);
+  checkTeamOpsFixtures(failures, check);
   if (failures.length > 0) {
     throw new Error(
       `Stand-in fixtures no longer match @komtru/shared-types or @komtru/api-client:\n${failures.join('\n')}`,

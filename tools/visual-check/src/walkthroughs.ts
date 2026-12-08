@@ -480,6 +480,56 @@ export const WALKTHROUGHS: Readonly<Record<string, Walkthrough>> = {
     path: '/risk/watchlists',
     content: 'main',
   },
+  // F-054 TrustOps Team & access (T-150), in the operations app as the `staff` persona.
+  'OP-25': {
+    screen: 'OP-25',
+    persona: 'staff',
+    scenario: 'with-trades',
+    path: '/team/approvals',
+    content: 'main',
+  },
+  'OP-26': {
+    screen: 'OP-26',
+    persona: 'staff',
+    scenario: 'with-trades',
+    path: '/team',
+    content: 'main',
+  },
+  'OP-27': {
+    screen: 'OP-27',
+    persona: 'staff',
+    scenario: 'with-trades',
+    path: '/team/invite',
+    content: 'main',
+  },
+  'OP-29': {
+    screen: 'OP-29',
+    persona: 'staff',
+    scenario: 'with-trades',
+    path: '/team/onboarding',
+    content: 'main',
+  },
+  'OP-30': {
+    screen: 'OP-30',
+    persona: 'staff',
+    scenario: 'with-trades',
+    path: '/team/roles',
+    content: 'main',
+  },
+  'OP-31': {
+    screen: 'OP-31',
+    persona: 'staff',
+    scenario: 'with-trades',
+    path: '/team/roles/finance-admin',
+    content: 'main',
+  },
+  'OP-32': {
+    screen: 'OP-32',
+    persona: 'staff',
+    scenario: 'with-trades',
+    path: '/team/access-review',
+    content: 'main',
+  },
   // F-061 the Park Agent app (T-171, T-172). The stand-in serves reads only, so the screens are the ones a URL
   // reaches; U6 is the one write, an arrival the stand-in answers as frozen.
   U1: { screen: 'U1', persona: 'park-agent', scenario: 'with-trades', path: '/' },
