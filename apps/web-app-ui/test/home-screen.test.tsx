@@ -211,6 +211,26 @@ describe('Home while it loads and when it cannot', () => {
     expect(screen.getByRole('status', { name: 'Loading your trades' })).toBeTruthy();
   });
 
+  it('waits in the column the loaded page uses, so a wide window does not jump when the trades land', async () => {
+    // Read the column off the loaded page rather than restating it here: the point of the test is that
+    // the two agree, so a copy of the class list would pass even after they drifted apart.
+    answerWith(api.call, { 'GET /trades': page([needsAnswer]) });
+    renderWithApi(api.call, <HomeScreen />);
+    const loaded = (await screen.findByRole('heading', { name: 'Your trades, at a glance' })).parentElement;
+    const loadedColumn = loaded?.className;
+    cleanup();
+
+    api.call.mockReset();
+    api.call.mockImplementation(() => new Promise(() => undefined));
+    renderWithApi(api.call, <HomeScreen />);
+    const waiting = screen.getByRole('status', { name: 'Loading your trades' }).parentElement;
+
+    expect(waiting?.className).toBe(loadedColumn);
+    // The defect this pins: the wait was a fixed 480px column under a page that widens from `md` up,
+    // so a desktop saw a narrow strip of shimmer snap to full width the moment the trades arrived.
+    expect(waiting?.className).toContain('md:max-w-[760px]');
+  });
+
   it('offers a retry when the first page cannot be read, and shows the trades once it can', async () => {
     let calls = 0;
     answerWith(api.call, {
