@@ -219,3 +219,11 @@ describe('log arrival (U2)', () => {
     expect(await screen.findByText(/cannot scan barcodes/)).toBeTruthy();
   });
 });
+
+describe('an arrival begun from a scan (SP-M30)', () => {
+  it('opens with the scanned code already in the field, and never a PIN', async () => {
+    client = platform([]).client;
+    renderFrame(client, <ArrivalScreen initialReference="KMT-88213" />);
+    expect((await screen.findByLabelText<HTMLInputElement>(/trade code|waybill/i)).value).toBe('KMT-88213');
+  });
+});

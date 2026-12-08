@@ -42,11 +42,18 @@ const PIN_PENDING_NOTE =
  * needed. The arrival goes through the durable queue: this screen says "Waiting to send" until Komtru has
  * answered, and only then offers the inspection.
  */
-export function ArrivalScreen({ detectorFactory }: { detectorFactory?: DetectorFactory }): React.JSX.Element {
+export function ArrivalScreen({
+  detectorFactory,
+  initialReference = '',
+}: {
+  detectorFactory?: DetectorFactory;
+  /** A code already read, from SP-M30's scan. Never a PIN: the agent still asks for it. */
+  initialReference?: string;
+}): React.JSX.Element {
   const { can } = useHub();
   const parcels = useAgentParcels();
   const actions = useActions();
-  const [reference, setReference] = useState('');
+  const [reference, setReference] = useState(initialReference);
   const [pin, setPin] = useState('');
   const [touched, setTouched] = useState(false);
   const [actionId, setActionId] = useState<string>();

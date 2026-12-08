@@ -94,6 +94,11 @@ export function DashboardScreen(): React.JSX.Element {
             </section>
           );
         })}
+        <nav aria-label="Hub tools" className="mb-[14px] flex flex-wrap gap-x-[16px] gap-y-[6px] text-[12px]">
+          <a href="/handovers">See the full handover log</a>
+          <a href="/scan">Scan a parcel</a>
+          <a href="/count">Count the hub</a>
+        </nav>
       </>
     );
   }
