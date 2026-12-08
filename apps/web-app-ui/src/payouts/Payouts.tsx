@@ -21,6 +21,7 @@ import {
   Sheet,
   Skeleton,
   WarnBanner,
+  WideColumn,
 } from '@komtru/ui-kit';
 import { useEffect, useState } from 'react';
 import { isProblem, nairaShort, whenLabel } from '../trade/format';
@@ -41,12 +42,15 @@ export function Payouts(): React.JSX.Element {
 
   if (summary.isPending) {
     return (
-      <ScreenColumn>
+      // The wait is the shape of what is coming: `WideColumn` is the phone's 480px below `md` and the
+      // same 760/full the loaded screen below uses above it, so the page does not change width as it
+      // settles. It was `ScreenColumn` — a fixed 480px under a screen that goes wide from a tablet up.
+      <WideColumn>
         <Heading />
         <div role="status" aria-label="Loading your payouts" aria-busy="true">
           <Skeleton width="full" lines={3} />
         </div>
-      </ScreenColumn>
+      </WideColumn>
     );
   }
   // A failed refetch keeps what was already read on screen; the error stands in only when there is nothing.
@@ -66,7 +70,7 @@ export function Payouts(): React.JSX.Element {
   // DX-32 and TX-19: from a tablet up the balance, the performance and the history are one screen, not a column.
   if (tier !== 'base') {
     return (
-      <div className="mx-auto w-full md:max-w-[760px] lg:max-w-none">
+      <WideColumn>
         <header className="mb-[16px]">
           <h1 className="m-0 text-[19px] font-semibold">Payouts &amp; performance</h1>
           <p className="m-0 mt-[2px] text-[12.5px] text-slate">
@@ -86,7 +90,7 @@ export function Payouts(): React.JSX.Element {
           </div>
         </div>
         <ScheduleSheet open={scheduling} current={data.mode} onClose={() => setScheduling(false)} />
-      </div>
+      </WideColumn>
     );
   }
 

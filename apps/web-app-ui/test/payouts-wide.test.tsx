@@ -199,6 +199,30 @@ describe.each([['tablet'], ['desktop']] as [Width][])('Payouts & performance at 
   });
 });
 
+describe('Payouts while it loads', () => {
+  it('waits in the column the wide screen arrives in, so a desktop load does not jump', async () => {
+    // Read the column off the loaded screen rather than restating it: the point is that the two agree,
+    // and a copied class list would still pass once they had drifted apart.
+    setWidth('desktop');
+    answerWith(api.call, {
+      'GET /me/payouts/summary': summary(),
+      'GET /me/payouts': list([payout()]),
+    });
+    const loaded = renderWithApi(api.call, <Payouts />);
+    await screen.findByRole('heading', { level: 1, name: 'Payouts & performance' });
+    const column = loaded.container.firstElementChild?.className;
+    cleanup();
+
+    api.call.mockReset();
+    api.call.mockImplementation(() => new Promise(() => undefined));
+    const waiting = renderWithApi(api.call, <Payouts />);
+    expect(screen.getByRole('status', { name: 'Loading your payouts' })).toBeTruthy();
+    expect(waiting.container.firstElementChild?.className).toBe(column);
+    // The defect this pins: a fixed 480px wait under a screen that goes wide from a tablet up.
+    expect(column).toContain('md:max-w-[760px]');
+  });
+});
+
 describe('Payouts on a phone', () => {
   it('stays the single column, with its own heading and rows', async () => {
     setWidth('phone');

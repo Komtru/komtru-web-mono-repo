@@ -10,7 +10,6 @@ import {
   InfoRow,
   NoteBanner,
   RiskBanner,
-  ScreenColumn,
   ScreenHeader,
   ActionStack,
   WarnBanner,
@@ -41,6 +40,14 @@ const Header = (): React.JSX.Element => (
  * it does. The default is what the trade screens choose first (the reference's courier-cost estimate is not a thing
  * the platform does, so it is not promised).
  */
+/**
+ * SP-D03's column, written once because three states have to agree on it: the wait, the load failure
+ * and the list. They did not — the first two were `ScreenColumn`, a fixed 480px, under a list that
+ * goes to 760px on a tablet and 920px on a desktop, so the screen changed width as it settled. Same
+ * reason `RAIL_COLUMNS` is one string in `ui-kit`: a skeleton's job is to be the shape of what is coming.
+ */
+const COLUMN = 'mx-auto w-full max-w-[480px] md:max-w-[760px] lg:max-w-[920px]';
+
 export function AddressList(): React.JSX.Element {
   const addresses = useAddresses();
   const makeDefault = useMakeDefaultAddress();
@@ -49,18 +56,18 @@ export function AddressList(): React.JSX.Element {
 
   if (addresses.isPending) {
     return (
-      <ScreenColumn>
+      <div className={COLUMN}>
         <Header />
         <Loading label="Loading your addresses" />
-      </ScreenColumn>
+      </div>
     );
   }
   if (addresses.data === undefined) {
     return (
-      <ScreenColumn>
+      <div className={COLUMN}>
         <Header />
         <LoadProblem what="your addresses" onRetry={() => void addresses.refetch()} />
-      </ScreenColumn>
+      </div>
     );
   }
 
@@ -69,7 +76,7 @@ export function AddressList(): React.JSX.Element {
 
   // SP-D03 at width: the addresses two to a row from tablet up, rather than a phone column.
   return (
-    <div className="mx-auto w-full max-w-[480px] md:max-w-[760px] lg:max-w-[920px]">
+    <div className={COLUMN}>
       <Header />
       {list.length === 0 ? (
         <EmptyState

@@ -85,6 +85,23 @@ describe('Saved addresses (SP-M01)', () => {
     await expectNoAxeViolations(container, SHELL_RULES);
   });
 
+  it('waits in the column the list arrives in, so a wide window does not jump', async () => {
+    // Read the column off the loaded list rather than restating it: the point is that the two agree,
+    // and a copied class list would still pass once they had drifted apart.
+    answerWith(api.call, { 'GET /me/addresses': page([]) });
+    const loaded = renderWithApi(api.call, <AddressList />);
+    await screen.findByText('No saved addresses yet');
+    const column = loaded.container.firstElementChild?.className;
+    cleanup();
+
+    api.call.mockReset();
+    api.call.mockImplementation(() => new Promise(() => undefined));
+    const waiting = renderWithApi(api.call, <AddressList />);
+    expect(waiting.container.firstElementChild?.className).toBe(column);
+    // The defect this pins: a fixed 480px wait under a list that goes 760px on a tablet, 920px on a desktop.
+    expect(column).toContain('lg:max-w-[920px]');
+  });
+
   it('says there are none yet, and why to add one', async () => {
     answerWith(api.call, { 'GET /me/addresses': page([]) });
     const { container } = renderWithApi(api.call, <AddressList />);
