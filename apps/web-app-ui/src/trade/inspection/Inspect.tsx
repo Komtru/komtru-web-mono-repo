@@ -27,6 +27,7 @@ import {
   platformWords,
   problemMessage,
 } from '../format';
+import { reportIssueHref } from '../dispute/routes';
 import { ItemSummary } from '../parts';
 import { extensionPending, releasePaused } from '../workspace-copy';
 import { Deadline } from '../workspace/shared';
@@ -244,6 +245,9 @@ function BuyerInspect({ trade, read, query }: Parts): React.JSX.Element {
         </Button>
       )}
       <Button asChild variant="secondary" className={grow}>
+        <a href={reportIssueHref(trade.id)}>Report an issue</a>
+      </Button>
+      <Button asChild variant="secondary" className={grow}>
         <a href={tradeHref(trade.id)}>Back to the trade</a>
       </Button>
     </>
@@ -316,9 +320,6 @@ function BuyerInspect({ trade, read, query }: Parts): React.JSX.Element {
       ) : (
         <ActionStack>{actions}</ActionStack>
       )}
-      <p className="mt-[12px] text-[11.5px] leading-[1.6] text-trust-gray">
-        Reporting an issue isn’t in the app yet.
-      </p>
       <ReleaseSheet
         open={releasing}
         tradeId={trade.id}

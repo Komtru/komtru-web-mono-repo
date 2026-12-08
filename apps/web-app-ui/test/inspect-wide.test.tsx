@@ -66,6 +66,13 @@ describe('DX-23: what the seller showed beside what you received', () => {
     });
   });
 
+  it('offers “Report an issue”, which opens the dispute flow, and no longer says it is not in the app', async () => {
+    show('desktop');
+    const report = await screen.findByRole('link', { name: 'Report an issue' });
+    expect(report.getAttribute('href')).toBe(`/trade/${id(1)}/dispute`);
+    expect(screen.queryByText(/Reporting an issue isn.t in the app yet/)).toBeNull();
+  });
+
   it('has no accessibility violations', async () => {
     const { container } = show('desktop');
     await screen.findByRole('heading', { name: 'What the seller showed' });

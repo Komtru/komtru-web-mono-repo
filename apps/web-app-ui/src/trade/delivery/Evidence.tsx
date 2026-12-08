@@ -42,20 +42,20 @@ function Media({ trade }: { trade: TradeView }): React.JSX.Element {
   }
   if (inspection.isPending) {
     return (
-      <Frame title={TITLE} id={trade.id} wide>
+      <Frame title={TITLE} id={trade.id} wide fill>
         <Skeleton width="full" lines={4} />
       </Frame>
     );
   }
   if (inspection.isError) {
     return (
-      <Frame title={TITLE} id={trade.id} wide>
+      <Frame title={TITLE} id={trade.id} wide fill>
         <ReadFailed error={inspection.error} noun="the evidence" onRetry={() => void inspection.refetch()} />
       </Frame>
     );
   }
   return (
-    <Frame title={TITLE} id={trade.id} wide>
+    <Frame title={TITLE} id={trade.id} wide fill>
       <p className="mb-[14px] text-[12.5px] leading-[1.6] text-slate">
         What was shown, what was added and by whom. Evidence stays associated with the trade and, where
         relevant, the linked case.

@@ -54,6 +54,15 @@ describe('DX-38: the same media in three states, side by side', () => {
     expect(within(after).getByText('The record is there once the Trade is complete')).toBeTruthy();
   });
 
+  it('spreads the three panels across the window, not inside the 640px column a one-column screen reads in', async () => {
+    show('desktop');
+    const before = panelOf(await screen.findByRole('heading', { name: 'Before you accept' }));
+    // The defect this pins: DX-38 drew its three panels in the clamp that keeps a single column readable, so on a
+    // 1280px desktop they were ~200px each under a page header that spanned the window. Neither `expectDesktop`
+    // nor the order of the panels could see it; the local walk's `apart` can, and this is its unit.
+    expect(before.closest('[class*="max-w-[640px]"]')).toBeNull();
+  });
+
   it('draws the record once the Trade is complete, and invents no retention period or download', async () => {
     show('desktop', 'SETTLED');
     const after = panelOf(await screen.findByRole('heading', { name: 'After it’s complete' }));
