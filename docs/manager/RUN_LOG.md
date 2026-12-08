@@ -1580,3 +1580,23 @@ assumed. Payout accounts are retired the way the platform retires them — moved
   T-087, T-102, T-114, T-149, T-162 and others all read "Not started" against features that are Done
   or check-passed. Left alone deliberately — fixing it for F-040 alone would make one row lie less
   than its neighbours. It wants one pass by whoever owns that table.
+
+### Owner's ruling, 2026-12-08: F-040 is Done
+
+F-040 was written up above as **Built, check passed**, on the grounds that SO4 is the one step of the
+walk the walk does not drive. **The owner moved it to Done the same day.** Recorded here because the
+entry above argues the other way, and a reader who finds only that would re-open it.
+
+What Done does **not** mean here, and what is still owed:
+
+- The Paystack `createTransferRecipient` **403** is unchanged and unfixed. On any deployment whose
+  Paystack business has transfers disabled, SO4 says "Checking with your bank" for ever and no
+  merchant application can be sent at all. **Confirm transfers are enabled on the staging and
+  production businesses before release.** This is the release gate F-040's Done does not carry.
+- **F-037 is still unchecked** for the same reason, and nothing about this ruling touches it.
+- The payout account in the F-040 walk is still part fixture, and the record still quotes the split.
+  Done is a statement about the feature, not a promotion of the fixture.
+
+The precedent worth keeping: a blocker that lives in a third party's account settings rather than in
+Komtru's code or screens does not hold a feature back, as long as it is named in the feature map, is
+named here, and is on the release gate. A blocker in our own code still does.
