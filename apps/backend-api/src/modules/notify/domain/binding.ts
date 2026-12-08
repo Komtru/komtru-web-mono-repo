@@ -26,7 +26,12 @@ import {
   logisticsPackageRejected,
 } from '../../logistics/index.js';
 import { decisionLine, merchantApplicationDecided } from '../../merchant/index.js';
-import { decisionLine as parkDecisionLine, parkApplicationDecided } from '../../park/index.js';
+import {
+  arrivalAudience,
+  decisionLine as parkDecisionLine,
+  parkApplicationDecided,
+  parkParcelReceived,
+} from '../../park/index.js';
 import { TRADE_NOTIFICATION_PLANS, resolveTradeAudience, tradeDeepLink } from '../../trades/index.js';
 import type { Tx } from '../../../platform/events/publish.js';
 import { addressRef } from './address.js';
@@ -316,6 +321,15 @@ export const BINDINGS: NotificationBinding[] = [
         },
       },
     ],
+  }),
+
+  // T-094: the buyer is told their parcel is at the hub they collect from, with its address and the cash-fee
+  // notice. The event names a trade, not its people, so the audience is looked up in the event's transaction.
+  defineAudienceBinding({
+    subscriber: 'notify.on-park-parcel-received',
+    event: parkParcelReceived,
+    templateKey: 'park.parcel.arrived',
+    audience: (payload, tx, links) => arrivalAudience(tx, payload, links),
   }),
 
   // T-086 (m2 §13.5): the invitee hears they were added, whichever way the membership came about.

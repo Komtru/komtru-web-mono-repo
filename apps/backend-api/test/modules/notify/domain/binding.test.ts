@@ -198,9 +198,12 @@ describe("notify's identity bindings", () => {
 });
 
 describe('bindings that look their audience up', () => {
-  it('are exactly the trade plans: any other binding must name its recipients from its payload', () => {
+  it('are exactly the trade plans and the Park arrival notice: any other binding must name its recipients from its payload', () => {
     const lookedUp = BINDINGS.filter((b) => b.audience !== undefined).map((b) => b.subscriber);
-    expect(lookedUp.sort()).toEqual(TRADE_NOTIFICATION_PLANS.map((p) => p.subscriber).sort());
+    // Plus the one Park binding (T-094): a received parcel names a trade, not the buyer to tell.
+    expect(lookedUp.sort()).toEqual(
+      [...TRADE_NOTIFICATION_PLANS.map((p) => p.subscriber), 'notify.on-park-parcel-received'].sort(),
+    );
   });
 
   it('never also name recipients from the payload', () => {

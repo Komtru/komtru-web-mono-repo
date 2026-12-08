@@ -66,6 +66,16 @@ export interface ParkHandover {
   pinLocked: boolean;
   pinVerified: boolean;
   attemptsRemaining: number;
+  /** Display only (C23): the buyer pays the agent this in cash at pickup; Komtru never charges it (design §7.7). */
+  cashHandlingFee: {
+    currency: string;
+    minMinor: string;
+    maxMinor: string;
+    rangeLabel: string;
+    paidTo: 'AGENT_IN_CASH';
+    throughKomtru: false;
+    notice: string;
+  };
 }
 
 /**
