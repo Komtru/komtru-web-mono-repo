@@ -128,7 +128,8 @@ describe('the team and access endpoints', () => {
       params: { approvalId: id },
       body: { reason: 'Checked on the call', identityChallengeRef: 'CALL-4411' },
     });
-    expect(String(sent(fetch).init.body)).toContain('"identityChallengeRef":"CALL-4411"');
+    const body = sent(fetch).init.body;
+    expect(typeof body === 'string' ? body : '').toContain('"identityChallengeRef":"CALL-4411"');
   });
 
   it('read the live impersonation, or none', async () => {
