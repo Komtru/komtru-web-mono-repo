@@ -127,8 +127,8 @@ describe('Team (OP-26)', () => {
 describe('the audit trail', () => {
   it('is not filled by polling: no Team & access read refetches on a timer', async () => {
     const { readFileSync } = await import('node:fs');
-    const { resolve } = await import('node:path');
-    const source = readFileSync(resolve(process.cwd(), 'src/team/hooks.ts'), 'utf8');
+    const path = await import('node:path');
+    const source = readFileSync(path.resolve(process.cwd(), 'src/team/hooks.ts'), 'utf8');
     // Every admin read writes an admin_action_log row, so a timer here would write one per minute per open tab.
     expect(source).not.toMatch(/refetchInterval/);
     expect(source).not.toMatch(/REFRESH_MS/);

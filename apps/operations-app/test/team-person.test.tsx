@@ -169,7 +169,9 @@ describe('a person (T-150)', () => {
       renderWithQuery(<Person userId={ADA_ID} />);
       await screen.findByText('KMT-U-AAAA01');
       fill('Role', 'ANALYST');
-      expect(screen.getAllByText('a human decides, always').length).toBeGreaterThan(0);
+      // Give, take away and view-as are each a staff decision, so each carries the divider.
+      expect(screen.getAllByText('a human decides, always')).toHaveLength(3);
+      expect(screen.getByRole('group', { name: 'Take a staff role away' })).toBeTruthy();
       expect(screen.getAllByText(/Staff access/).length).toBeGreaterThan(0);
     });
 
@@ -247,7 +249,9 @@ describe('a person (T-150)', () => {
         [`DELETE ${IMPERSONATION}`]: session({ endedAt: '2026-12-08T09:10:00.000Z' }),
       });
       renderWithQuery(<Person userId={ADA_ID} />);
-      expect(await screen.findByText(/You are viewing as this person until/)).toBeTruthy();
+      expect(
+        await screen.findByText(/You are viewing as this person until 09:30 UTC on 8 Dec 2026/),
+      ).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Start viewing as them' })).toBeNull();
       click('Stop viewing as them');
       await waitFor(() =>

@@ -166,3 +166,7 @@ export const LEVEL_LABELS: Record<string, string> = {
 };
 
 export const levelLabel = (level: string): string => LEVEL_LABELS[level] ?? level;
+
+/** A moment, to the minute, in UTC — for a window of minutes, where a date alone says nothing. */
+export const timeLabel = (iso: string): string =>
+  `${new Date(iso).toISOString().slice(11, 16)} UTC on ${dayLabel(iso)}`;

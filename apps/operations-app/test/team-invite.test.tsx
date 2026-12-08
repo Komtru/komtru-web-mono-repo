@@ -129,6 +129,7 @@ describe('Onboarding progress (OP-29)', () => {
 
   it('counts the steps an invitation has really passed', () => {
     expect(stepsDone(invitation(1))).toBe(1);
+    // Acceptance is the last thing the invitation knows; whether the role is live it does not.
     expect(stepsDone(invitation(1, { status: 'ACCEPTED' }))).toBe(2);
     expect(stepsDone(invitation(1, { status: 'CANCELLED' }))).toBe(1);
   });
@@ -146,10 +147,12 @@ describe('Onboarding progress (OP-29)', () => {
     const second = within(rows[1] as HTMLElement);
     expect(second.getByText('Finance admin')).toBeTruthy();
     expect(second.getByText('Accepted')).toBeTruthy();
+    // Not claimed as finished: the role may still be waiting for a second approver.
+    expect(second.getByText(/Whether the role is live is not recorded here/)).toBeTruthy();
     expect(second.queryByRole('button')).toBeNull();
     expect(within(rows[2] as HTMLElement).getByText('Expired')).toBeTruthy();
-    expect(within(rows[0] as HTMLElement).getByRole('list', { name: '1 of 2 steps' })).toBeTruthy();
-    expect(within(rows[1] as HTMLElement).getByRole('list', { name: '2 of 2 steps' })).toBeTruthy();
+    expect(within(rows[0] as HTMLElement).getByRole('list', { name: '1 of 3 steps known' })).toBeTruthy();
+    expect(within(rows[1] as HTMLElement).getByRole('list', { name: '2 of 3 steps known' })).toBeTruthy();
     await expectNoAxeViolations(container, SHELL_RULES);
   });
 

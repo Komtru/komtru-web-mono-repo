@@ -35,6 +35,7 @@ import {
   levelLabel,
   reasonOk,
   roleName,
+  timeLabel,
   userStatusLabel,
   userStatusTone,
 } from './format';
@@ -250,35 +251,43 @@ function RevokeRole({ userId }: { userId: string }): React.JSX.Element {
   const run = useTeamAction(teamCalls.revokeRole);
   const done = run.data;
   return (
-    <Panel heading="Take a staff role away">
-      <p className="mt-0 text-[12.5px] text-slate">
-        Ends the role at once and signs them out of the console. The platform does not list a person’s roles,
-        so name the one to remove; it refuses a role they do not hold.
-      </p>
-      <Select
-        label="Role to remove"
-        value={roleCode}
-        onChange={(event) => setRoleCode(event.target.value)}
-        options={roleOptions}
-      />
-      <TextArea label="Reason for taking it away" value={reason} onChange={setReason} />
-      <Button
-        type="button"
-        variant="secondary"
-        disabled={roleCode === '' || !reasonOk(reason) || run.isPending}
-        onClick={() => run.mutate({ userId, roleCode, reason: reason.trim() })}
-        className="mt-[8px] w-auto!"
-      >
-        Take the role away
-      </Button>
-      {done !== undefined && (
-        <Banner tone="info" className="mt-[10px]">
-          {roleName(roleCode)} was removed. {String(done.staffSessionsRevoked)} console session
-          {done.staffSessionsRevoked === 1 ? ' was' : 's were'} ended.
-        </Banner>
-      )}
-      <Failure error={run.error} what="take this role away" />
-    </Panel>
+    <DecisionPanel
+      heading="Take a staff role away"
+      headingLevel={2}
+      advisory={[
+        'Ends the role at once and signs them out of the console.',
+        'The platform does not list a person’s roles, so name the one to remove; it refuses a role they do not hold.',
+      ]}
+      advisoryLabel="What taking it away does"
+      actionsLabel="Take a staff role away"
+      policy={{ policy: 'Staff access', section: '12.3', note: 'revoking is logged with your reason' }}
+      footnote="Your reason is saved to the admin action log."
+      actions={
+        <>
+          <Select
+            label="Role to remove"
+            value={roleCode}
+            onChange={(event) => setRoleCode(event.target.value)}
+            options={roleOptions}
+          />
+          <TextArea label="Reason for taking it away" value={reason} onChange={setReason} />
+          <Button
+            type="button"
+            disabled={roleCode === '' || !reasonOk(reason) || run.isPending}
+            onClick={() => run.mutate({ userId, roleCode, reason: reason.trim() })}
+          >
+            Take the role away
+          </Button>
+          {done !== undefined && (
+            <Banner tone="info" className="mt-[10px]">
+              {roleName(roleCode)} was removed. {String(done.staffSessionsRevoked)} console session
+              {done.staffSessionsRevoked === 1 ? ' was' : 's were'} ended.
+            </Banner>
+          )}
+          <Failure error={run.error} what="take this role away" />
+        </>
+      }
+    />
   );
 }
 
@@ -311,7 +320,7 @@ function Impersonate({ userId }: { userId: string }): React.JSX.Element {
         here ? (
           <>
             <Banner tone="info">
-              You are viewing as this person until {dayLabel(current.expiresAt)}. Reason on record:{' '}
+              You are viewing as this person until {timeLabel(current.expiresAt)}. Reason on record:{' '}
               {current.reason}
             </Banner>
             <Button

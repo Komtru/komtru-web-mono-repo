@@ -19,12 +19,12 @@ import { INVITATION_LABELS, dayLabel, invitationTone, reasonOk, roleName } from 
 import { teamCalls, useInvitations, usePendingApprovalCount, useTeamAction } from './hooks';
 import { APPROVALS_HREF, Failure, InviteLink, TeamFrame } from './shared';
 
-const STEPS = ['Invited', 'Accepted'] as const;
+const STEPS = ['Invited', 'Accepted', 'Role live'] as const;
 
 /**
- * How far along an invitation is, as the number of the two steps that are done. Whether the role that
- * acceptance asks for is live or still waiting for a second approver is not on the invitation, so it is
- * not a step: the approvals notice below says when requests are waiting.
+ * How many of the steps the invitation itself proves. Whether the role that acceptance asks for is live
+ * or still waiting for a second approver is not on the invitation, so the third step is never drawn as
+ * done: it is the part this page cannot know, and the approvals notice below says when requests wait.
  */
 export function stepsDone(invitation: StaffInvitation): number {
   return invitation.status === 'ACCEPTED' ? 2 : 1;
@@ -34,17 +34,17 @@ function Progress({ invitation }: { invitation: StaffInvitation }): React.JSX.El
   const done = stepsDone(invitation);
   return (
     <ol
-      aria-label={`${String(done)} of ${String(STEPS.length)} steps`}
+      aria-label={`${String(done)} of ${String(STEPS.length)} steps known`}
       className="m-0 flex list-none gap-[4px] p-0"
     >
       {STEPS.map((step, index) => (
         <li
           key={step}
-          title={step}
+          title={index === 2 ? 'Whether the role is live is not recorded on the invitation' : step}
           className={`h-[6px] w-[28px] rounded-full ${index < done ? 'bg-trust-emerald' : 'bg-border-hairline'}`}
         >
           <span className="sr-only">
-            {step}: {index < done ? 'done' : 'not yet'}
+            {step}: {index < done ? 'done' : index === 2 ? 'not recorded here' : 'not yet'}
           </span>
         </li>
       ))}
@@ -115,6 +115,12 @@ function Invitations(): React.JSX.Element {
       render: (row) => (
         <>
           <Chip tone={invitationTone(row.status)}>{INVITATION_LABELS[row.status]}</Chip>
+          {row.status === 'ACCEPTED' && (
+            <div className="text-[11px] text-slate">
+              Whether the role is live is not recorded here; a role that needs two people may still be in
+              Approvals.
+            </div>
+          )}
           {row.status === 'PENDING' && (
             <div className="text-[11px] text-slate">Lapses {dayLabel(row.expiresAt)}</div>
           )}
