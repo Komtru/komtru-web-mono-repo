@@ -23,7 +23,7 @@ import {
   rejectApproval,
   revealUserPii,
   revokeStaffRole,
-  searchDirectory,
+  searchStaffUsers,
   startImpersonation,
   stopImpersonation,
   type AdminUser,
@@ -104,7 +104,7 @@ export function useDirectory(q: string, enabled: boolean): PagedResult<AdminUser
     enabled,
     queryFn: ({ pageParam, signal }) =>
       client.call(
-        searchDirectory,
+        searchStaffUsers,
         {
           query: {
             ...(term === '' ? {} : { q: term }),
