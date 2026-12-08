@@ -11,7 +11,7 @@ import { createDb, type Db } from '../../../src/db/index.js';
 import { createIdentityAuth } from '../../../src/modules/identity/index.js';
 import { parkRoutes } from '../../../src/modules/park/http/routes.js';
 import { NO_COVERAGE_CACHE } from '../../../src/modules/park/infrastructure/redis/coverage-cache.js';
-import { cashHandlingFeeView } from '../../../src/modules/park/services/cashFee.js';
+import { cashHandlingFeeView } from '../../../src/modules/config/index.js';
 import { errorHandler, notFound } from '../../../src/platform/errors.js';
 import { mountRoutes } from '../../../src/platform/http/mount.js';
 import { actorFor, type Actor } from '../../../src/platform/http/principal.js';

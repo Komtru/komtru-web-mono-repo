@@ -13,7 +13,7 @@ import type { ParcelStatus } from '../domain/parcel.js';
 import type { PinLeg } from '../domain/pin.js';
 import { parkHubs, type ParkHub } from '../infrastructure/postgres/schema/hubs.js';
 import { parkParcels, type ParkParcel } from '../infrastructure/postgres/schema/parcels.js';
-import { cashHandlingFeeView, type CashHandlingFeeView } from './cashFee.js';
+import { cashHandlingFeeView, type CashHandlingFeeView } from '../../config/index.js';
 import { hubForParcel } from './coverage.service.js';
 import { issuePin, livePinFacts, revealPin, type PinDeps } from './pin.service.js';
 import { openCustodyCase } from './trail.js';

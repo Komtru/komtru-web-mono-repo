@@ -2,8 +2,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { getFeeSchedule } from '../../../src/modules/config/index.js';
-import { cashHandlingFeeView, formatNaira } from '../../../src/modules/park/services/cashFee.js';
+import { cashHandlingFeeView, formatNaira, getFeeSchedule } from '../../../src/modules/config/index.js';
 
 const PARK_SRC = path.resolve(import.meta.dirname, '../../../src/modules/park');
 
@@ -36,37 +35,26 @@ describe('the cash handling fee view', () => {
 });
 
 describe('C23: Park only ever displays the fee', () => {
-  const READERS = ['services/cashFee.ts'];
-  // The only files allowed to import the one reader: the read models and the notice that quote it.
-  const DISPLAY = [
-    'http/fees.controller.ts',
-    'services/parcel.service.ts',
-    'services/arrivalNotice.ts',
-    'services/cashFee.ts',
-  ];
+  // The files that put the finished view on a screen or in a notice.
+  const DISPLAY = ['http/fees.controller.ts', 'services/arrivalNotice.ts', 'services/parcel.service.ts'];
 
-  it('has exactly one file that reads the fee schedule', () => {
+  it('holds no fee read at all: the view comes from the fee module', () => {
     const readers = sources(PARK_SRC)
       .filter((file) =>
-        /snapshotParkCashFee|getFeeSchedule|parkCashHandlingFee|park_cash_handling_fee/.test(
+        /snapshotParkCashFee|getFeeSchedule|applyBps|parkCashHandlingFee|park_cash_handling_fee|fees\.ya?ml/.test(
           readFileSync(file, 'utf8'),
         ),
       )
       .map((file) => path.relative(PARK_SRC, file));
-    expect(readers).toEqual(READERS);
+    expect(readers).toEqual([]);
   });
 
-  it('lets only the display files import it, never custody, PIN, trade-link or the ledger path', () => {
+  it('lets only the display files take the view, never custody, PIN, trade-link or the ledger path', () => {
     const importers = sources(PARK_SRC)
-      .filter((file) => /from '[^']*cashFee\.js'/.test(readFileSync(file, 'utf8')))
+      .filter((file) => /cashHandlingFeeView/.test(readFileSync(file, 'utf8')))
       .map((file) => path.relative(PARK_SRC, file))
       .sort();
-    expect(importers).toEqual([
-      'http/fees.controller.ts',
-      'services/arrivalNotice.ts',
-      'services/parcel.service.ts',
-    ]);
-    for (const importer of importers) expect(DISPLAY).toContain(importer);
+    expect(importers).toEqual(DISPLAY);
   });
 
   it('never imports the ledger', () => {

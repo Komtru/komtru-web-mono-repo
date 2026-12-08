@@ -14,6 +14,7 @@ export {
   snapshotParkCashFee,
   snapshotPayoutFee,
 } from './fees.js';
+export { cashHandlingFeeView, formatNaira, type CashHandlingFeeView } from './cashHandlingFee.js';
 export { feeScheduleResponseSchema } from './routes.js';
 
 // M17 (T-048). A module reads a setting through the accessor, never from the table.

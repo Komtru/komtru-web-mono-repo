@@ -8,7 +8,7 @@ import { eq } from 'drizzle-orm';
 import type { Tx } from '../../../platform/events/publish.js';
 import { tradeDeepLink, trades } from '../../trades/index.js';
 import { parkHubs } from '../infrastructure/postgres/schema/hubs.js';
-import { cashHandlingFeeView } from './cashFee.js';
+import { cashHandlingFeeView } from '../../config/index.js';
 
 export interface ArrivalRecipient {
   userId: string;

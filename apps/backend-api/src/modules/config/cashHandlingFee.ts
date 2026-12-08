@@ -1,10 +1,10 @@
 // The Park cash handling fee, as a buyer is TOLD about it (design §7.7, T-094).
 //
-// This is the only file in the park module that reads the fee schedule, and what it produces is words and a
-// range to put on a screen. The fee is cash the buyer hands an agent at pickup (C23): Komtru never charges,
-// collects, posts or pays it out, so nothing here is an amount to move. `test/modules/park/cash-fee.test.ts`
-// scans the module to keep it that way: one reader, imported by the read models and the notice only.
-import { getFeeSchedule } from '../../config/index.js';
+// It lives in the fee module because reading the fee schedule is that module's job; the park module takes the
+// finished view through the barrel and never reads the schedule itself. What this produces is words and a range
+// to put on a screen. The fee is cash the buyer hands an agent at pickup (C23): Komtru never charges, collects,
+// posts or pays it out, so nothing here is an amount to move. The schedule is read live, not snapshotted.
+import { getFeeSchedule } from './fees.js';
 
 export interface CashHandlingFeeView {
   currency: string;

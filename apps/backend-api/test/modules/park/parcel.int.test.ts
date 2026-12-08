@@ -13,7 +13,7 @@ import {
   sweepAgeingParcels,
   openRedirectionCases,
 } from '../../../src/modules/park/services/parcel.service.js';
-import { cashHandlingFeeView } from '../../../src/modules/park/services/cashFee.js';
+import { cashHandlingFeeView } from '../../../src/modules/config/index.js';
 import { livePinFacts, revealPin, type PinDeps } from '../../../src/modules/park/services/pin.service.js';
 import { createEncryption } from '../../../src/platform/crypto/encryption.js';
 import { createHmacHasher } from '../../../src/platform/crypto/hmac.js';

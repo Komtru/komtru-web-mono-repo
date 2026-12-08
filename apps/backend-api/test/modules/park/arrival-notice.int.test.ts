@@ -7,7 +7,7 @@ import { createDb, type Db } from '../../../src/db/index.js';
 import { CATALOGUE } from '../../../src/modules/notify/domain/catalogue.js';
 import { BINDINGS } from '../../../src/modules/notify/domain/binding.js';
 import { arrivalAudience } from '../../../src/modules/park/services/arrivalNotice.js';
-import { cashHandlingFeeView } from '../../../src/modules/park/services/cashFee.js';
+import { cashHandlingFeeView } from '../../../src/modules/config/index.js';
 import { infraEnabled } from '../../support/db-urls.js';
 import { useTestDatabase } from '../../support/db.js';
 import { seedUser } from '../identity/support.js';
