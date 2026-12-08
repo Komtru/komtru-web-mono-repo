@@ -187,6 +187,26 @@ const cached = { hash: undefined };
  */
 const F065_COMPANY = 'Local Check Couriers';
 
+/**
+ * The addresses a WALK writes, which the seeder archives before every run.
+ *
+ * `abaAddress` in `walks-local.ts` adds a NEW address at both ends of the trade on every Park or
+ * logistics run — deliberately, because the personas' standing addresses are the Lagos ones F-024
+ * made and §7.8 needs Aba at both ends. Nothing ever took them away again, so they accumulated:
+ * on 2026-12-08 `stagingcheckbuyer` held 19 of them plus its standing one and hit
+ * `MAX_ADDRESSES_PER_USER`, and the next run's save came back "Archive one of your 20 addresses
+ * before adding another". The run that found it was F-066's, which does not care about Aba at all.
+ *
+ * Two things make archiving the right answer rather than deleting. The cap counts only LIVE rows
+ * (`address.service.ts` filters on `archivedAt`), so archiving is the very thing the platform's own
+ * message asks for. And a trade's terms carry their own snapshot of the address, so a past trade is
+ * untouched by it — the courier screens read `tradeTermsVersions.shipsFromAddress`, not this table.
+ *
+ * The standing addresses ("Staging check address", "Staging check shop") are NOT here and must not
+ * be: F-024 creates each once and every later run reuses it.
+ */
+const WALK_ADDRESS_LABELS = ['Local check Aba address', 'Local check Aba shop'];
+
 const report = new Map();
 const note = (id, half, line) => report.get(id)[half].push(line);
 
@@ -203,6 +223,11 @@ try {
   // and makes the walk's "it is on before, off after" assertion mean something on every run.
   const cleared = await resetNotificationPreferences();
   if (cleared > 0) console.log(`\nCleared ${cleared} notification preference row(s) — F-046 sets one.`);
+  // Every Park or logistics walk leaves two more Aba addresses behind, and twenty is all an account
+  // may keep. Archiving the walk-made ones is what keeps those walks re-runnable.
+  const archived = await archiveWalkAddresses();
+  if (archived > 0)
+    console.log(`\nArchived ${archived} walk-made address(es) — the cap is ${'20'} live per account.`);
   // The second half: states the platform decides, driven over HTTP as the persona. After the rows,
   // because every one of these needs an account that can sign in.
   for (const persona of personas) await decideIdentity(persona);
@@ -556,6 +581,26 @@ async function resetNotificationPreferences() {
   const done = await client.query(
     'delete from notify.notification_preferences where user_id = any($1::uuid[])',
     [ids],
+  );
+  await client.query('commit');
+  return done.rowCount ?? 0;
+}
+
+/**
+ * Archives every walk-made address on the check's own personas, keeping the standing ones.
+ *
+ * A row that is `is_default` is skipped rather than archived: `user_addresses_default_is_live`
+ * forbids the combination, and the default is the account's standing address anyway.
+ */
+async function archiveWalkAddresses() {
+  const ids = [...report.values()].map((entry) => entry.userId).filter(Boolean);
+  if (ids.length === 0) return 0;
+  await client.query('begin');
+  const done = await client.query(
+    `update identity.user_addresses set archived_at = now(), updated_at = now()
+      where user_id = any($1::uuid[]) and label = any($2::text[])
+        and archived_at is null and is_default = false`,
+    [ids, WALK_ADDRESS_LABELS],
   );
   await client.query('commit');
   return done.rowCount ?? 0;

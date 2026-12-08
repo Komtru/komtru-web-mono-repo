@@ -1448,3 +1448,55 @@ PROVIDER_AUTO`. I verified that by reading the seeder rather than taking the cla
 - The local stack is left running: API 7813, worker, web-app-ui 3001, operations-app 3002.
   `park-agent-app` (3004) was never started, so no Park walk has run locally yet — that is the next one,
   and it is what F-060, F-061 and F-062 are waiting for.
+
+## 2026-12-08 — F-066 walked end to end, and the harness was proving the wrong build
+
+- **A trade has been carried by a courier.** `pnpm local-check --feature F-066 --app http://localhost:3011`
+  passes **190/190**. A seller picks **Staging Check Logistics** off the platform's own list of enabled
+  companies; the company works the package in its own portal from `REQUESTED` to `DELIVERED`; and the
+  delivery opens the buyer's inspection window with nothing typed by the buyer. Confirmed in the database
+  rather than taken off the screen: the package is `DELIVERED` with its tracking number against a trade in
+  `INSPECTION`. `deliverPackage` only **publishes** — `applyDeliverySignalIn` is the only thing that moves a
+  trade — so the far end is the only honest place to prove it, and `PARTNER_PORTAL` being a trusted source
+  (§6.2) is why the buyer is never asked to confirm receipt. The walk asserts that absence too.
+- **F-066 is `Built, check passed`, NOT `Done`, and the reason is the phone.** A seller on a phone cannot
+  choose a logistics company at all. `shipHref` returns `/trade/:id/dispatch`, nothing links to
+  `/trade/:id/ship`, and `DispatchRoute` draws the self-arranged step below 768px and the ship workspace at
+  or above it. Verified by hand at 390px: "Ready to Dispatch", the handover checklist, **zero radios, no
+  company named anywhere**. The walk widens to 834px because that is what a seller would have to do. This is
+  the same single defect the Park walks recorded and it now hides a second feature; it wants its own ticket
+  and it is small — an entry point to the chooser from the phone dispatch step. **MVP stays 44/67.**
+- **The feature's own note was out of date and read as a blocker.** It said the courier payload carries "no
+  address, no item, no party's name or contact", so "the courier is never told where to go". The owner
+  decided the disclosure on 2026-12-05 and `34cf0d4e` shipped it the same day; the note predates it. The walk
+  now drives both halves on one screen two steps apart — the buyer's street absent while the job is only
+  requested, present the moment it is accepted, and a phone number on neither, asked for by name at the one
+  stage it belongs to.
+
+### Three harness defects, all of which made the product look broken
+
+- **`--app` moved only the primary actor, so a walk ran on TWO BUILDS at once.** F-066 is the seller's
+  feature with the buyer as primary, so the buyer funded on the overridden port while the seller stayed
+  pinned to 3001 — which on this laptop is **another worktree's app**, three days stale and without the ship
+  chooser. The walk failed on "the company is offered by name" and the failure screenshot showed a chooser
+  with the company genuinely missing. It cost four runs and a direct `curl` of the API to disbelieve the
+  screenshot. `run.ts` now moves every actor standing on the walk's own app and still leaves the portal, the
+  console and the Park app on theirs. **A screenshot of the wrong build is indistinguishable from a bug**,
+  and `LOCAL_ALTERNATE_PORTS` in `targets.ts` only closed half of this trap: naming the port is no use if
+  only one actor is sent to it.
+- **The walks had filled the buyer's address book.** `abaAddress` adds a new address at both ends on every
+  Park or logistics run and nothing ever removed them, so `stagingcheckbuyer` reached
+  `MAX_ADDRESSES_PER_USER` and the next save was refused with "Archive one of your 20 addresses before adding
+  another". `seed-local.mjs` now archives the walk-made labels — **archiving, not deleting**, because the cap
+  counts only live rows and a trade's terms carry their own snapshot, so no past trade is touched. 35 rows on
+  the first run of it. This had been blocking F-061 and F-062 re-runs too, silently.
+- **A fourth false guard, same shape as the three already listed here.**
+  `expectNoText: "We couldn't save that address"` PASSED on the run where the address was refused, because
+  the platform's refusal is a different sentence. The walk then failed two steps later on a symptom and the
+  record pointed at the wrong thing until the screenshot was read. A guard written against one spelling of
+  one refusal is not a guard against the refusal. It lives in `walks.ts` (F-024) and is **left alone**:
+  correcting a staging walk is a claim about a deployed screen, and no local run may make it.
+- Also stale and worth one line to fix: `deliverySignal.service.ts` still opens with
+  `SEAM(T-087): logistics.package.delivered is not published by anything yet`. It is — `logistics/module.ts`
+  subscribes and calls `applyDeliverySignalIn`. As written it tells the next reader the courier path is
+  unfinished.
