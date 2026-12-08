@@ -1737,3 +1737,99 @@ asserted by nothing at any width. MVP stays 46/67.
 and Reviews) and `MyPassport` (Customer-6) carry not one `md:` or `lg:` rule between them. DX-08 is
 now wide and all three screens reached from it are 480px columns in a 1260px window. It belongs to
 F-071, not F-067. Measured, not guessed — it is what the negative control above was run against.
+
+## 2026-12-08 15:57 WAT — run summary (interactive, at the owner's request: "close both")
+
+- Capacity: 1. Features: **F-067 merged and Done**, **F-072 merged and Done**. One implementer, one
+  worktree (`f-067-dx-02-and-tablet-propose`), merged at `84fa9f8e` on top of `8b61f02a`.
+- Usage: not measured. The owner drove this run directly, so the budget gate in step 0 did not apply.
+- **MVP 46/67 → 48/67 (72%). Total 46/84 → 48/84 (57%).** The Desktop & tablet journey scores its first
+  two features; it was 0/8.
+- Next: F-068 / F-072's desktop sibling is the priority list's next item (1a.2), and F-071 / F-074 after
+  it. F-073 is still blocked on the visual-check harness's tablet width.
+
+### Both features' last gap was one cycle, and both notes naming it were partly wrong
+
+F-067 and F-072 sat at `Built, check passed` with one named gap each. Both gaps were real; both
+descriptions of them were not.
+
+- **"DX-02 identity verification has no drawing above a phone" was false when it was written this
+  morning.** Its app counterpart is `/account/verification`, not `/verify` (which is the SMS-code entry
+  screen), and `Verification.tsx` had carried `md:max-w-[760px]` and a two-column `lg` layout since
+  **2026-11-19**, when F-045 added it — nineteen days before the note said it was undrawn. F-045's own
+  progress note says so in plain words. **This is the fourth stale note in five days**, after F-066's
+  courier payload, F-066's "the chooser is only drawn at or above 768px", and DX-08/TX-06/DX-02's
+  blockers. The pattern now has a second half worth naming: the first three were _blockers_ believed
+  too long, this one is a _gap_ believed too long. Both directions cost the same. **A claim about the
+  code is a claim to measure, whichever way it points.**
+- What DX-02 actually lacked was the reference's right-column trust content, which is the thing the
+  screen is _for_ ("what is verified, why, and who can see it"). It now has **"Why we ask"** from `md`
+  up. Every line was checked against what the platform does rather than copied from the drawing: module
+  6 D1 stores a masked value, a keyed hash and the outcome and never the raw NIN or BVN, and the public
+  passport shows a "Verified Identity" chip and no number.
+
+### What the walk was worth: two defects nothing else would have found
+
+F-072's walk is new (`proposeAndFundAtWidthLocally`) — F-024's real funding walk, a trade carried to a
+funded Paystack test checkout, run with **both** people in an 834px window. Its first run failed twice,
+and both failures were real:
+
+| Screen                                  | Was                                       | Now                                               |
+| --------------------------------------- | ----------------------------------------- | ------------------------------------------------- |
+| `SellerRequest` (TX-08, DX-12)          | `ScreenColumn` — 480px in an 834px window | `ProposeWorkspace`, decision beside the request   |
+| `ReviewAccept` (the buyer's acceptance) | `ScreenColumn` — same                     | `ProposeWorkspace`, decision beside the agreement |
+
+Both were merged on 2026-11-22 and **asserted by nothing for sixteen days.** Neither is a new
+component: they moved onto the frame `AnswerProposal` already used, so the fix reused a shape rather
+than inventing one, and a phone stacks them in the order it always had.
+
+**Records: F-067 44/44, F-072 140 steps, both PASS**, in `docs/local-check/F-067/result.md` and
+`docs/local-check/F-072/result.md`. Every width assertion passed; the skipped steps are the
+conditional address-entry ones, skipped because the personas already had addresses.
+
+### The negatives were proved by making them fail, four times
+
+The convention from this morning held. "Only a Verified badge" (DX-02, `hidden md:block`), "Updates as
+you type" (TX-07's preview) and "Have a Trade Code?" (TX-01) are each asserted **present at width and
+absent at 390px**, and each negative was proved by pointing it at the wrong window until it refused.
+One was not individually proved and is recorded as such: the `expectNoText` on DX-01's headline.
+
+### Review caught one process miss, which happened to be harmless
+
+The implementer ran its own tests but **not `apps/web-app-ui/test/propose-workspace.test.tsx`**, which
+asserts all three components it changed. That is precisely the shape of `c31ec84e`, the commit that
+turned CI red for four hours this morning by never opening a third test file. It passes (5/5), so
+nothing was broken — but it was unverified at hand-back, and the merge gate caught it rather than the
+rule working. Also run before merging: `@komtru/staging-check` lint, typecheck and 186 tests (the
+implementer could not lint the walk file, reporting eslint missing from the path — it runs fine as the
+workspace package's own `lint` script), web-app-ui typecheck, the four affected app test files (54
+tests) and prettier on the changed files only.
+
+### Found, each needing its own ticket, none fixed here
+
+- **The coverage table in `FEATURE_MAP.md` §3 is stale well beyond these two rows.** T-130, T-147 and
+  T-149 all read "Not started" against features that are Done. T-207 and T-212 were corrected because
+  this run made them wrong; the rest was left alone rather than swept into an unrelated diff. It is a
+  hand-maintained table that nothing verifies — the same class of defect as the stale notes above, and
+  it will keep rotting until something checks it.
+- **A local walk record contradicts itself about where it wrote.** `F-072/result.md` says "Every row is
+  permanent on staging" and "Staging sends real email" in its side effects, then "Local only: every row
+  is in this laptop's Postgres" immediately below. Pre-existing — `F-024/result.md` reads the same way,
+  so it is the harness composing a staging walk's declared side effects into a local record, not
+  something this branch introduced. A reader who stops at the first line believes the wrong thing.
+- **`expectTablet` measures the widest block under `<main>`, not whether two panels sit side by side.**
+  It catches a marooned phone column, which is what it was built for, and it does not prove an
+  arrangement. Said plainly on both records so nobody reads more into a pass than it carries.
+- **`AnswerProposal` is still asserted by nothing at any width.** It is TX-08's literal drawing (accept,
+  counter, decline), but the reachable seller screen is `SellerRequest`, which is what the walk asserts.
+  It belongs to F-068's DX-13, not here.
+- **F-073's hole is still open:** `pnpm visual-check` compares tablet screens at 560px, below the app's
+  768px `md` breakpoint, so its tablet score still measures the phone layout. Nothing in this run is a
+  pixel comparison with the reference.
+
+### Left out of DX-02 deliberately
+
+The reference's "Progress · Step 2 of 4 · about 2 minutes left" panel: nothing supplies a step count or
+a time estimate. A unit test now pins its absence, so it cannot reappear as a plausible guess. The
+reference's date-of-birth field and government-ID upload are also out — identity here is a NIN or BVN
+plus the provider's selfie SDK, which is what F-045 built.
