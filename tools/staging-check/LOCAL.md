@@ -89,6 +89,7 @@ one for that run — it is a different claim, not a better one, and both records
 | `F-060` | the TrustOps half of the hub application: the queue, the decision screen, the live hub   |
 | `F-061` | a Park parcel taken into custody and frozen on a damaged seal — U1, U2, U3, U6           |
 | `F-062` | the handover: the buyer's PIN, two wrong ones, and the release — U4 and U5               |
+| `F-033` | the return track, on a case the parties really agreed — RX-01, RX-02, RX-05 and RX-07    |
 
 F-031's local walk runs the whole of F-024 in front of itself, so it is long (about twelve minutes)
 and it leaves a second funded trade behind. The staging F-031 walk — WD-01 and the trade extras — is
@@ -98,6 +99,27 @@ The two Park walks do the same: each funds a trade of its own, with the buyer's 
 the seller's ships-from address both in **Aba**, because §7.8 offers Park only when both cities are
 served and Aba is the one city a hub serves on this stack. They are long for the same reason, about
 eight minutes each.
+
+### F-033 needs a button that does not exist
+
+The one walk here that has to go round the product, and the record says so three times over.
+
+A return is not a money outcome: Q10 records it as the agreed NOTE on a full refund, written only
+when one party ACCEPTS the other's settlement offer (`mediation.service.ts`). A reviewer's decision
+cannot produce one — `review.service.ts` hard-codes `agreedNote: null`. The buyer CAN make the offer,
+on Y1; nobody can answer it, because `useRespondToSettlement` has zero call sites in any app and
+nothing in `web-app-ui` reads `dispute.proposals` at all. So every screen F-033 ships is correct and
+unreachable, and the walk asserts that on the screen before it goes any further: after the buyer
+offers the return, the seller's own case screen carries no trace of it.
+
+The `agree` step then sends the request the missing button would send — from the seller's own
+signed-in page, with the token the app's own refresh handler issues, to the platform's own route
+(`mediation.ts`). It fakes the BUTTON and nothing else: the decision, the agreed note, the appeal
+window, the escrow settlement and the buyer's refund are all the platform's. It is refused outside
+`local`, and `walks.test.ts` keeps it out of the staging table.
+
+**A record carrying an `agree` step may never say a user agreed a return.** That is the whole of the
+discipline, and the one sentence to keep saying until a screen exists.
 
 ### The Park walks and F-082 cannot share a seller on one day
 

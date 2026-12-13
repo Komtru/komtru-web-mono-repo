@@ -270,6 +270,22 @@ describe('steps', () => {
     );
   });
 
+  it('counts the two platform steps as assertions, so neither can be made optional', () => {
+    // Both claim the platform did something. `optional` on either would turn "the sweep never ran"
+    // or "the case was never resolved" into a pass, and every screen after it would be asserted
+    // against a trade in the wrong state.
+    expect(
+      isAssertion({ elapse: 'mediation', onTrade: '{{TRADE_ID}}', reaches: 'OPEN_EVIDENCE_COLLECTION' }),
+    ).toBe(true);
+    expect(isAssertion({ agree: 'Full refund; the item goes back.', onTrade: '{{TRADE_ID}}' })).toBe(true);
+  });
+
+  it('says in the record that no screen performed an acceptance', () => {
+    expect(describeStep({ agree: 'Full refund; the item goes back.', onTrade: '{{TRADE_ID}}' })).toBe(
+      'accept the settlement offer through the platform\u2019s own route \u2014 no screen in any app can',
+    );
+  });
+
   it('spots the values that have to be checked against the registry', () => {
     expect(looksAddressable('staging-check-buyer@komtru.invalid')).toBe(true);
     expect(looksAddressable('+442079460101')).toBe(true);
@@ -361,6 +377,43 @@ describe('the local walk table', () => {
     }
     // Not vacuous: if the local table ever loses its `elapse` steps, this test must fail rather
     // than quietly guard nothing.
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('keeps `agree` out of every staging walk, because only a local run may answer an offer', () => {
+    // `agree` sends the request a missing button would send. On a deployment that is a stranger's
+    // money moved through a route no screen calls, so `performStep` refuses it off `local` and this
+    // keeps one out of the staging table in the first place.
+    for (const walk of Object.values(WALKS)) {
+      expect(
+        walk.steps.some((step) => 'agree' in step),
+        walk.feature,
+      ).toBe(false);
+    }
+  });
+
+  it('answers an offer only on a trade an earlier step captured, and only by its agreed words', () => {
+    let seen = 0;
+    for (const walk of Object.values(LOCAL_WALKS)) {
+      for (const step of walk.steps) {
+        if (!('agree' in step)) continue;
+        seen += 1;
+        // The same rule `elapse` keeps: a literal id would answer an offer on whatever row that
+        // happens to be on this laptop.
+        expect(step.onTrade, walk.feature).toMatch(/^\{\{[A-Z_]+\}\}$/);
+        const slot = step.onTrade.slice(2, -2);
+        const captured = walk.steps.some(
+          (earlier) => ('capture' in earlier || 'captureUrl' in earlier) && earlier.into === slot,
+        );
+        expect(captured, `${walk.feature} agrees on {{${slot}}}, which nothing captures`).toBe(true);
+        // Named by the words on the offer, never "whatever is open": a case can carry a superseded
+        // offer and the other party's own, and accepting the wrong one moves the wrong money.
+        expect(step.agree.length, walk.feature).toBeGreaterThan(20);
+        // And the walk must have an actor for it: an offer may not be answered by the person who
+        // made it (`cannotRespondToOwnProposal`), so a step that borrows the primary is a bug.
+        expect(step.actor, walk.feature).toBeDefined();
+      }
+    }
     expect(seen).toBeGreaterThan(0);
   });
 

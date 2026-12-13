@@ -2537,6 +2537,349 @@ const desktopIssuesLocally = (stagingWalks: Readonly<Record<string, Walk>>): Wal
 };
 
 // ---------------------------------------------------------------------------------------------
+// F-033 — the return track (RX-01, RX-02, RX-05, RX-07, and the steps Komtru does not run)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The words Y1 sends as the agreed note, copied from `web-app-ui/src/trade/dispute/words.ts`.
+ *
+ * Copied rather than imported: this tool does not depend on an app's source, and the app's own
+ * comment calls the string FROZEN — a decision recorded with these words stays a return for ever, so
+ * changing them would turn every earlier return back into a plain refund. If the two ever drift, this
+ * walk fails on the `agree` step with "no open offer carries the agreed note", which is the right
+ * failure: the app would have stopped recognising its own returns.
+ */
+const RETURN_AGREED_NOTE = 'Full refund; the item goes back, return shipping self-arranged.';
+
+/** What the buyer types into Y1's "Anything to add?", which Y1 appends after the frozen note. */
+const RETURN_IN_THEIR_WORDS = 'Local check: I will send it back by the courier we agreed on.';
+
+const RETURN_CANNOT_BE_AGREED_IN_THE_APP =
+  'A RETURN CANNOT BE REACHED BY ANY USER OF ANY APP, AND THIS WALK IS WHAT ESTABLISHES IT. A return is ' +
+  'not a money outcome: Q10 records it as the agreed NOTE on a full refund, and the only code anywhere ' +
+  'that writes that note is `respondToMediation`, when one party ACCEPTS the other’s settlement offer. ' +
+  'A reviewer’s decision cannot produce one — `review.service.ts` hard-codes `agreedNote: null` — so ' +
+  'mediation is the only door. The buyer can OFFER it: Y1 draws “Full refund with return” and calls ' +
+  '`useProposeSettlement`, and this walk watches that offer reach the platform. Nobody can answer it. ' +
+  '`useRespondToSettlement` has ZERO call sites in any app, nothing in `web-app-ui` reads ' +
+  '`dispute.proposals`, and this run confirms the consequence on the screen: after the buyer offers the ' +
+  'return, the SELLER’s own case screen says “Awaiting a response” and carries no trace of the offer, ' +
+  'no amount, no accept and no decline. So every screen F-033 ships — RX-01, RX-02, RX-05, RX-07 — is ' +
+  'correct and unreachable, and the 48h mediation window C13 gives the parties can only ever time out. ' +
+  'The walk gets past it with the `agree` step, which sends the request the missing button would send ' +
+  'from the seller’s own signed-in page (`mediation.ts`). NOTHING ELSE IS FAKED, and nothing in this ' +
+  'record may be read as “a user agreed a return”. The screen that would is the fix; it is F-034’s ' +
+  'Track C and the same missing flow F-035’s record names as DX-29.';
+
+const RETURN_TRACK: readonly Step[] = Object.freeze([
+  ...handoverAndArrival('F-033'),
+
+  // ---- the buyer reports what went wrong (F-032's intake), which opens the case in MEDIATION ----
+  { go: '/trade/{{TRADE_ID}}/dispute', as: 'the buyer opens Report an Issue on this run’s trade' },
+  { expectText: 'Report an Issue' },
+  { click: 'radio:Not as described', as: 'the reason a return is the natural outcome of' },
+  {
+    fill: 'label:Tell us what happened',
+    value: 'Local check: the colour is wrong, so I would rather send it back and be refunded.',
+  },
+  { click: 'button:Continue to issue review' },
+  { expectText: 'What you reported', as: 'the platform repeats the report back as a case' },
+  {
+    capture: 'dl[aria-label="What you reported"] div:has(dt:text-is("Case")) dd',
+    into: 'CASE',
+    as: 'remember the case code, so every later screen is asked about THIS case',
+  },
+  { shot: 'F-033-case-opened' },
+
+  // ---- Y1: the buyer offers the return. This is the whole of what a user can do towards one. ----
+  { go: '/trade/{{TRADE_ID}}/dispute/evidence', as: 'the buyer opens Y1, where the outcome is offered' },
+  { expectText: 'Compare what was promised vs. what arrived' },
+  {
+    expectText: 'Desired outcome',
+    as: 'Y1 offers the outcome picker while the case is still the parties’ own (MEDIATION)',
+  },
+  {
+    click: 'radio:Full refund with return',
+    as: 'the reference’s Track A outcome, and the only one on this screen the platform can carry',
+  },
+  {
+    fill: 'label:Anything to add?',
+    value: RETURN_IN_THEIR_WORDS,
+    as: 'in their own words, which Y1 appends AFTER the frozen note',
+  },
+  { shot: 'F-033-Y1-offer-the-return' },
+  { click: 'button:Submit for mediation' },
+  {
+    expectText: '{{CASE}}',
+    as: 'the offer was accepted by the platform and the buyer is put back on their case',
+  },
+
+  // ---- and the wall. The one person who could accept it is never shown it. -------------------
+  {
+    go: '/trade/{{TRADE_ID}}/dispute/status',
+    actor: 'seller',
+    as: 'the seller opens the case the buyer has just made an offer on',
+  },
+  { expectText: '{{CASE}}', actor: 'seller', as: 'the same case' },
+  {
+    expectText: 'Awaiting a response',
+    actor: 'seller',
+    as: 'the platform still says the case is waiting on the parties',
+  },
+  {
+    expectNoText: 'Full refund with return',
+    actor: 'seller',
+    as: 'and the offer is NOT on the seller’s screen — nothing in the app reads `dispute.proposals`',
+  },
+  {
+    expectNoText: 'the item goes back',
+    actor: 'seller',
+    as: 'nor the agreed words it carries, so there is nothing here to accept or decline',
+  },
+  { shot: 'F-033-the-offer-the-seller-never-sees', actor: 'seller' },
+
+  // The missing button, and ONLY the button. See `mediation.ts` and the finding above.
+  {
+    agree: RETURN_AGREED_NOTE,
+    onTrade: '{{TRADE_ID}}',
+    actor: 'seller',
+    as: 'the seller accepts the offer through the platform’s own route, because no screen can (see the findings)',
+  },
+
+  // ---- RX-01: the buyer’s case is now a return ---------------------------------------------
+  { go: '/trade/{{TRADE_ID}}/dispute/status', as: 'the buyer looks at the case again' },
+  {
+    expectText: 'Return agreed',
+    as: 'RX-01 — H1 is replaced by the return banner, because the platform recorded a return',
+  },
+  {
+    expectText: 'began when you agreed — it doesn’t wait for the return',
+    as: 'and the money rule Q10 actually sets, said to the buyer in the banner',
+  },
+  {
+    expectNoText: 'stays protected',
+    as: 'NOT the reference’s Track A, which holds the escrow until the seller confirms the item is back',
+  },
+  {
+    expectNoText: 'Return agreed — refund held',
+    as: 'and the refund the platform really issued is not in trouble',
+  },
+  {
+    expectText: 'Agreement recorded',
+    as: 'the first step names the parties’ own agreement, not a reviewer’s decision (MEDIATED)',
+  },
+  {
+    expectText: 'Send the item back',
+    as: 'the return the platform actually has: a step, independent of the refund',
+  },
+  {
+    expectText: 'Komtru doesn’t track returns yet.',
+    as: 'said on the case itself, which is the whole of what Komtru does about the parcel',
+  },
+  {
+    expectText: RETURN_IN_THEIR_WORDS,
+    as: 'and the rail quotes what the two of them agreed, in the buyer’s own words',
+  },
+  { shot: 'F-033-RX-01-return-agreed' },
+
+  // ---- RX-02: the buyer’s "Send It Back" --------------------------------------------------
+  { click: 'link:How to send it back', as: 'the way RX-01 offers into the return' },
+  { expectUrl: '/trade/{{TRADE_ID}}/return', as: 'RX-02’s own address, on this run’s trade' },
+  { expectText: 'Return shipping is arranged between you', as: 'RX-02 — the buyer’s half' },
+  { expectText: 'How will you send it back?', as: 'the method choice the reference draws' },
+  {
+    expectText: 'Park hub returns aren’t available yet',
+    as: 'the first method, offered and honestly refused rather than drawn as if it worked',
+  },
+  { expectText: 'Courier pickup for returns isn’t available yet', as: 'and the second' },
+  {
+    expectNoText: 'Return Code',
+    as: 'no Return Code, because there is no return record for one to belong to',
+  },
+  {
+    expectText: 'Your refund began when you agreed, so nothing here waits on the parcel.',
+    as: 'and the same money rule, on the screen where a buyer would expect the opposite',
+  },
+  { shot: 'F-033-RX-02-send-it-back' },
+
+  // ---- RX-05: the SAME address, as the seller. The role decides, never the URL. --------------
+  {
+    go: '/trade/{{TRADE_ID}}/return',
+    actor: 'seller',
+    as: 'the seller opens the very same address the buyer is standing on',
+  },
+  {
+    expectUrl: '/trade/{{TRADE_ID}}/return',
+    actor: 'seller',
+    as: 'the same path the buyer is on, to the character',
+  },
+  { expectText: 'The item is coming back', actor: 'seller', as: 'RX-05, not RX-02' },
+  {
+    expectNoText: 'How will you send it back?',
+    actor: 'seller',
+    as: 'and the buyer’s method choice is not on it — the side of the trade picked the screen',
+  },
+  {
+    expectText: 'The refund began when you agreed',
+    actor: 'seller',
+    as: 'the seller is told the same thing about the money as the buyer',
+  },
+  {
+    expectText: 'Not as described',
+    actor: 'seller',
+    as: 'why it is coming back, from the case the platform holds',
+  },
+  {
+    expectText: RETURN_IN_THEIR_WORDS,
+    actor: 'seller',
+    as: 'and what was agreed, in the words the buyer typed',
+  },
+  {
+    expectNoText: 'payout stays held',
+    actor: 'seller',
+    as: 'no held payout, because nothing on this platform holds one pending a return',
+  },
+  {
+    expectNoText: 'Check the return',
+    actor: 'seller',
+    as: 'and no 48-hour check that would release or pause a refund already issued',
+  },
+  { shot: 'F-033-RX-05-return-incoming', actor: 'seller' },
+
+  // ---- RX-07: the buyer’s refund, as the ledger wrote it -----------------------------------
+  // THE STAGE THIS CAN ASSERT, AND WHY IT IS NOT “released”. RX-07’s hero says “Refund released” only of a
+  // PROCESSED refund row, and on this stack a dispute refund is not processed for twenty minutes or more:
+  // Paystack’s test mode answers `GET /refund/:id` with `pending`, and the ledger’s own poll (5s, doubling)
+  // took 21, 21 and 43 minutes to see `processed` on the three dispute refunds this laptop has made before
+  // today. A walk cannot stand still for that, and pausing until a provider makes its mind up would be
+  // waiting out Paystack rather than checking the product.
+  //
+  // So this asserts the stage the platform really produced, and with it the guard that matters more: while
+  // the ledger row is PROCESSING the screen must say the refund is on its way and must NOT say released.
+  // That is exactly where the reference goes wrong — it opens “The seller confirmed the return, so…” — and
+  // it is checked here against a real row rather than a fixture. The PROCESSED wording is covered by
+  // `return-track.test.tsx`, which is a unit test and not a user; the record says so in those words.
+  { go: '/trade/{{TRADE_ID}}/return/refund', as: 'RX-07, the refund RX-02 links to' },
+  {
+    expectNoText: 'We can’t see the refund yet',
+    as: 'the platform really did issue a refund row when the two of them agreed',
+  },
+  {
+    expectText: 'Refund on its way',
+    as: 'and the screen says where that row actually is — PROCESSING, still at the provider',
+  },
+  {
+    expectText: 'is being sent back to your original payment method',
+    as: 'to the method the buyer paid with, and with no arrival time the platform has not promised',
+  },
+  {
+    expectNoText: 'Refund released',
+    as: 'NOT released, because the ledger has not said so — the word the reference gives away too early',
+  },
+  {
+    expectNoText: 'seller confirmed',
+    as: 'and it was not the seller confirming the return that started it, as the reference says',
+  },
+  {
+    expectText: 'The refund',
+    as: 'the ledger’s own lines, which is where every figure on this screen comes from',
+  },
+  {
+    expectText: 'Returned with your refund',
+    as: 'including Q4’s fee rule, which is why the refund is larger than the decision’s share',
+  },
+  { shot: 'F-033-RX-07-refund' },
+
+  {
+    go: '/trade/{{TRADE_ID}}/return/refund',
+    actor: 'seller',
+    as: 'the seller tries the buyer’s refund screen',
+  },
+  {
+    expectText: 'This is the buyer’s refund',
+    actor: 'seller',
+    as: 'and is told whose it is instead of being shown it',
+  },
+
+  // ---- the tracked-return steps Komtru does not run, which answer rather than 404 ------------
+  {
+    go: '/trade/{{TRADE_ID}}/return/check',
+    actor: 'seller',
+    as: 'RX-06, the seller’s check of the returned item, which the reference makes the refund wait on',
+  },
+  { expectText: 'Check the Return', actor: 'seller', as: 'the address answers, under the step’s own name' },
+  { expectText: 'Not available yet', actor: 'seller' },
+  {
+    expectText: 'Here the seller would check the returned item against the one on record.',
+    actor: 'seller',
+    as: 'and says what it would have been for, rather than drawing a check nothing performs',
+  },
+  {
+    expectText: 'the refund began when you agreed',
+    actor: 'seller',
+    as: 'with the reason it is not here: the money rule this platform runs',
+  },
+  { shot: 'F-033-RX-06-not-available', actor: 'seller' },
+
+  { go: '/trade/{{TRADE_ID}}/return/status', as: 'RX-04, following the parcel back' },
+  { expectText: 'Return in Transit' },
+  { expectText: 'Komtru doesn’t track returns yet.' },
+  { click: 'link:Back to the return', as: 'and the way back it offers' },
+  { expectText: 'Return shipping is arranged between you', as: 'lands on RX-02, the return there really is' },
+
+  { go: '/trade/{{TRADE_ID}}/return/nonsense', as: 'and a step that is not a step at all' },
+  { expectText: 'There is no such step in a return.', as: 'answered as a dead link, not as a return' },
+  { shot: 'F-033-a-step-that-does-not-exist' },
+]);
+
+const returnTrackLocally = (stagingWalks: Readonly<Record<string, Walk>>): Walk => {
+  const fund = fundEscrowLocally(stagingWalks);
+  return {
+    feature: 'F-033',
+    title:
+      'The return track — return agreed, send it back, return incoming, refund (RX-01, RX-02, RX-05, RX-07)',
+    target: 'app',
+    persona: 'buyer',
+    alsoAs: ['seller'],
+    proves:
+      'F-033’s screens are right about a REAL return on a real funded trade. The walk funds a trade (the whole ' +
+      'of F-024), ships it, receives it, and the buyer reports an issue from the inspection window and offers ' +
+      '“Full refund with return” on Y1 — which is every step towards a return that a user of this product can ' +
+      'take. It then shows the buyer’s RX-01 over the platform’s own decision and its own refund row, the ' +
+      'buyer’s RX-02 with both shipping methods honestly unavailable, the SELLER’s RX-05 at the very same ' +
+      'address (the side of the trade picks the screen, never the URL), RX-07 over the refund row the ledger ' +
+      'wrote, and two of the tracked-return addresses answering honestly instead of drawing a return Komtru ' +
+      'does not run. Every screen is checked against Q10 as the owner ruled it on 2026-12-13: the money moved ' +
+      'at agreement, there is no return window, and no seller check pauses anything. ' +
+      'IT DOES NOT PROVE THAT A USER CAN AGREE A RETURN, and must never be read as if it did. No screen in any ' +
+      'app can accept a settlement offer, so the acceptance is sent through the platform’s own route from the ' +
+      'seller’s own signed-in page — the missing button, and nothing else about the return is faked. See the ' +
+      'findings. ' +
+      'IT DOES NOT PROVE RX-07’S “Refund released” HERO either, and the step was not weakened to make it pass. ' +
+      'Paystack’s test mode leaves a refund `pending` for twenty minutes or more on this stack — 21, 21 and 43 ' +
+      'minutes on the three dispute refunds this laptop made before today — so the ledger row is still ' +
+      'PROCESSING while the walk is standing on the screen. What the walk asserts instead is the half that ' +
+      'matters more: with the row PROCESSING the screen says “Refund on its way” and does NOT say released, ' +
+      'which is exactly where the reference goes wrong. The released wording is pinned by ' +
+      '`return-track.test.tsx`, which is a unit test and not a user. ' +
+      'It does not prove the appeal track on a mediated outcome either, and it reads no email.',
+    sideEffects: [
+      ...fund.sideEffects,
+      'Writes, and NONE of it can be undone through any screen: a real dispute on a real funded trade, a real ' +
+        'settlement offer from the buyer, and the seller’s acceptance of it. Accepting resolves the case in its ' +
+        'own transaction (a MEDIATED decision row with the agreed note, a DISPUTE_SPLIT journal, a buyer refund ' +
+        'row and RESOLVE_DISPUTE on the trade), and the platform offers no way back.',
+      'Money: the full item amount is refunded to the buyer out of escrow, and the refund is really sent to ' +
+        'Paystack’s test mode on this laptop. No clock is moved — a mediated agreement needs none.',
+      'Messages: resolution notices to both parties. No staff is involved and no audit entry names one.',
+    ],
+    status: 'implemented',
+    steps: [...fund.steps, ...RETURN_TRACK],
+    findings: [RETURN_CANNOT_BE_AGREED_IN_THE_APP, RECEIPT_RACE],
+  };
+};
+
+// ---------------------------------------------------------------------------------------------
 // F-066 — ship through a logistics company
 // ---------------------------------------------------------------------------------------------
 
@@ -4441,6 +4784,8 @@ export const localWalks = (stagingWalks: Readonly<Record<string, Walk>>): Readon
     'F-024': fundEscrowLocally(stagingWalks),
 
     'F-031': inspectionExtensionLocally(stagingWalks),
+
+    'F-033': returnTrackLocally(stagingWalks),
 
     'F-035': decideADisputeLocally(stagingWalks),
 

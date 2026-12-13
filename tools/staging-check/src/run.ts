@@ -87,6 +87,10 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
       // `LOCAL_ALTERNATE_PORTS` in `targets.ts` was added for: naming the port is no use if only
       // one actor is sent to it.
       origin: persona.app === walk.target ? origin : assertSafeUrl(theirTarget.app, env).origin,
+      // The backend that app talks to. Recorded on the actor so the one step that needs it (`agree`)
+      // reads it from the target table rather than from a string in a walk; `--app` never moves it,
+      // because overriding which build is served says nothing about which API it was built against.
+      api: assertSafeUrl(theirTarget.api, env).origin,
       targetId: persona.app,
     };
   });
@@ -197,7 +201,13 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
         });
         return await finish(input, outDir);
       }
-      actors[member.persona.id] = { id: member.persona.id, origin: member.origin, page, env };
+      actors[member.persona.id] = {
+        id: member.persona.id,
+        origin: member.origin,
+        api: member.api,
+        page,
+        env,
+      };
     }
 
     // A signed-out walk still needs a page to drive. It gets one actor, named for nobody.
@@ -209,7 +219,7 @@ export async function stagingCheck(options: RunOptions): Promise<RunResult> {
       contexts.push(context);
       const page = await context.newPage();
       guards.push(guardFunding(page));
-      actors['anonymous'] = { id: 'anonymous', origin, page, env };
+      actors['anonymous'] = { id: 'anonymous', origin, api: target.api, page, env };
     }
 
     // LOCAL ONLY, and this is the whole of the enforcement: on any other environment the walk's

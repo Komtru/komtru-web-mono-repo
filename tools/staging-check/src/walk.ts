@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import type { FrameLocator, Locator, Page } from '@playwright/test';
 
 import { linkMatching, readMessage } from './inbox.ts';
+import { acceptSettlement } from './mediation.ts';
 import { TEST_CARD, testCardExpiry } from './payments.ts';
 import { emailOf, assertSafeRecipient } from './personas.ts';
 import { nameMatcher, textMatcher } from './text.ts';
@@ -142,6 +143,30 @@ type Action =
       onTrade: string;
       /** The status the platform's own sweep must produce. */
       reaches: string;
+    }
+  /**
+   * LOCAL ONLY. The actor ACCEPTS the settlement offer the other party put on the table.
+   *
+   * The second gate in Komtru that cannot be walked, and for a worse reason than the clocks: there is
+   * no button. A return is the agreed note on a full refund (Q10), the only code that writes that note
+   * is the backend's `respondToMediation`, and the hook that reaches it — `useRespondToSettlement` —
+   * has zero call sites in any app. The buyer can MAKE the offer on Y1; nobody can answer it. So the
+   * return track F-033 draws is unreachable through the product, and this step is the admission of it.
+   *
+   * It fakes the BUTTON and nothing else: the request is sent from the actor's own signed-in page,
+   * with the access token the app's own refresh handler issues, to the platform's own route. The
+   * decision, the agreed note, the appeal window, the escrow settlement and the buyer's refund are all
+   * the platform's. See `mediation.ts`, and the finding in F-033's record — a step like this must
+   * never be read as "a user did this".
+   *
+   * It is an ASSERTION: it resolves only when the platform's own answer says the case reached
+   * `DECIDED`, and a refusal is a failure with the platform's words in it.
+   */
+  | {
+      /** The agreed note the open offer must carry, so the walk accepts the offer it meant to. */
+      agree: string;
+      /** The trade whose case it is, normally a `{{TRADE_ID}}` captured off the workspace URL. */
+      onTrade: string;
     }
   /**
    * Resizes this actor's window.
@@ -428,7 +453,10 @@ export function isAssertion(step: Step): boolean {
     'inbox' in step ||
     // `elapse` claims the platform's own sweep moved the case. Letting it be `optional` would turn
     // "the sweep never ran" into a pass, which is the single thing F-035 exists to prove.
-    'elapse' in step
+    'elapse' in step ||
+    // `agree` claims the platform resolved the case on the parties' own agreement. A skipped one
+    // would leave every return screen after it looking at a trade with no return, and report a pass.
+    'agree' in step
   );
 }
 
@@ -447,6 +475,10 @@ export function describeStep(step: Step): string {
   if ('pause' in step) return `wait ${String(step.pause)}ms`;
   if ('elapse' in step) {
     return `let the ${step.elapse} window run out, and the platform move the case to ${step.reaches}`;
+  }
+  // Says in the record that no screen did this, because a reader must not take it for one.
+  if ('agree' in step) {
+    return 'accept the settlement offer through the platform’s own route — no screen in any app can';
   }
   // The subject and the inbox's OWNER, never the address: the local part is the only thing keeping
   // a world-readable inbox private, and a record is a file anybody may read.
@@ -625,6 +657,14 @@ export interface Actor {
    * exactly as it was.
    */
   env?: Environment;
+  /**
+   * The backend this actor's app talks to, origin only (`Target.api`).
+   *
+   * A walk never calls it: every assertion in this harness is about a screen. The one step that
+   * needs it is `agree`, which sends the request a missing button would have sent, and which refuses
+   * to run without it rather than guessing a host. Omitted by every caller built before it existed.
+   */
+  api?: string;
 }
 
 export interface RunDeps {
@@ -832,6 +872,23 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
     await deps.clock.elapseDispute({ tradeId, clock: step.elapse, reaches: step.reaches });
     return;
   }
+  if ('agree' in step) {
+    // The same refusal `elapse` makes, for the same reason: on staging this step would reach a
+    // deployment's money through a route no screen calls, so it must fail rather than run.
+    if ((actor.env ?? 'staging') !== 'local') {
+      throw new Error(
+        'This step answers a settlement offer through a route no screen calls, which only the local ' +
+          'environment may do. Run the check with `--env local`.',
+      );
+    }
+    if (actor.api === undefined) {
+      throw new Error(
+        `This runner gave ${actor.id} no API origin, and this step cannot guess one. See run.ts.`,
+      );
+    }
+    await acceptSettlement(page, actor.api, { tradeId: said(step.onTrade), note: step.agree });
+    return;
+  }
   if ('captureUrl' in step) {
     if (deps.captured === undefined) {
       throw new Error('This runner was built without a `captured` map, so no step may capture anything.');
@@ -928,7 +985,10 @@ async function performStep(step: Step, deps: RunDeps, outcome: WalkOutcome): Pro
   }
   if ('expectUrl' in step) {
     const landed = new URL(page.url());
-    const wanted = new URL(step.expectUrl, actor.origin);
+    // `{{SLOT}}`, like `go` and `click`: the address a walk wants to land on is nearly always a
+    // trade's own, and a trade's id is never known until the run that made it captured it. Without
+    // this the only assertable addresses are the ones with nothing of this run in them.
+    const wanted = new URL(said(step.expectUrl), actor.origin);
     if (landed.host !== wanted.host || landed.pathname !== wanted.pathname) {
       throw new Error(
         `the browser is on ${landed.host}${landed.pathname}, not ${wanted.host}${wanted.pathname}`,
