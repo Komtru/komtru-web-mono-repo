@@ -6,6 +6,27 @@ cost and to find work to resume.
 
 ## Waiting on the owner
 
+### Answered by the owner, 2026-12-13
+
+**F-033, the return track — Q10's default stands.** All five questions parked on 2026-11-29 are
+closed by one ruling: **the refund moves at agreement, not after the seller confirms the item is
+back.** Return shipping stays self-arranged, there is no return window and no lapse state, the
+seller cannot report a problem with the returned item to pause anything, and a TrustOps reviewer
+decides money outcomes only — never "return and full refund" as an outcome of its own.
+
+The consequence is that the reference's Track A is not what Komtru runs, and the screens already
+merged in `6dce66e3` are the right ones: RX-01, RX-02, RX-05 and RX-07 are built against the real
+decision and refund, and RX-03, RX-04, RX-06, RX-08, RX-09, RX-18 and RX-19 stay as the honest
+"not available, and here is why" answers in `ReturnNotTracked.tsx`, because each one draws a
+custody fact or a money gate this ruling says the platform does not have. **Nothing further is to
+be built for F-033**; what remains is the local end-to-end walk that proves the four built screens,
+after which F-033 is Done.
+
+This also settles the shape of two features downstream. **F-036** (return custody at a Park hub)
+has no money gate to serve and is now a tracking feature or nothing. **F-070's DX-29** is
+unaffected: the settlement-negotiation gap is a missing flow over routes that already exist
+(`useRespondToSettlement` has no call sites), not a Q10 question, and it stays with F-034.
+
 ### Answered by the owner, 2026-12-05
 
 Eight decisions, taken together. Each supersedes the parked question of the same name below.
