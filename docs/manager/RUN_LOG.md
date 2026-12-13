@@ -27,6 +27,23 @@ has no money gate to serve and is now a tracking feature or nothing. **F-070's D
 unaffected: the settlement-negotiation gap is a missing flow over routes that already exist
 (`useRespondToSettlement` has no call sites), not a Q10 question, and it stays with F-034.
 
+### Found 2026-12-13, needs a ticket — the return track has no door
+
+**F-033's local walk passes 208/208 and proves that no user of any Komtru app can reach a return.**
+Not a screen bug: every return screen is correct. A return is the agreed _note_ on a full refund
+(Q10), and the only code that writes that note is `respondToMediation` when one party **accepts**
+the other's settlement offer (`mediation.service.ts:181`). A reviewer's decision cannot produce one
+— `review.service.ts:224` hard-codes `agreedNote: null`. So mediation is the only door, and it has
+no handle on the inside: **`useRespondToSettlement` has zero call sites in any app**, and nothing in
+`web-app-ui` reads `dispute.proposals`. The buyer can make the offer and the seller never sees it —
+walk steps 148–153 assert the seller's own case screen showing "Awaiting a response" with no amount,
+no accept and no decline. C13's 48h mediation window can therefore only ever time out.
+
+This is the same gap F-035's record and F-070's DX-29 note both name, now shown to cost a whole
+feature. **It belongs to F-034** (resolution execution: replacement and mutual settlement), which
+makes F-034 the highest-leverage feature remaining: it unblocks F-033's reachability, F-036 and
+F-070's DX-29 together. No owner decision is needed — the routes exist and the rule is settled.
+
 ### Answered by the owner, 2026-12-05
 
 Eight decisions, taken together. Each supersedes the parked question of the same name below.
