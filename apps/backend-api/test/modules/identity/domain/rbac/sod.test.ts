@@ -341,6 +341,30 @@ describe('approvalSatisfies', () => {
     expect(approvalSatisfies({ ...input, proof: approval({ approvedByUserId: 'a' }) })).toBe(false);
     expect(approvalSatisfies({ ...input, proof: approval({ approvedByUserId: 's' }) })).toBe(false);
   });
+
+  // Self-approval is for role grants and nothing else. Resetting someone's second factor or
+  // revealing their documents still takes two people, which is the whole point of those actions
+  // being two-step in the first place.
+  it('lets the requester sign their own role grant, and only that', () => {
+    const grantInput = { permission: 'role.grant' as const, requesterUserId: 'a', subjectUserId: 's' };
+    // `role.grant` is SUPER_ADMIN's alone, so the proof has to carry that role either way.
+    const signed = (approvedByUserId: string) =>
+      approval({ approvedByUserId, approvedByRoles: ['SUPER_ADMIN'] });
+    expect(approvalSatisfies({ ...grantInput, proof: signed('a') })).toBe(true);
+    // Not the subject, even here.
+    expect(approvalSatisfies({ ...grantInput, proof: signed('s') })).toBe(false);
+
+    for (const permission of ['mfa.reset', 'user.view_pii', 'credential.force_reset'] as const) {
+      expect(
+        approvalSatisfies({
+          permission,
+          requesterUserId: 'a',
+          subjectUserId: 's',
+          proof: approval({ approvedByUserId: 'a' }),
+        }),
+      ).toBe(false);
+    }
+  });
 });
 
 describe('role grants', () => {
@@ -409,11 +433,18 @@ describe('role grants', () => {
         ok: true,
         needsSecondApprover: false,
       });
-      for (const approvedBy of ['grantor', 'grantee'])
-        expect(validateRoleGrant({ ...grant, roleCode, approvedBy })).toEqual({
-          ok: false,
-          reason: 'APPROVER_NOT_DISTINCT',
-        });
+      // Owner ruling 2026-12-15: the person who asks for a role grant may sign it themselves.
+      // Staging has too few staff to find a second approver, and onboarding the people who would
+      // be that second approver is itself a dual-approval grant.
+      expect(validateRoleGrant({ ...grant, roleCode, approvedBy: 'grantor' })).toMatchObject({
+        ok: true,
+        needsSecondApprover: false,
+      });
+      // The one line that stays: nobody signs off the role being handed to them.
+      expect(validateRoleGrant({ ...grant, roleCode, approvedBy: 'grantee' })).toEqual({
+        ok: false,
+        reason: 'APPROVER_NOT_DISTINCT',
+      });
     },
   );
 });

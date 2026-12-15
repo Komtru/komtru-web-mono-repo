@@ -4,13 +4,14 @@
 //
 // The reference draws a tier grid (what Tier 1, 2 and 3 may decide, by amount) above a card of things
 // "waiting for your approval". The platform has no tiers and no amount thresholds, so the grid is not
-// drawn and the page says so. What is real is the two-person rule: an action that needs a second
-// holder opens an approval, and a different person approves or declines it. That is the list below,
+// drawn and the page says so. What is real is the second-signature rule: an action that needs one
+// opens an approval, and a permission holder approves or declines it. That is the list below,
 // with the decision in the console's `DecisionPanel`.
 //
 // The platform's rules, mirrored here so a button is not offered that will be refused (the platform
-// still decides): you cannot approve what you asked for, nor anything aimed at you; you cannot decline
-// something aimed at you; an MFA reset also needs the reference of the identity challenge.
+// still decides): you cannot approve anything aimed at you, nor decline anything aimed at you; you
+// cannot approve what you asked for either, except a role grant, which its requester may sign
+// themselves; an MFA reset also needs the reference of the identity challenge.
 import type { Approval, ApprovalState } from '@komtru/api-client';
 import {
   Banner,
@@ -47,10 +48,17 @@ const STATE_TONES: Record<ApprovalState, ChipTone> = {
   EXPIRED: 'protected',
 };
 
-/** Why this viewer may not approve, in the platform's own terms; `null` when nothing stops them. */
+/**
+ * Why this viewer may not approve, in the platform's own terms; `null` when nothing stops them.
+ *
+ * A role grant is the one request its own requester may sign, because the people who would be the
+ * second signature are onboarded by exactly that grant. Everything else still takes two people.
+ */
 export function approveBlock(approval: Approval, me: string | undefined): string | null {
   if (me === undefined) return null;
-  if (approval.requestedBy === me) return 'You can’t approve something you requested yourself.';
+  if (approval.requestedBy === me && approval.action !== 'ROLE_GRANT') {
+    return 'You can’t approve something you requested yourself.';
+  }
   if (approval.subjectUserId === me) return 'You can’t approve something aimed at you.';
   return null;
 }
@@ -101,7 +109,7 @@ function Decision({
       policy={{
         policy: 'Staff access',
         section: '12.3',
-        note: 'a different person from the requester decides',
+        note: 'a second permission holder decides',
       }}
       footnote="Your reason is saved to the admin action log. Approving runs the action."
       actions={

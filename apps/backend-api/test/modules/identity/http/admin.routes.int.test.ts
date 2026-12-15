@@ -535,9 +535,6 @@ describe.runIf(infraEnabled)('the admin surface (T-037, M1 section 10.6)', () =>
         ).rowCount,
       ).toBe(0);
 
-      const self = await as(first.token).post(`/admin/approvals/${approvalId}/approve`, { reason: REASON });
-      expect(self.status).toBe(403);
-
       const done = await as(second.token).post(`/admin/approvals/${approvalId}/approve`, { reason: REASON });
       expect(done.status).toBe(200);
       expect(bodyOf<Decided>(done)).toMatchObject({ state: 'EXECUTED', action: 'ROLE_GRANT' });
@@ -551,6 +548,32 @@ describe.runIf(infraEnabled)('the admin surface (T-037, M1 section 10.6)', () =>
       expect(
         (await as(second.token).post(`/admin/approvals/${approvalId}/approve`, { reason: REASON })).status,
       ).toBe(409);
+    });
+
+    // Owner ruling, 2026-12-15. Before it, this 403'd and the CHECK constraint behind it would have
+    // refused the row anyway — which is why staging could never onboard its first second approver.
+    it('lets the admin who asked for a dual-approval role sign it themselves', async () => {
+      const alone = await staff('SUPER_ADMIN');
+      const target = await mfaSubject();
+
+      const requested = await as(alone.token).post(`/admin/users/${target.userId}/roles`, {
+        roleCode: 'FINANCE_ADMIN',
+        reason: REASON,
+      });
+      expect(requested.status).toBe(201);
+      const { approvalId, status } = bodyOf<Created>(requested);
+      expect(status).toBe('PENDING_APPROVAL');
+
+      const self = await as(alone.token).post(`/admin/approvals/${approvalId}/approve`, { reason: REASON });
+      expect(self.status).toBe(200);
+      expect(bodyOf<Decided>(self)).toMatchObject({ state: 'EXECUTED', action: 'ROLE_GRANT' });
+      const { rows } = await t
+        .owner()
+        .query<{ granted_by: string; approved_by: string }>(
+          `SELECT granted_by, approved_by FROM identity.admin_role_assignments WHERE user_id = $1 AND role_code = 'FINANCE_ADMIN'`,
+          [target.userId],
+        );
+      expect(rows[0]).toEqual({ granted_by: alone.userId, approved_by: alone.userId });
     });
 
     it('refuses an approver who is the subject, and one who lacks role.grant', async () => {
