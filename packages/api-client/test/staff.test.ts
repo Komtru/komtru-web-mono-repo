@@ -74,6 +74,13 @@ describe('the staff endpoints', () => {
     const started = await client.call(startStaffAcceptance, { body: { token: 't'.repeat(24) } });
     expect(started.challengeId).toBe(id);
   });
+
+  // The console's own sign-in has no emailed token to send; the platform finds the invitation by
+  // the session's verified address instead.
+  it('starts an acceptance with no token at all', async () => {
+    const { client } = clientFor({ challengeId: id, expiresAt: '2026-11-07T10:00:00.000Z' });
+    expect((await client.call(startStaffAcceptance, { body: {} })).challengeId).toBe(id);
+  });
 });
 
 describe('authRoutePaths', () => {

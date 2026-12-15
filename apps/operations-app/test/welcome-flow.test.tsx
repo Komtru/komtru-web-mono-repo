@@ -164,13 +164,34 @@ describe('WelcomeFlow', () => {
     expect(screen.getByRole('link', { name: 'Go to sign-in' })).toBeDefined();
   });
 
-  it('asks for the invitation link when the account has no invitation to resume', async () => {
+  it('says there is nothing to finish when the account has no invitation at all', async () => {
     await flow(null);
     signInOnly();
     expect(
-      await screen.findByText('Open the link in your invitation email to accept your invitation.'),
+      await screen.findByText(
+        'There is nothing to finish on this account. Ask your team lead to invite you.',
+      ),
     ).toBeDefined();
     expect(screen.queryByText('JBSWY3DPEHPK3PXP')).toBeNull();
+  });
+
+  // The whole point of the 2026-12-15 change: an admin who was added and never did anything can
+  // start from a sign-in. Accepting used to need the emailed token; now the platform finds the
+  // invitation by the signed-in account's own verified address, so the body carries no token.
+  it('accepts an invitation never opened before, from a sign-in with no link', async () => {
+    routes['GET /v1/me/staff-invitations'] = () =>
+      json({ items: [invitation('PENDING')], page: 1, limit: 20, total: 1 });
+    await flow(null);
+    signInOnly();
+
+    expect(await screen.findByRole('heading', { name: 'Accept your invitation' })).toBeDefined();
+    expect(await screen.findByLabelText('6-digit code')).toBeDefined();
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
+      'POST /api/invitation/sign-in',
+      'GET /v1/me/staff-invitations',
+      'POST /v1/me/staff-invitations/start',
+    ]);
+    expect(calls[2]?.body).toEqual({});
   });
 
   it('signs in, sends the code, accepts, and lands on securing the account', async () => {
@@ -306,11 +327,11 @@ describe('WelcomeFlow', () => {
   // A token in the query string is not a token: only the fragment is, because a query string is
   // sent to the server and kept in logs. The page treats it as no link at all and says where the
   // real one lives.
-  it('does not honour a token in the old query form, and says where the link belongs', async () => {
+  it('does not honour a token in the old query form, and says a sign-in is enough', async () => {
     window.history.replaceState(null, '', `/welcome?token=${TOKEN}`);
     render(<WelcomeFlow />);
     expect(
-      await screen.findByText(/Accepting your invitation uses the link that was emailed to you/),
+      await screen.findByText(/the link in your invitation email is a shortcut, not a requirement/),
     ).toBeDefined();
   });
 

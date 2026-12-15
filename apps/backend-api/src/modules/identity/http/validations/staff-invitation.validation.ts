@@ -60,7 +60,13 @@ export const staffInvitationParams = z.object({ invitationId: z.uuid() });
 export const cancelStaffInvitationBody = z.strictObject({ reason });
 export const cancelStaffInvitationResponse = z.object({ cancelledAt: z.date() });
 
-const token = z.string().min(20).max(128);
+/**
+ * Optional since 2026-12-15. Someone who came from the emailed link has one; someone who signed in
+ * to the console to finish does not, and the invitation is found by their own verified address
+ * instead. A token that IS sent still has to be well formed, so a mangled link is a 422 rather
+ * than a silent fall-through to a different invitation.
+ */
+const token = z.string().min(20).max(128).optional();
 
 export const startAcceptanceBody = z.strictObject({ token });
 export const startAcceptanceResponse = z.object({ challengeId: z.uuid(), expiresAt: z.date() });

@@ -20,7 +20,10 @@ export interface Challenge {
   factors: readonly Factor[];
 }
 
-export type PasswordResult = { kind: 'challenge'; challenge: Challenge } | { kind: 'error'; message: string };
+export type PasswordResult =
+  | { kind: 'challenge'; challenge: Challenge }
+  /** `status` is the platform's, where there was one: the screen needs it to know a 401 from a 500. */
+  | { kind: 'error'; message: string; status?: number };
 export type SendResult = { kind: 'sent'; destination: string | null } | { kind: 'error'; message: string };
 export type CodeResult =
   | { kind: 'ok' }
@@ -97,7 +100,9 @@ export async function submitPassword(
   try {
     const response = await post(authRoutePaths().login, credentials, fetchImpl);
     const body = await readBody(response);
-    if (!response.ok) return { kind: 'error', message: messageFor(response.status, body.code) };
+    if (!response.ok) {
+      return { kind: 'error', message: messageFor(response.status, body.code), status: response.status };
+    }
     // Staff sign-in never answers with a session from a password alone. If one arrives, something
     // upstream is wrong and the second factor must not be skipped, so it is refused here.
     if (!isChallenge(body)) return { kind: 'error', message: UNAVAILABLE };

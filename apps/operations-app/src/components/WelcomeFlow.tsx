@@ -13,9 +13,14 @@ import {
 } from '@komtru/api-client';
 import { publicEnv, readAppConfig } from '@komtru/app-kit';
 import { Banner, Button, TextField } from '@komtru/ui-kit';
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { appSpec } from '../app-config';
-import { invitationCode, invitationLogin, releaseInvitationSession } from '../auth/invitation';
+import {
+  invitationCode,
+  invitationLogin,
+  releaseInvitationSession,
+  type InvitationLoginResult,
+} from '../auth/invitation';
 import {
   defaultFactor,
   needsSend,
@@ -29,6 +34,8 @@ import { OnboardingTimeline } from './OnboardingTimeline';
 
 type Phase =
   | { name: 'sign-in' }
+  /** A session the caller opened for us; the first thing this flow does is find out what is left. */
+  | { name: 'resuming' }
   | { name: 'second-factor'; challenge: Challenge; factor: Factor; sentTo: string | null }
   | { name: 'code'; challengeId: string }
   | { name: 'secure'; factorId: string; secret: string; otpauthUri: string }
@@ -67,7 +74,22 @@ const PANEL = 'rounded-md border border-solid border-border-hairline bg-surface-
  * is what lets the invitee accept the invitation and set up the second factor that staff sign-in
  * will demand.
  */
-export function WelcomeFlow(): React.JSX.Element {
+export interface WelcomeFlowProps {
+  /**
+   * A consumer sign-in the caller already made — the console's own sign-in page, after the platform
+   * refused a staff session because this person has not finished setting up. Given one, the flow
+   * skips its own sign-in step and picks up at whatever is left to do.
+   */
+  begin?: Exclude<InvitationLoginResult, { kind: 'error' }> | undefined;
+  /**
+   * Called instead of showing a message when the signed-in account has no invitation outstanding.
+   * `/sign-in` uses it to say exactly what a wrong password says: someone who is simply not staff
+   * must not learn that their password was right from the shape of the refusal.
+   */
+  onNothingOutstanding?: (() => void) | undefined;
+}
+
+export function WelcomeFlow({ begin, onNothingOutstanding }: WelcomeFlowProps = {}): React.JSX.Element {
   // The invitation token is in the URL fragment (`#token=…`), which a browser never sends to a
   // server. It is read once, then removed from the address bar so it is not left in history, a
   // screenshot or a copied link. Server render and hydration see `PENDING`, so the first paint does
@@ -87,7 +109,7 @@ export function WelcomeFlow(): React.JSX.Element {
   const ready = found !== PENDING;
   const token = found === PENDING || found === null ? undefined : found;
 
-  const [phase, setPhase] = useState<Phase>({ name: 'sign-in' });
+  const [phase, setPhase] = useState<Phase>(begin === undefined ? { name: 'sign-in' } : { name: 'resuming' });
   const [pendingApproval, setPendingApproval] = useState<string | null>(null);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -109,29 +131,47 @@ export function WelcomeFlow(): React.JSX.Element {
     if (held !== null) void releaseInvitationSession(held);
   };
 
+  /**
+   * Step one of acceptance: ask the platform to send the code to the invited address.
+   *
+   * The token is optional. With one, it names the invitation; without, the platform finds the live
+   * invitation for this session's own verified address. Either way the address is what proves the
+   * invitation is theirs, and the code that follows is what proves the address.
+   */
   const startAcceptance = async (accessToken: string): Promise<void> => {
-    if (token === undefined) return;
     bearer.current = accessToken;
     api.current = client(accessToken);
-    const started = await api.current.call(startStaffAcceptance, { body: { token } });
+    const started = await api.current.call(startStaffAcceptance, {
+      body: token === undefined ? {} : { token },
+    });
     setPhase({ name: 'code', challengeId: started.challengeId });
   };
 
   /**
-   * Coming back with no link. The invitation token was spent on the first visit, so the only thing
-   * that says who this is, is the session: `GET /me/staff-invitations` answers for the signed-in
-   * account alone. Someone who accepted and never set up a second factor is put back on the step
-   * they fell out of; someone who finished is told so rather than walked through it again; anyone
-   * with nothing claimed is sent to find their link, which is the one thing a sign-in cannot
-   * replace, because accepting needs the token.
+   * Coming back with no link, which since 2026-12-15 is the ordinary way in: an admin who was added
+   * to the console signs in there and is put on whatever step is left. The session is the only
+   * thing that says who this is — `GET /me/staff-invitations` answers for the signed-in account
+   * alone — and it answers with both halves:
+   *
+   *   PENDING   invited, never accepted. Straight into acceptance, no token needed.
+   *   CLAIMED   accepted, never secured. Back to the second factor they fell out of.
+   *
+   * Nothing outstanding means this account is not mid-onboarding. On `/sign-in` that has to read
+   * exactly like a wrong password, which is what `onNothingOutstanding` is for.
    */
   const resume = async (accessToken: string): Promise<void> => {
     bearer.current = accessToken;
     api.current = client(accessToken);
     const mine = await api.current.call(listMyStaffInvitations, { query: {} });
+    if (mine.items.some((item) => item.status === 'PENDING')) {
+      await startAcceptance(accessToken);
+      return;
+    }
     if (!mine.items.some((item) => item.status === 'CLAIMED')) {
       release();
-      setMessage('Open the link in your invitation email to accept your invitation.');
+      if (onNothingOutstanding === undefined) {
+        setMessage('There is nothing to finish on this account. Ask your team lead to invite you.');
+      } else onNothingOutstanding();
       return;
     }
     await secureStep();
@@ -192,6 +232,37 @@ export function WelcomeFlow(): React.JSX.Element {
     }
   };
 
+  /**
+   * What a consumer sign-in buys, whether this screen made it or the console's sign-in page handed
+   * it over: a session goes to the next outstanding step, a challenge asks for the second factor
+   * the account already has.
+   */
+  const afterLogin = async (result: Exclude<InvitationLoginResult, { kind: 'error' }>): Promise<void> => {
+    setPassword('');
+    if (result.kind === 'session') {
+      await (token === undefined ? resume(result.accessToken) : startAcceptance(result.accessToken));
+      return;
+    }
+    const first = defaultFactor(result.challenge.factors);
+    if (first === undefined) {
+      setMessage(
+        'This account has no second factor this screen can use. Sign in through the Komtru app first.',
+      );
+      return;
+    }
+    await presentFactor(result.challenge, first);
+  };
+
+  // A handed-over sign-in is picked up once, on mount. `begun` survives the re-render that the
+  // first `setPhase` causes, so a flow already under way is never restarted from the top.
+  const begun = useRef(false);
+  useEffect(() => {
+    if (begin === undefined || begun.current) return;
+    begun.current = true;
+    void guarded(() => afterLogin(begin));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once for the session handed in
+  }, [begin]);
+
   const signIn = (event: React.FormEvent): Promise<void> => {
     event.preventDefault();
     return guarded(async () => {
@@ -204,19 +275,7 @@ export function WelcomeFlow(): React.JSX.Element {
         setMessage(result.message);
         return;
       }
-      setPassword('');
-      if (result.kind === 'session') {
-        await (token === undefined ? resume(result.accessToken) : startAcceptance(result.accessToken));
-        return;
-      }
-      const first = defaultFactor(result.challenge.factors);
-      if (first === undefined) {
-        setMessage(
-          'This account has no second factor this screen can use. Sign in through the Komtru app first.',
-        );
-        return;
-      }
-      await presentFactor(result.challenge, first);
+      await afterLogin(result);
     });
   };
 
@@ -295,7 +354,7 @@ export function WelcomeFlow(): React.JSX.Element {
 
       <div className="min-w-0">
         <h1 className="m-0 font-display text-[24px] leading-[1.15] font-semibold tracking-[-.01em]">
-          {phase.name === 'sign-in' || phase.name === 'code'
+          {phase.name === 'sign-in' || phase.name === 'code' || phase.name === 'resuming'
             ? 'Accept your invitation'
             : 'Secure your account'}
         </h1>
@@ -304,6 +363,12 @@ export function WelcomeFlow(): React.JSX.Element {
         </p>
 
         {message !== null && <Banner tone="risk">{message}</Banner>}
+
+        {phase.name === 'resuming' && message === null && (
+          <p className={`${PANEL} m-0 text-[12.5px] leading-[1.6] text-slate`}>
+            Checking what is left to finish…
+          </p>
+        )}
 
         {phase.name === 'sign-in' && ready && (
           <>
@@ -333,8 +398,8 @@ export function WelcomeFlow(): React.JSX.Element {
             </form>
             {token === undefined && (
               <p className="m-0 mt-[10px] text-[12px] leading-[1.6] text-slate">
-                Accepting your invitation uses the link that was emailed to you. If you have already accepted
-                and only need to finish setting up, signing in here is enough.
+                Signing in is enough: the link in your invitation email is a shortcut, not a requirement. Use
+                the account the invitation was sent to and we will pick up wherever you left off.
               </p>
             )}
           </>

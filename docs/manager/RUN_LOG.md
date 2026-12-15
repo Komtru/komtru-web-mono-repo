@@ -8,6 +8,29 @@ cost and to find work to resume.
 
 ### Answered by the owner, 2026-12-15
 
+**The console's sign-in page is where an admin finishes setting up. The emailed link is a
+shortcut, not a requirement.** Add someone as an admin, and they go to `staging-ops.komtru.com`,
+sign in, and are walked through whatever is left before the console opens.
+
+The obstacle was real and deliberate. A STAFF sign-in from someone with no live role or no second
+factor is `REJECTED` in the same words as a wrong password (`login.service.ts`, §17: nobody may
+learn from a sign-in which accounts are hardened). That is still true and was not touched. What
+changed is what the console does with the refusal: it retries the same credentials as a CONSUMER
+sign-in — the scope acceptance and enrolment need anyway — and if that account has an invitation
+outstanding, the setup steps run on the sign-in page itself.
+
+This discloses nothing new. The retry happens only after a password is proved, and a proved
+password already opens a consumer session at the consumer app without the console's help. An
+account with nothing outstanding has its session released and hears exactly what a wrong password
+hears.
+
+**One backend rule had to move with it.** Accepting an invitation required the emailed token, so a
+freshly added admin could not start from a sign-in at all. `invitationForUser` now finds the
+invitation by the signed-in account's own verified primary email when no token is given. That is
+consistent with the rule written at the top of `staff-invitation.service.ts` — _the token is not
+the credential; the verified inbox is_ — and acceptance still needs a fresh OTP delivered to that
+address. The token stays optional, so links already sent keep working.
+
 **The admin who asks for a dual-approval role grant may sign it themselves.** The two-person rule
 had a chicken and egg inside it: the three roles that need a second approver — `SUPER_ADMIN`,
 `FINANCE_ADMIN`, `COMPLIANCE_OFFICER` — are the roles that would _supply_ that second approver, so

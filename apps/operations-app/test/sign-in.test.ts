@@ -79,6 +79,9 @@ describe('submitPassword', () => {
     expect(await submitPassword({ identifier: 'a', password: 'b' }, fetchImpl)).toEqual({
       kind: 'error',
       message: 'That sign-in did not match. Check it and try again.',
+      // The screen needs the status to tell this from a rate limit: a 401 is the refusal an admin
+      // who has not finished setting up also gets, and is the one worth a second look.
+      status: 401,
     });
   });
 
