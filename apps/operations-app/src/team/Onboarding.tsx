@@ -27,7 +27,7 @@ const STEPS = ['Invited', 'Accepted', 'Role live'] as const;
  * done: it is the part this page cannot know, and the approvals notice below says when requests wait.
  */
 export function stepsDone(invitation: StaffInvitation): number {
-  return invitation.status === 'ACCEPTED' ? 2 : 1;
+  return invitation.status === 'CLAIMED' ? 2 : 1;
 }
 
 function Progress({ invitation }: { invitation: StaffInvitation }): React.JSX.Element {
@@ -115,7 +115,7 @@ function Invitations(): React.JSX.Element {
       render: (row) => (
         <>
           <Chip tone={invitationTone(row.status)}>{INVITATION_LABELS[row.status]}</Chip>
-          {row.status === 'ACCEPTED' && (
+          {row.status === 'CLAIMED' && (
             <div className="text-[11px] text-slate">
               Whether the role is live is not recorded here; a role that needs two people may still be in
               Approvals.

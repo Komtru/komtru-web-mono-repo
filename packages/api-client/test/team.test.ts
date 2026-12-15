@@ -11,6 +11,7 @@ import {
   rejectApproval,
   revealUserPii,
   revokeStaffRole,
+  STAFF_INVITATION_STATUSES,
   startImpersonation,
   stopImpersonation,
 } from '../src/team.js';
@@ -120,6 +121,37 @@ describe('the team and access endpoints', () => {
     const answer = await client.call(listStaffInvitations, { query: { reason: 'Team page' } });
     expect(answer.items[0]?.maskedDestination).toBe('a•••@komtru.com');
     expect(answer.total).toBe(1);
+  });
+
+  // The status the platform sets when someone accepts is CLAIMED (`invitation_status` in the
+  // identity schema). A client enum that said ACCEPTED instead rejected the whole page the moment
+  // one person had accepted, which is every real console after the first invitation is taken up.
+  it('read an invitation the platform reports as CLAIMED', async () => {
+    const { client } = clientFor({
+      items: [
+        {
+          id,
+          roleCode: 'SUPER_ADMIN',
+          maskedDestination: 'o•••@gmail.com',
+          status: 'CLAIMED',
+          invitedBy: id,
+          boundUserId: null,
+          claimedByUserId: id,
+          grantExpiresAt: null,
+          expiresAt: when,
+          createdAt: when,
+        },
+      ],
+      page: 1,
+      limit: 50,
+      total: 1,
+    });
+    const answer = await client.call(listStaffInvitations, { query: { reason: 'Team page' } });
+    expect(answer.items[0]?.status).toBe('CLAIMED');
+  });
+
+  it('offer exactly the four statuses the identity schema has', () => {
+    expect([...STAFF_INVITATION_STATUSES].sort()).toEqual(['CANCELLED', 'CLAIMED', 'EXPIRED', 'PENDING']);
   });
 
   it('carry the identity challenge to the approval of an MFA reset', async () => {
