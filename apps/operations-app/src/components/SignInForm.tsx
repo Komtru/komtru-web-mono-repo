@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import {
   defaultFactor,
+  messageFor,
   needsSend,
   safeNext,
   sendCode,
@@ -15,6 +16,8 @@ import {
   type Factor,
 } from '../auth/sign-in';
 import { appSpec } from '../app-config';
+import { invitationLogin, type InvitationLoginResult } from '../auth/invitation';
+import { WelcomeFlow } from './WelcomeFlow';
 
 const FACTOR_NAMES: Record<Factor['type'], string> = {
   TOTP: 'authenticator app',
@@ -35,6 +38,21 @@ export interface SignInFormProps {
  * Staff sign-in, in the two steps the platform has: a password buys a challenge, and only a second
  * factor opens a session. There is no way to skip the second step and no "remember me": a console
  * that shows people's personal and financial details asks every time.
+ *
+ * And the third thing it does, since 2026-12-15: finish an admin's setup rather than turn them away.
+ *
+ * The platform refuses a staff sign-in from someone with no live role or no second factor, in the
+ * same words as a wrong password, and on purpose — §17 says nobody may learn from a sign-in which
+ * accounts are hardened. That is right, and it left a new admin with nowhere to go: the one screen
+ * they were told to use is the one that cannot tell them why it said no.
+ *
+ * So a refusal is retried as a CONSUMER sign-in, which is what the acceptance and enrolment calls
+ * need anyway, and if that account has an invitation outstanding the setup steps run here. No
+ * emailed link, no second URL to find.
+ *
+ * This learns nothing it should not. The retry happens only after a password is proved, and a
+ * proved password already opens a consumer session at the consumer app without this screen's help.
+ * An account with nothing outstanding is released and told exactly what a wrong password is told.
  */
 export function SignInForm({ next, wrongScope = false }: SignInFormProps): React.JSX.Element {
   const router = useRouter();
@@ -47,6 +65,8 @@ export function SignInForm({ next, wrongScope = false }: SignInFormProps): React
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Set when a refused staff sign-in turned out to be an admin who has not finished setting up. */
+  const [setup, setSetup] = useState<Exclude<InvitationLoginResult, { kind: 'error' }> | null>(null);
 
   const present = async (chosen: Factor, token: string): Promise<void> => {
     setFactor(chosen);
@@ -64,6 +84,18 @@ export function SignInForm({ next, wrongScope = false }: SignInFormProps): React
     setMessage(null);
     const result = await submitPassword({ identifier: identifier.trim(), password });
     if (result.kind === 'error') {
+      // 401 is the one refusal worth a second look: it covers a wrong password AND an admin whose
+      // setup is unfinished, because the platform says the same thing to both. Anything else — a
+      // rate limit, a consumer account turned away by scope, the platform being down — is itself.
+      const outstanding =
+        result.status === 401
+          ? await invitationLogin({ identifier: identifier.trim(), password })
+          : undefined;
+      if (outstanding !== undefined && outstanding.kind !== 'error') {
+        setPassword('');
+        setSetup(outstanding);
+        return;
+      }
       setMessage(result.message);
     } else {
       // The password is not kept once it has bought a challenge.
@@ -108,6 +140,21 @@ export function SignInForm({ next, wrongScope = false }: SignInFormProps): React
 
   const others =
     challenge === null ? [] : usableFactors(challenge.factors).filter((f) => f.id !== factor?.id);
+
+  // Setting up takes over the screen. `onNothingOutstanding` is the way back: the account proved a
+  // password but has no invitation, so it hears what a wrong password hears and nothing more.
+  if (setup !== null) {
+    return (
+      <WelcomeFlow
+        begin={setup}
+        onNothingOutstanding={() => {
+          setSetup(null);
+          setBusy(false);
+          setMessage(messageFor(401, undefined));
+        }}
+      />
+    );
+  }
 
   return (
     <section

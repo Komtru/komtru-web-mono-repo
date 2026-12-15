@@ -377,22 +377,48 @@ type InvitationRow = typeof staffInvitations.$inferSelect;
  * primary email. Anything else is the same 404, so the token cannot be used to probe who an address
  * belongs to. Returns the canonical address, which the OTP is then bound to.
  */
+/**
+ * The invitation this signed-in person may accept, found by the token when there is one and by
+ * their own verified address when there is not.
+ *
+ * Both paths end at the same check, because the token was never the credential (rule 3 at the top
+ * of this file): what proves an invitation is yours is holding the account whose verified primary
+ * email IS the invited address, and then a fresh OTP delivered to it. A token adds a secret to the
+ * lookup; it adds nothing to the proof. So the address alone may open the lookup, and the owner
+ * asked that it do so on 2026-12-15: an admin added to the console signs in there and finishes,
+ * and an emailed link is a convenience rather than the only door.
+ *
+ * With no token, the newest live invitation for the address wins. An address can hold more than one
+ * — the unique index is per address AND role — and accepting one leaves the rest to be accepted on
+ * the next pass.
+ */
 async function invitationForUser(
   tx: Tx,
   deps: Pick<StaffInvitationDeps, 'hasher'>,
-  input: { userId: string; token: string; lock?: boolean },
+  input: { userId: string; token?: string | undefined; lock?: boolean },
 ): Promise<{ invitation: InvitationRow; canonical: string }> {
-  const query = tx
-    .select()
-    .from(staffInvitations)
-    .where(eq(staffInvitations.tokenHash, staffInvitationTokenHash(input.token)))
-    .limit(1);
-  const invitation = (await (input.lock === true ? query.for('update') : query))[0];
-  if (!invitation || !canAcceptStaffInvitation(invitation, new Date())) throw notFound();
-
   const email = (await primaryContacts(tx, input.userId)).email;
   if (!email?.verified) throw notFound();
   const canonical = normaliseEmail(email.address).emailNormal;
+
+  const rows = tx.select().from(staffInvitations);
+  const query =
+    input.token === undefined
+      ? rows
+          .where(
+            and(
+              eq(staffInvitations.destinationHash, staffInvitationDestinationHash(deps.hasher, canonical)),
+              eq(staffInvitations.status, 'PENDING'),
+            ),
+          )
+          .orderBy(desc(staffInvitations.createdAt))
+          .limit(1)
+      : rows.where(eq(staffInvitations.tokenHash, staffInvitationTokenHash(input.token))).limit(1);
+  const invitation = (await (input.lock === true ? query.for('update') : query))[0];
+  if (!invitation || !canAcceptStaffInvitation(invitation, new Date())) throw notFound();
+
+  // Redundant on the address path, which looked the row up by this very hash, and the whole proof
+  // on the token path. Kept unconditional so neither path can lose it to a later edit.
   const addressed = deps.hasher.matches(
     STAFF_INVITATION_DESTINATION_DOMAIN,
     canonical,
@@ -412,7 +438,7 @@ async function invitationForUser(
  */
 export async function startStaffInvitationAcceptance(
   deps: StaffInvitationDeps,
-  input: { userId: string; token: string; ip: string | null },
+  input: { userId: string; token?: string | undefined; ip: string | null },
 ): Promise<IssuedOtp> {
   return deps.db.transaction(async (tx) => {
     const { invitation, canonical } = await invitationForUser(tx, deps, input);
@@ -440,7 +466,7 @@ export type AcceptStaffInvitationResult =
 
 export interface AcceptStaffInvitationInput {
   userId: string;
-  token: string;
+  token?: string | undefined;
   challengeId: string;
   code: string;
   ip: string | null;

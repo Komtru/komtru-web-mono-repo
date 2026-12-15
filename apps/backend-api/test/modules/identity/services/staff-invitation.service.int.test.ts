@@ -65,12 +65,13 @@ describe.runIf(infraEnabled)('staff invitations (T-038)', () => {
     return match.code;
   };
 
-  const start = (member: Member, token: string) =>
+  /** `token` is optional throughout: undefined is the console's own path, with no emailed link. */
+  const start = (member: Member, token?: string) =>
     startStaffInvitationAcceptance(deps(), { userId: member.userId, token, ip: null });
 
   const accept = (
     member: Member,
-    token: string,
+    token: string | undefined,
     challengeId: string,
     code: string,
   ): Promise<AcceptStaffInvitationResult> =>
@@ -84,7 +85,7 @@ describe.runIf(infraEnabled)('staff invitations (T-038)', () => {
     });
 
   /** The whole happy path for an account whose email is the invited address. */
-  const acceptFully = async (member: Member, token: string) => {
+  const acceptFully = async (member: Member, token?: string) => {
     const issued = await start(member, token);
     return accept(member, token, issued.challengeId, await codeFor(issued.challengeId));
   };
@@ -291,6 +292,47 @@ describe.runIf(infraEnabled)('staff invitations (T-038)', () => {
       const { userId } = await seedUser(t.app());
       expect((await failure(start({ userId, email: '', nextOffset: 0 }, token))).status).toBe(404);
       expect(await liveRoles(stranger.userId)).toEqual([]);
+    });
+
+    // Owner ruling, 2026-12-15: an admin added to the console signs in there and finishes, so the
+    // emailed link stops being the only door. The token was never the credential (rule 3 at the top
+    // of the service) — the verified inbox is, and a fresh OTP to it still has to be entered.
+    it('accepts with no token at all, found by the invitee’s own verified address', async () => {
+      const admin = await superAdmin();
+      const person = await invitee();
+      const { invitationId } = await invite(admin, person.email);
+
+      const result = await acceptFully(person);
+
+      expect(result).toMatchObject({ outcome: 'GRANTED', roleCode: 'KYC_ANALYST' });
+      expect(await liveRoles(person.userId)).toEqual(['KYC_ANALYST']);
+      expect(await row(invitationId)).toMatchObject({
+        status: 'CLAIMED',
+        claimed_by_user_id: person.userId,
+      });
+    });
+
+    it('finds nothing without a token when the invitation is not for this address', async () => {
+      const admin = await superAdmin();
+      const owner = await invitee();
+      const stranger = await invitee();
+      await invite(admin, owner.email);
+
+      expect((await failure(start(stranger))).status).toBe(404);
+      expect(await liveRoles(stranger.userId)).toEqual([]);
+    });
+
+    it('will not find a cancelled or already-claimed invitation without a token', async () => {
+      const admin = await superAdmin();
+      const claimed = await invitee();
+      const cancelled = await invitee();
+      await invite(admin, claimed.email);
+      await acceptFully(claimed);
+      expect((await failure(start(claimed))).status).toBe(404);
+
+      const { invitationId } = await invite(admin, cancelled.email);
+      await cancelStaffInvitation(t.db(), { actor: actorOf(admin), invitationId, reason: REASON });
+      expect((await failure(start(cancelled))).status).toBe(404);
     });
 
     it('charges a wrong code against the challenge, and still grants on the right one', async () => {

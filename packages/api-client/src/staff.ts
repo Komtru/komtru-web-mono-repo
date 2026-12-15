@@ -34,7 +34,13 @@ export const getStaffMe = defineEndpoint({
   schema: { response: staffMeSchema },
 });
 
-const invitationToken = z.string().min(20).max(128);
+/**
+ * Optional: the emailed link carries one, and someone who signs in to the console to finish does
+ * not — the platform finds their invitation by their own verified address instead. The bounds are
+ * the caller's type, not a check this package runs: request bodies are serialised as given, and a
+ * token of the wrong shape is refused by the platform's own validation.
+ */
+const invitationToken = z.string().min(20).max(128).optional();
 
 export const myStaffInvitationSchema = z.object({
   id: z.uuid(),

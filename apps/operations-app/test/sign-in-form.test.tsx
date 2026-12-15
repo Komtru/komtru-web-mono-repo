@@ -141,4 +141,120 @@ describe('SignInForm', () => {
     render(<SignInForm wrongScope />);
     expect(screen.getByText(/not a team account/)).toBeDefined();
   });
+
+  // Owner ruling, 2026-12-15. The platform refuses a staff sign-in from an admin who has not
+  // finished setting up, in the same words as a wrong password — so this screen, and not an
+  // emailed link, is where they finish.
+  describe('an admin who has not finished setting up', () => {
+    const id = (n: number) => `0190b0a0-0000-7000-8000-${String(n).padStart(12, '0')}`;
+
+    let sent: { path: string; body: unknown }[];
+
+    /** `/api/auth/login` refuses; everything after it is the consumer-scope fallback. */
+    const routed = (extra: Record<string, () => Response> = {}) => {
+      sent = [];
+      vi.stubEnv('NEXT_PUBLIC_KOMTRU_APP_URL', 'https://ops.komtru.com');
+      vi.stubEnv('NEXT_PUBLIC_KOMTRU_API_URL', 'https://api.komtru.com/v1');
+      const routes: Record<string, () => Response> = {
+        'POST /api/auth/login': () => json({ code: 'UNAUTHENTICATED' }, 401),
+        'POST /api/invitation/sign-in': () => json({ accessToken: 'consumer-at' }),
+        'POST /api/invitation/release': () => json({ ok: true }),
+        'GET /v1/me/staff-invitations': () =>
+          json({
+            items: [
+              {
+                id: id(7),
+                roleCode: 'KYC_ANALYST',
+                status: 'CLAIMED',
+                expiresAt: '2026-12-20T09:00:00.000Z',
+              },
+            ],
+            page: 1,
+            limit: 20,
+            total: 1,
+          }),
+        'GET /v1/me/mfa/factors': () => json({ items: [], page: 1, limit: 50, total: 0 }),
+        'POST /v1/me/mfa/totp/enroll': () =>
+          json({ factorId: id(3), secret: 'JBSWY3DPEHPK3PXP', otpauthUri: 'otpauth://totp/Komtru' }),
+        ...extra,
+      };
+      fetchMock.mockImplementation((input, init) => {
+        const url = new URL(String(input), 'https://ops.komtru.com');
+        sent.push({
+          path: url.pathname,
+          body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined,
+        });
+        const route = routes[`${init?.method ?? 'GET'} ${url.pathname}`];
+        return Promise.resolve(route === undefined ? json({ title: 'Not found' }, 404) : route());
+      });
+    };
+
+    const paths = (): string[] => sent.map((call) => call.path);
+
+    const signIn = () => {
+      type('Email, phone or username', 'amina@komtru.com');
+      type('Password', 'correct horse');
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    };
+
+    it('puts them on the step they stopped at instead of turning them away', async () => {
+      routed();
+      const { container } = render(<SignInForm />);
+      signIn();
+
+      expect(await screen.findByRole('heading', { name: 'Secure your account' })).toBeDefined();
+      expect(screen.getByText('JBSWY3DPEHPK3PXP')).toBeDefined();
+      // No emailed link was needed, and the password is not left on the screen.
+      expect(container.querySelector('input[type="password"]')).toBeNull();
+      await expectNoAxeViolations(container);
+    });
+
+    it('accepts an invitation never opened, with no token in the body', async () => {
+      routed({
+        'GET /v1/me/staff-invitations': () =>
+          json({
+            items: [
+              {
+                id: id(7),
+                roleCode: 'KYC_ANALYST',
+                status: 'PENDING',
+                expiresAt: '2026-12-20T09:00:00.000Z',
+              },
+            ],
+            page: 1,
+            limit: 20,
+            total: 1,
+          }),
+        'POST /v1/me/staff-invitations/start': () =>
+          json({ challengeId: id(1), expiresAt: '2026-12-16T09:00:00.000Z' }),
+      });
+      render(<SignInForm />);
+      signIn();
+
+      expect(await screen.findByLabelText('6-digit code')).toBeDefined();
+      // The emailed token is what this person never had. The platform finds the invitation by the
+      // address their own session proves.
+      expect(sent.find((call) => call.path.endsWith('/staff-invitations/start'))?.body).toEqual({});
+    });
+
+    it('tells a consumer with the right password exactly what a wrong password hears', async () => {
+      routed({ 'GET /v1/me/staff-invitations': () => json({ items: [], page: 1, limit: 20, total: 0 }) });
+      render(<SignInForm />);
+      signIn();
+
+      expect(await screen.findByText('That sign-in did not match. Check it and try again.')).toBeDefined();
+      expect(screen.getByRole('heading', { name: 'Sign in' })).toBeDefined();
+      // The consumer session opened to ask the question does not outlive it.
+      expect(paths()).toContain('/api/invitation/release');
+    });
+
+    it('does not go looking when the refusal was not a 401', async () => {
+      routed({ 'POST /api/auth/login': () => json({ code: 'RATE_LIMITED' }, 429) });
+      render(<SignInForm />);
+      signIn();
+
+      expect(await screen.findByText('Too many attempts. Wait a minute and try again.')).toBeDefined();
+      expect(paths()).not.toContain('/api/invitation/sign-in');
+    });
+  });
 });
