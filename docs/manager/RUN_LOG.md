@@ -6,6 +6,28 @@ cost and to find work to resume.
 
 ## Waiting on the owner
 
+### Answered by the owner, 2026-12-15
+
+**A staff role may be granted before the grantee has a second factor.** `insertAssignment` carried
+a refusal marked _"Owner decision pending: a staff member with no second factor must not exist"_,
+and `acceptStaffInvitation` mirrored it so the invitation path would fail early. Both are gone.
+
+The block contradicted the platform design it cited. D2 C4 says granting an admin role to a user
+without MFA puts them in **forced setup**; it never said refuse the grant. The owner asked for the
+console's onboarding flow to stop demanding a second factor up front, and ruled the removal should
+reach every grant path — the Team & access grant screen and the break-glass bootstrap included —
+rather than carrying a flag that exempts onboarding alone.
+
+**What holds the line instead:** `login.service.ts`. A role-holder with no second factor is refused
+a STAFF session outright, indistinguishably from a wrong password, and enrols through the `/me`
+routes on a consumer session before coming back. The role can exist before the factor does; the
+console cannot open until both do. `staff-login.int.test.ts` is the regression test for that and
+was deliberately left untouched.
+
+Six backend tests pinned the old rule and were inverted; the onboarding flow now reuses a second
+factor the account already has instead of walking the person through a second authenticator app,
+and recovery codes do not count as one, matching `isSecondFactor`.
+
 ### Answered by the owner, 2026-12-13
 
 **F-033, the return track — Q10's default stands.** All five questions parked on 2026-11-29 are

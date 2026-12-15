@@ -27,7 +27,6 @@ import {
   identityStaffInvitationCancelledEvent,
   identityStaffInvitationCreatedEvent,
 } from '../domain/events.js';
-import { isSecondFactor } from '../domain/mfa/policy.js';
 import { validateRoleGrant } from '../domain/rbac/sod.js';
 import {
   STAFF_INVITATION_DESTINATION_DOMAIN,
@@ -46,7 +45,6 @@ import { users } from '../infrastructure/postgres/schema/users.js';
 import { openApproval } from './approval.service.js';
 import { AUDIT_ACTIONS, writeAudit } from './audit.service.js';
 import { findUserByVerifiedEmail, primaryContacts } from './contact.service.js';
-import { activeFactors } from './mfa.service.js';
 import {
   consumeOtp,
   findLiveChallenge,
@@ -515,12 +513,10 @@ async function grantFromInvitation(
       )
       .limit(1);
     if (pending.length > 0) throw conflict('A grant of that role is already awaiting approval');
-    // Fail now, not a day later inside the approval: a role cannot be granted to a person with no
-    // second factor, and an approver should not be asked to sign a grant that is bound to fail.
-    const factors = await activeFactors(tx, input.userId);
-    if (!factors.some((factor) => isSecondFactor(factor.factorType))) {
-      throw conflict('Enrol a second factor before a staff role can be granted');
-    }
+    // Nothing is checked about the invitee's second factor here. It used to be, to fail early for a
+    // grant that `insertAssignment` would refuse anyway; that refusal is gone (owner ruling
+    // 2026-12-15, D2 C4), and so is its mirror. Someone invited before they have a factor accepts,
+    // holds the role, and enrols before their first console sign-in will let them in.
     const opened = await openApproval(tx, {
       actor: inviter,
       action: 'ROLE_GRANT',
@@ -579,8 +575,8 @@ async function grantFromInvitation(
 /**
  * Called where `claimInvitationsForDestination` is: an EMAIL was just proven by `userId`. Every live
  * staff invitation addressed to it is BOUND to that account. That is a record and nothing more: no
- * role is granted, because a newly registered account has no second factor and the role needs one.
- * The invitee enrols MFA, then accepts with a fresh OTP.
+ * role is granted, because proving an address is not accepting an invitation. The invitee accepts
+ * with a fresh OTP, and that is what grants.
  */
 export async function bindStaffInvitationsForDestination(
   tx: Tx,
