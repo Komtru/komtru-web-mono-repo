@@ -120,7 +120,7 @@ describe('Onboarding progress (OP-29)', () => {
       'GET /admin/me': staff(permissions),
       [`GET ${INVITATIONS}`]: paged([
         invitation(1),
-        invitation(2, { status: 'ACCEPTED', roleCode: 'FINANCE_ADMIN' }),
+        invitation(2, { status: 'CLAIMED', roleCode: 'FINANCE_ADMIN' }),
         invitation(3, { status: 'EXPIRED' }),
       ]),
       [`GET ${APPROVALS}`]: paged([approval(1)]),
@@ -130,7 +130,7 @@ describe('Onboarding progress (OP-29)', () => {
   it('counts the steps an invitation has really passed', () => {
     expect(stepsDone(invitation(1))).toBe(1);
     // Acceptance is the last thing the invitation knows; whether the role is live it does not.
-    expect(stepsDone(invitation(1, { status: 'ACCEPTED' }))).toBe(2);
+    expect(stepsDone(invitation(1, { status: 'CLAIMED' }))).toBe(2);
     expect(stepsDone(invitation(1, { status: 'CANCELLED' }))).toBe(1);
   });
 

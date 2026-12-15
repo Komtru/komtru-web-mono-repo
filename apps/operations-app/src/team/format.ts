@@ -89,13 +89,14 @@ export function coverage(role: RoleCode, domain: string): { held: number; total:
 
 export const INVITATION_LABELS: Record<StaffInvitationStatus, string> = {
   PENDING: 'Waiting for them to accept',
-  ACCEPTED: 'Accepted',
+  // The platform's word is CLAIMED; a person reading the console says accepted.
+  CLAIMED: 'Accepted',
   CANCELLED: 'Cancelled',
   EXPIRED: 'Expired',
 };
 
 export const invitationTone = (status: StaffInvitationStatus): ChipTone =>
-  status === 'ACCEPTED'
+  status === 'CLAIMED'
     ? 'resolved'
     : status === 'PENDING'
       ? 'awaiting'

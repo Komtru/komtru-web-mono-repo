@@ -98,7 +98,12 @@ export const revokeStaffRole = defineEndpoint({
   },
 });
 
-export const STAFF_INVITATION_STATUSES = ['PENDING', 'ACCEPTED', 'CANCELLED', 'EXPIRED'] as const;
+/**
+ * `identity.invitation_status`, in the platform's own order. CLAIMED is what acceptance sets —
+ * there is no ACCEPTED — and a client enum that disagrees fails the whole page's response on the
+ * first person who has accepted.
+ */
+export const STAFF_INVITATION_STATUSES = ['PENDING', 'CLAIMED', 'EXPIRED', 'CANCELLED'] as const;
 export type StaffInvitationStatus = (typeof STAFF_INVITATION_STATUSES)[number];
 
 export const staffInvitationSchema = z.object({

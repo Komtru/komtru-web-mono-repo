@@ -100,7 +100,7 @@ describe('the words around the catalogue', () => {
   });
 
   it('colours an invitation by where it stands', () => {
-    expect(invitationTone('ACCEPTED')).toBe('resolved');
+    expect(invitationTone('CLAIMED')).toBe('resolved');
     expect(invitationTone('PENDING')).toBe('awaiting');
     expect(invitationTone('EXPIRED')).toBe('risk');
   });
