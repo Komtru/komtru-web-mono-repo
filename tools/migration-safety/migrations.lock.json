@@ -329,6 +329,11 @@
       "tag": "0065_session_impersonation",
       "when": 1796573221137,
       "sha256": "6a19a50cf62255764c3eccff07c453b752c5ca51d7d64052c13dd2320b9c6f26"
+    },
+    {
+      "tag": "0066_identity_self_approved_role_grant",
+      "when": 1797352054421,
+      "sha256": "dd793fce51ef5c2408f876253b7cb5ba70571eeff08ad56a1185a09ca14b0f9d"
     }
   ]
 }

@@ -41,8 +41,8 @@ export function RoleDetail({ slug }: { slug: string }): React.JSX.Element {
       <BackLink href={ROLES_HREF} label="Roles & privileges" />
       {role.requiresDualApproval && (
         <Banner tone="info" className="mb-[14px]">
-          Granting this role needs a second approver. The request waits in Approvals until a different person
-          approves it.
+          Granting this role needs a second approver. The request waits in Approvals until a permission holder
+          approves it — which may be whoever asked.
         </Banner>
       )}
       <div className="grid gap-[14px] lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:items-start">

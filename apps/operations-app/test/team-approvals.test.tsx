@@ -35,6 +35,7 @@ const OTHER = approval(1);
 const MINE = approval(2, { requestedBy: ME, action: 'MFA_RESET', reason: 'Lost their phone' });
 const AIMED_AT_ME = approval(3, { subjectUserId: ME });
 const MFA = approval(4, { action: 'MFA_RESET', reason: 'Lost their phone' });
+const MY_GRANT = approval(5, { requestedBy: ME, action: 'ROLE_GRANT' });
 
 const serve = (rows = [OTHER, MINE], extra: Record<string, unknown> = {}, permissions = ALL_TEAM) =>
   answerWith(api.call, {
@@ -53,6 +54,15 @@ describe('the platform’s two-person rule, as the screen mirrors it', () => {
     expect(approveBlock(AIMED_AT_ME, ME)).toMatch(/aimed at you/);
     expect(approveBlock(OTHER, ME)).toBeNull();
     expect(approveBlock(OTHER, undefined)).toBeNull();
+  });
+
+  // Owner ruling, 2026-12-15. The one request you may sign yourself, because the people who would
+  // be your second signature are onboarded by exactly this request.
+  it('lets you approve a role grant you asked for, but still not one aimed at you', () => {
+    expect(approveBlock(MY_GRANT, ME)).toBeNull();
+    expect(
+      approveBlock(approval(6, { requestedBy: ME, action: 'ROLE_GRANT', subjectUserId: ME }), ME),
+    ).toMatch(/aimed at you/);
   });
 
   it('lets you decline your own request (withdraw it) but not one aimed at you', () => {

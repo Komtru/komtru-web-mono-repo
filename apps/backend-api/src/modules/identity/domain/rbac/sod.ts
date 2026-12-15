@@ -167,10 +167,20 @@ const holds = (roles: readonly string[], permission: PermissionCode): boolean =>
   roles.some((role) => isKnownRole(role) && grantFor(role, permission) !== 'DENY');
 
 /**
- * Whether `proof` is a valid second signature on `permission` for an action the requester started on
- * `subjectUserId`: a different person from both, holding the permission, and having completed the
- * identity challenge where the action's registry entry asks for one.
+ * The permissions whose requester may sign their own request (owner ruling 2026-12-15). Granting a
+ * role is the one action whose approval cannot be bootstrapped: the people who would approve it are
+ * onboarded by it. Every other two-step action still takes two people — resetting someone's second
+ * factor or opening their documents is exactly what the second signature is for.
  */
+const SELF_APPROVABLE: ReadonlySet<PermissionCode> = new Set<PermissionCode>(['role.grant']);
+
+/**
+ * Whether `proof` is a valid second signature on `permission` for an action the requester started on
+ * `subjectUserId`: never the subject, holding the permission, and having completed the identity
+ * challenge where the action's registry entry asks for one. A different person from the requester
+ * too, except for the permissions in `SELF_APPROVABLE`.
+ */
+
 export function approvalSatisfies(input: {
   permission: PermissionCode;
   requesterUserId: string;
@@ -181,9 +191,11 @@ export function approvalSatisfies(input: {
   if (proof === undefined) return false;
   const action = twoStepActionFor(input.permission);
   const challengeRequired = action !== undefined && TWO_STEP_ACTIONS[action].identityChallenge;
+  const approverIsDistinct =
+    SELF_APPROVABLE.has(input.permission) || proof.approvedByUserId !== input.requesterUserId;
   return (
     (!challengeRequired || proof.identityChallengeConfirmed) &&
-    proof.approvedByUserId !== input.requesterUserId &&
+    approverIsDistinct &&
     proof.approvedByUserId !== input.subjectUserId &&
     holds(proof.approvedByRoles, input.permission)
   );
@@ -300,7 +312,14 @@ export function validateRoleGrant(input: RoleGrantInput): RoleGrantVerdict {
   if (!DUAL_APPROVAL_ROLES.includes(input.roleCode))
     return { ok: true, needsSecondApprover: false, expiresAt };
   if (input.approvedBy === undefined) return { ok: true, needsSecondApprover: true, expiresAt };
-  if (input.approvedBy === input.grantedBy || input.approvedBy === input.userId) {
+  // Owner ruling 2026-12-15: the approver may be the person who asked. A second signature is still
+  // demanded and still recorded — it is simply allowed to be the requester's own — because the
+  // team that would supply a second approver cannot be onboarded without one, and the roles that
+  // need approval are the roles that onboard them.
+  //
+  // What does not move: nobody signs off the role being handed to them. `SELF_GRANT` above already
+  // refuses granting to yourself, and this is the same rule from the other side.
+  if (input.approvedBy === input.userId) {
     return { ok: false, reason: 'APPROVER_NOT_DISTINCT' };
   }
   return { ok: true, needsSecondApprover: false, expiresAt };

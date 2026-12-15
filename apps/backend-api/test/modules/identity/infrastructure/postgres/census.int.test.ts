@@ -122,7 +122,6 @@ const CHECKS = [
   'admin_action_distinct_approver',
   'admin_action_self_approval',
   'admin_role_self_approval',
-  'admin_role_distinct_approver',
   'admin_role_no_self_grant',
   'phone_e164_format',
   'user_phones_change_state',

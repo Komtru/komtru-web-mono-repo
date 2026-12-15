@@ -196,9 +196,10 @@ export interface DecideResult {
 
 /**
  * Approves or rejects. Approving re-checks EVERYTHING at the moment of approval — the requester must
- * still hold the permission, the approver must be a different person from requester and subject who
- * holds it, and the identity challenge must be attested where the action calls for one — and then,
- * for an identity-owned action, performs it in the same transaction.
+ * still hold the permission, the approver must hold it too and must not be the subject, and the
+ * identity challenge must be attested where the action calls for one — and then, for an
+ * identity-owned action, performs it in the same transaction. For everything but a role grant the
+ * approver must also be someone other than the requester; see `SELF_APPROVABLE` in `rbac/sod`.
  */
 export async function decideApproval(deps: ApprovalDeps, input: DecideInput): Promise<DecideResult> {
   const { db } = deps;
@@ -262,7 +263,7 @@ export async function decideApproval(deps: ApprovalDeps, input: DecideInput): Pr
         throw forbidden(
           !requesterStillHolds
             ? 'The requester no longer holds the permission for this action'
-            : 'You cannot approve this: you must be a different person from the requester and the subject, hold the permission, and have completed the identity challenge where one is required',
+            : 'You cannot approve this: you must hold the permission, you cannot be its subject, and you must have completed the identity challenge where one is required. For anything but a role grant you must also be someone other than the requester',
         );
       }
 

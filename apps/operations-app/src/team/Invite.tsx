@@ -50,7 +50,7 @@ function RoleSummary({ role }: { role: RoleDefinition }): React.JSX.Element {
       <p className="mb-0 text-[11.5px] text-slate">
         {grantsOf(role.code).length} permissions in all.{' '}
         {role.requiresDualApproval
-          ? 'This role needs a second approver: when they accept, a different person must approve before it is granted.'
+          ? 'This role needs a second approver: when they accept, the request must be approved in Approvals before it is granted.'
           : 'This role is granted as soon as they accept.'}
       </p>
     </section>

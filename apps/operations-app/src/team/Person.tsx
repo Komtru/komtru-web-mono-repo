@@ -179,7 +179,7 @@ function GrantRole({ userId }: { userId: string }): React.JSX.Element {
           `${role.name}: ${role.description}`,
           `It carries ${String(grantsOf(role.code).length)} permissions.`,
           role.requiresDualApproval
-            ? 'This role needs a second approver: nothing is granted until a different person approves.'
+            ? 'This role needs a second approver: nothing is granted until someone approves the request, which may be you.'
             : 'This role takes effect as soon as you grant it.',
         ];
 
@@ -200,7 +200,7 @@ function GrantRole({ userId }: { userId: string }): React.JSX.Element {
       {...(advisory === undefined ? {} : { advisory, advisoryLabel: 'What this role is' })}
       actionsLabel="Give a staff role"
       policy={{ policy: 'Staff access', section: '12.3', note: 'dual approval where the role needs it' }}
-      footnote="Your reason is saved to the admin action log. Someone who needs a second approver is not given the role until it is approved."
+      footnote="Your reason is saved to the admin action log. A role that needs a second approver is not given until the request is approved in Approvals."
       actions={
         <>
           <Select
@@ -235,7 +235,8 @@ function GrantRole({ userId }: { userId: string }): React.JSX.Element {
               <Link href={APPROVALS_HREF} className="underline">
                 Approvals
               </Link>{' '}
-              until a different person approves it; it lapses on {dayLabel(outcome.expiresAt)}.
+              until a permission holder approves it — which may be you; it lapses on{' '}
+              {dayLabel(outcome.expiresAt)}.
             </Banner>
           )}
           <Failure error={run.error} what="give this role" />

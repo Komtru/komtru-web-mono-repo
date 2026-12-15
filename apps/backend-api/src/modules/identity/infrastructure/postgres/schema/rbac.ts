@@ -90,13 +90,9 @@ export const adminRoleAssignments = identity.table(
     revokeReason: text('revoke_reason'),
   },
   (table) => [
-    // Four eyes: neither the grantor nor the grantee may be the approver. M1 §5.7 names only the
-    // first two of these three; without the third the grantee signs off on their own elevation and
-    // the rule reduces to finding one admin willing to press grant.
-    check(
-      'admin_role_distinct_approver',
-      sql`${table.approvedBy} IS NULL OR ${table.approvedBy} <> ${table.grantedBy}`,
-    ),
+    // The grantee is never the approver. M1 §5.7 also asked that the grantor not be the approver,
+    // and migration 0066 dropped that one on the owner's ruling of 2026-12-15: the admins who would
+    // be the second signature can only be onboarded by the grant that was waiting on them.
     check('admin_role_no_self_grant', sql`${table.grantedBy} <> ${table.userId}`),
     check(
       'admin_role_self_approval',
@@ -114,7 +110,8 @@ export const adminRoleAssignments = identity.table(
 /**
  * Second approver for administrative *actions* — MFA reset, forced username change, large refunds.
  * Distinct from the role-grant approval above: holding the permission lets you request the action,
- * and a different holder must approve it (M1 §12.3 note 3).
+ * and a different holder must approve it (M1 §12.3 note 3) — a `ROLE_GRANT` excepted, which its own
+ * requester may sign.
  */
 export const adminActionApprovals = identity.table(
   'admin_action_approvals',
@@ -138,9 +135,10 @@ export const adminActionApprovals = identity.table(
     rejectionReason: text('rejection_reason'),
   },
   (table) => [
+    // Two people, except for a role grant — see `SELF_APPROVABLE` in `identity/domain/rbac/sod`.
     check(
       'admin_action_distinct_approver',
-      sql`${table.approvedBy} IS NULL OR ${table.approvedBy} <> ${table.requestedBy}`,
+      sql`${table.approvedBy} IS NULL OR ${table.approvedBy} <> ${table.requestedBy} OR ${table.action} = 'ROLE_GRANT'`,
     ),
     // The subject of an MFA reset or a forced username change is the last person who should approve it.
     check(

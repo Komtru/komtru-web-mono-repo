@@ -8,6 +8,30 @@ cost and to find work to resume.
 
 ### Answered by the owner, 2026-12-15
 
+**The admin who asks for a dual-approval role grant may sign it themselves.** The two-person rule
+had a chicken and egg inside it: the three roles that need a second approver — `SUPER_ADMIN`,
+`FINANCE_ADMIN`, `COMPLIANCE_OFFICER` — are the roles that would _supply_ that second approver, so
+a platform with one admin could never grow a second one. Staging had sat in exactly that state.
+
+The owner ruled self-approval on, **in production as well as staging**, rather than a staging-only
+flag: a flag that relaxes a money-adjacent rule in one environment and not the other is a rule
+nobody can reason about, and the bootstrap is no easier in production than it is here.
+
+**Scope: role grants only.** `approvalSatisfies` governs every two-step admin action; a new
+`SELF_APPROVABLE` set in `identity/domain/rbac/sod.ts` holds `role.grant` and nothing else. An MFA
+reset, a PII reveal and an impersonation still take two people, in the domain and in the database.
+
+**What does not move:** nobody signs off a grant or an action aimed at themselves, and nobody grants
+a role to themselves. `admin_role_self_approval`, `admin_action_self_approval` and
+`admin_role_no_self_grant` all stand.
+
+The rule lived in four places, not two. Besides `validateRoleGrant` and `approvalSatisfies`, two
+`CHECK` constraints from migration 0008 enforced it: migration 0066 drops
+`admin_role_distinct_approver` outright and narrows `admin_action_distinct_approver` to exempt
+`ROLE_GRANT`, so every other action keeps its database-level backstop. The console's own mirror of
+the rule (`approveBlock`) was relaxed the same way, or the button would have stayed disabled over a
+platform that would now have allowed the press.
+
 **A staff role may be granted before the grantee has a second factor.** `insertAssignment` carried
 a refusal marked _"Owner decision pending: a staff member with no second factor must not exist"_,
 and `acceptStaffInvitation` mirrored it so the invitation path would fail early. Both are gone.

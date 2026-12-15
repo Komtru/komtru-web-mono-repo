@@ -111,11 +111,19 @@ describe.runIf(infraEnabled)('identity credentials, capabilities and admin rbac'
     expect(await sqlState(addCapability(user, 'MERCHANT'))).toBe('23505');
   });
 
-  it('rejects an approver who is also the grantor', async () => {
+  // Migration 0066 dropped `admin_role_distinct_approver` on the owner's ruling of 2026-12-15: the
+  // admins who would be the second signature cannot be onboarded without one.
+  it('accepts an approver who is also the grantor', async () => {
     const [subject, admin] = [await insertUser(t.app()), await insertUser(t.app())];
     await addRole('OPERATIONS_ADMIN');
-    expect(await constraintName(grant(subject, 'OPERATIONS_ADMIN', admin, admin))).toBe(
-      'admin_role_distinct_approver',
+    expect(await constraintName(grant(subject, 'OPERATIONS_ADMIN', admin, admin))).toBe('no error');
+  });
+
+  it('still rejects an approver who is the grantee', async () => {
+    const [subject, admin] = [await insertUser(t.app()), await insertUser(t.app())];
+    await addRole('OPERATIONS_ADMIN');
+    expect(await constraintName(grant(subject, 'OPERATIONS_ADMIN', admin, subject))).toBe(
+      'admin_role_self_approval',
     );
   });
 

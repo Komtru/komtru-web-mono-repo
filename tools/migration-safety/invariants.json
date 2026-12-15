@@ -491,17 +491,12 @@
     {
       "table": "identity.admin_action_approvals",
       "name": "admin_action_distinct_approver",
-      "definition": "CHECK (((approved_by IS NULL) OR (approved_by <> requested_by)))"
+      "definition": "CHECK (((approved_by IS NULL) OR (approved_by <> requested_by) OR (action = 'ROLE_GRANT'::text)))"
     },
     {
       "table": "identity.admin_action_approvals",
       "name": "admin_action_self_approval",
       "definition": "CHECK (((approved_by IS NULL) OR (approved_by <> subject_user_id)))"
-    },
-    {
-      "table": "identity.admin_role_assignments",
-      "name": "admin_role_distinct_approver",
-      "definition": "CHECK (((approved_by IS NULL) OR (approved_by <> granted_by)))"
     },
     {
       "table": "identity.admin_role_assignments",

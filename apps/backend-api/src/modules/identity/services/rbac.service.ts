@@ -67,7 +67,7 @@ export type RefusalReason = DenyReason | 'SELF_GRANT' | 'APPROVER_NOT_DISTINCT';
 const DENIAL_DETAIL: Record<RefusalReason, string> = {
   STAFF_TARGET: 'Only a SUPER_ADMIN may do this to another staff member',
   SELF_GRANT: 'You cannot grant a role to yourself',
-  APPROVER_NOT_DISTINCT: 'The approver must be a different person from the granter and the grantee',
+  APPROVER_NOT_DISTINCT: 'The approver cannot be the person being given the role',
   PERMISSION_DENIED: 'You do not have permission to do that',
   CONDITION_NOT_MET: 'This needs a condition you have not met (an open ticket, a documented request)',
   APPROVAL_REQUIRED: 'This needs a second approver',
@@ -159,7 +159,7 @@ const grantRefusal = (reason: string): ApiError =>
         )
       : reason === 'SELF_GRANT'
         ? forbidden('You cannot grant a role to yourself')
-        : forbidden('The approver must be a different person from the granter and the grantee');
+        : forbidden('The approver cannot be the person being given the role');
 
 export interface InsertAssignmentInput {
   userId: string;
