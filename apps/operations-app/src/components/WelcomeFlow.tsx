@@ -6,6 +6,7 @@ import {
   createApiClient,
   createTokenStore,
   enrolTotp,
+  listFactors,
   startStaffAcceptance,
   type ApiClient,
 } from '@komtru/api-client';
@@ -31,7 +32,8 @@ type Phase =
   | { name: 'code'; challengeId: string }
   | { name: 'secure'; factorId: string; secret: string; otpauthUri: string }
   | { name: 'recovery'; codes: readonly string[] }
-  | { name: 'done' };
+  /** `reused`: the account already had a second factor, so nothing was set up here. */
+  | { name: 'done'; reused?: boolean };
 
 const PENDING = Symbol('pending');
 
@@ -222,6 +224,22 @@ export function WelcomeFlow(): React.JSX.Element {
       }
       if (result.status === 'PENDING_APPROVAL') setPendingApproval(result.roleCode);
       setCode('');
+
+      // Someone invited to the console is often already a Komtru user with two-step sign-in on.
+      // Theirs is the factor staff sign-in will ask for, so setting up a second authenticator app
+      // would be busywork. Recovery codes do not count, which is the platform's own rule
+      // (`isSecondFactor`): ten printed codes are the way back in when the phone is gone.
+      //
+      // A lookup that fails falls through to enrolment. It is a convenience, not a gate, and the
+      // platform is the one that decides whether a factor is good enough — the worst this costs is
+      // an authenticator app the person did not need, against a dead end on their first day.
+      const held = await api.current.call(listFactors, { query: {} }).catch(() => undefined);
+      if (held?.items.some((factor) => factor.type !== 'RECOVERY_CODE') === true) {
+        release();
+        setPhase({ name: 'done', reused: true });
+        return;
+      }
+
       const enrolled = await api.current.call(enrolTotp, {});
       setPhase({ name: 'secure', ...enrolled });
     });
@@ -423,9 +441,14 @@ export function WelcomeFlow(): React.JSX.Element {
 
         {phase.name === 'done' && (
           <div className={PANEL}>
-            <Banner tone="success" title="Two-step sign-in is on">
-              Your account is secured. Your access opens once the remaining steps are done and your team lead
-              signs you off.
+            <Banner
+              tone="success"
+              title={phase.reused === true ? 'Two-step sign-in is already on' : 'Two-step sign-in is on'}
+            >
+              {phase.reused === true
+                ? 'Your account already had it, so there was nothing to set up. '
+                : 'Your account is secured. '}
+              Your access opens once the remaining steps are done and your team lead signs you off.
             </Banner>
             <Button asChild className="w-auto px-[20px]">
               <a href={appSpec.signInPath}>Go to sign-in</a>

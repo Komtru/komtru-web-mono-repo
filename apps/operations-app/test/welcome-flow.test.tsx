@@ -31,6 +31,7 @@ beforeEach(() => {
       json({ challengeId: id(1), expiresAt: '2026-11-07T10:00:00.000Z' }),
     'POST /v1/me/staff-invitations/accept': () =>
       json({ status: 'GRANTED', roleCode: 'KYC_ANALYST', assignmentId: id(2) }),
+    'GET /v1/me/mfa/factors': () => json({ items: [], page: 1, limit: 50, total: 0 }),
     'POST /v1/me/mfa/totp/enroll': () =>
       json({
         factorId: id(3),
@@ -92,6 +93,15 @@ const signInAndAccept = async () => {
   await screen.findByRole('heading', { name: 'Secure your account' });
 };
 
+const factor = (type: string) => ({
+  id: id(5),
+  type,
+  label: 'Authenticator app',
+  isDefault: true,
+  createdAt: '2026-10-01T09:00:00.000Z',
+  lastUsedAt: null,
+});
+
 describe('WelcomeFlow', () => {
   it('draws the six steps with the first active, and the rest dimmed', async () => {
     const { container } = await flow();
@@ -116,6 +126,7 @@ describe('WelcomeFlow', () => {
       'POST /api/invitation/sign-in',
       'POST /v1/me/staff-invitations/start',
       'POST /v1/me/staff-invitations/accept',
+      'GET /v1/me/mfa/factors',
       'POST /v1/me/mfa/totp/enroll',
     ]);
     // The consumer token rides on the platform calls, and the token and code are what is sent.
@@ -143,6 +154,51 @@ describe('WelcomeFlow', () => {
     expect(await screen.findByText('Two-step sign-in is on')).toBeDefined();
     expect(screen.queryByText('aaaa-1111')).toBeNull();
     expect(screen.getByRole('link', { name: 'Go to sign-in' }).getAttribute('href')).toBe('/sign-in');
+  });
+
+  // Owner ruling 2026-12-15: someone invited to the console may already be a Komtru user with
+  // two-step sign-in on. Walking them through setting up a second authenticator app they do not
+  // need was the old flow's doing, not the platform's.
+  it('reuses the two-step sign-in the account already has, and sets nothing up', async () => {
+    routes['GET /v1/me/mfa/factors'] = () => json({ items: [factor('TOTP')], page: 1, limit: 50, total: 1 });
+    const { container } = await flow();
+    type('Email, phone or username', 'amina@komtru.com');
+    type('Password', 'correct horse');
+    fireEvent.click(screen.getByRole('button', { name: 'Send me a code' }));
+    await screen.findByLabelText('6-digit code');
+    type('6-digit code', '123456');
+    fireEvent.click(screen.getByRole('button', { name: 'Accept invitation' }));
+
+    expect(await screen.findByText('Two-step sign-in is already on')).toBeDefined();
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
+      'POST /api/invitation/sign-in',
+      'POST /v1/me/staff-invitations/start',
+      'POST /v1/me/staff-invitations/accept',
+      'GET /v1/me/mfa/factors',
+      'POST /api/invitation/release',
+    ]);
+    expect(screen.queryByLabelText('Enter the 6-digit code')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Go to sign-in' }).getAttribute('href')).toBe('/sign-in');
+    await expectNoAxeViolations(container);
+  });
+
+  // Ten printed codes are the way back in when the phone is gone, not a factor to sign in with —
+  // the platform's own rule (`isSecondFactor`). An account holding only those still needs one.
+  it('still sets up two-step sign-in for an account that holds only recovery codes', async () => {
+    routes['GET /v1/me/mfa/factors'] = () =>
+      json({ items: [factor('RECOVERY_CODE')], page: 1, limit: 50, total: 1 });
+    await flow();
+    await signInAndAccept();
+    expect(screen.getByText('JBSWY3DPEHPK3PXP')).toBeDefined();
+  });
+
+  // The lookup is a convenience, not a gate: if it cannot be made, the flow does what it always
+  // did. A second authenticator app is a nuisance; a dead end on a first day is worse.
+  it('sets up two-step sign-in when the account’s factors cannot be read', async () => {
+    routes['GET /v1/me/mfa/factors'] = () => json({ title: 'Nope' }, 500);
+    await flow();
+    await signInAndAccept();
+    expect(screen.getByText('JBSWY3DPEHPK3PXP')).toBeDefined();
   });
 
   it('says so when the role needs a second approver', async () => {

@@ -250,21 +250,25 @@ describe.runIf(infraEnabled)('admin hardening (T-037 review)', () => {
       expect(Number(rows[0]?.days)).toBeLessThanOrEqual(365);
     });
 
-    it('refuses a role for someone with no second factor', async () => {
+    // Owner ruling 2026-12-15: a grant no longer waits on the grantee's second factor. D2 C4 puts
+    // an admin without one into forced setup, and the staff sign-in gate is what holds the line —
+    // see 'refuses a staff member who has not enrolled a second factor' in staff-login.int.test.ts.
+    // The role exists; the console stays shut until they enrol.
+    it('grants a role to someone with no second factor, who still cannot open a console session', async () => {
       const root = await staff('SUPER_ADMIN');
       const bare = await seedMember(t, app);
       const response = await as(root.token).post(`/admin/users/${bare.userId}/roles`, {
         roleCode: 'KYC_ANALYST',
         reason: REASON,
       });
-      expect(response.status).toBe(409);
+      expect(response.status).toBe(201);
       expect(
         (
           await t
             .owner()
             .query(`SELECT 1 FROM identity.admin_role_assignments WHERE user_id = $1`, [bare.userId])
         ).rowCount,
-      ).toBe(0);
+      ).toBe(1);
     });
 
     it('allows two SUPER_ADMIN holders and refuses a third, even through approval', async () => {

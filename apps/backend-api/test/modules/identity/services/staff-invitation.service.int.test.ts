@@ -248,7 +248,7 @@ describe.runIf(infraEnabled)('staff invitations (T-038)', () => {
       expect((await failure(start(person, token))).status).toBe(404);
     });
 
-    it('binds an invitation to a new account on verification, and grants nothing until MFA exists', async () => {
+    it('binds an invitation to a new account on verification, and grants only on acceptance', async () => {
       const admin = await superAdmin();
       const email = 'newcomer@example.com';
       const { token, invitationId } = await invite(admin, email);
@@ -271,12 +271,12 @@ describe.runIf(infraEnabled)('staff invitations (T-038)', () => {
       expect(await liveRoles(userId)).toEqual([]);
       expect(await audits('STAFF_INVITATION_BOUND')).toHaveLength(1);
 
-      // A fresh account has no second factor, so the grant is refused (and the invitation survives).
+      // Binding is a record and nothing more: the role arrives on acceptance, which a fresh account
+      // with no second factor can now complete (owner ruling 2026-12-15).
       const result = await acceptFully(newcomer, token);
-      expect(result.outcome).toBe('REFUSED');
-      expect(result.outcome === 'REFUSED' && result.error.status).toBe(409);
-      expect(await liveRoles(userId)).toEqual([]);
-      expect((await row(invitationId))?.status).toBe('PENDING');
+      expect(result.outcome).toBe('GRANTED');
+      expect(await liveRoles(userId)).toEqual(['KYC_ANALYST']);
+      expect((await row(invitationId))?.status).toBe('CLAIMED');
     });
 
     it('answers 404 when the session user is not the address owner, and for a bad token', async () => {
@@ -339,7 +339,9 @@ describe.runIf(infraEnabled)('staff invitations (T-038)', () => {
       expect(await liveRoles(person.userId)).toEqual([]);
     });
 
-    it('refuses with 409 when the invitee has no second factor, spending the code but not the invitation', async () => {
+    // Owner ruling 2026-12-15: no second factor is no longer a refusal. The role is granted and
+    // the invitation is claimed; D2 C4's forced setup stands between them and a console session.
+    it('grants to an invitee with no second factor, spending the code and claiming the invitation', async () => {
       const admin = await superAdmin();
       const person = await invitee(false);
       const { token, invitationId } = await invite(admin, person.email);
@@ -348,10 +350,9 @@ describe.runIf(infraEnabled)('staff invitations (T-038)', () => {
 
       const result = await accept(person, token, issued.challengeId, code);
 
-      expect(result.outcome).toBe('REFUSED');
-      expect(result.outcome === 'REFUSED' && result.error.status).toBe(409);
-      expect(await liveRoles(person.userId)).toEqual([]);
-      expect((await row(invitationId))?.status).toBe('PENDING');
+      expect(result.outcome).toBe('GRANTED');
+      expect(await liveRoles(person.userId)).toEqual(['KYC_ANALYST']);
+      expect((await row(invitationId))?.status).toBe('CLAIMED');
       // The code was consumed: the refusal cannot be used to keep guessing or to retry for free.
       const { rows } = await t
         .owner()
@@ -425,10 +426,13 @@ describe.runIf(infraEnabled)('staff invitations (T-038)', () => {
       expect(await liveRoles(person.userId)).toEqual([]);
     });
 
+    // The refusal this used to provoke (no second factor) is gone; the DENIED audit path it covers
+    // is not, so it is driven by one that remains — a role the person already holds.
     it('records a DENIED audit row when the grant is refused', async () => {
       const admin = await superAdmin();
-      const person = await invitee(false);
+      const person = await invitee();
       const { token, invitationId } = await invite(admin, person.email);
+      await assignRole(t, person.userId, 'KYC_ANALYST');
 
       const result = await acceptFully(person, token);
 

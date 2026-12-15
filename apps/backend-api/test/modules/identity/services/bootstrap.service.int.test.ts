@@ -71,12 +71,18 @@ describe.runIf(infraEnabled)('bootstrapping the first SUPER_ADMINs', () => {
     await expect(run(c, { userIds: [c.b] })).rejects.toThrow(/already exists/);
   });
 
-  it('refuses a user with no second factor, a missing user and a non-ACTIVE one', async () => {
+  // Owner ruling 2026-12-15: the grant no longer waits on a second factor, and break-glass is held
+  // to the same rule as every other grant. The first SUPER_ADMIN can be created before they have
+  // enrolled; what they cannot do is open a console session until they have (`staff-login`).
+  it('elevates a user who has no second factor', async () => {
     const c = await cast();
     const bare = (await seedUser(t.app())).userId;
-    await expect(run(c, { userIds: [bare] })).rejects.toMatchObject({
-      detail: expect.stringMatching(/second factor/) as unknown,
-    });
+    const { assignmentIds } = await run(c, { userIds: [bare] });
+    expect(assignmentIds).toHaveLength(1);
+  });
+
+  it('refuses a missing user and a non-ACTIVE one', async () => {
+    const c = await cast();
     await expect(run(c, { userIds: ['0190a6e0-0000-7000-8000-000000000000'] })).rejects.toThrow(
       /No such user/,
     );

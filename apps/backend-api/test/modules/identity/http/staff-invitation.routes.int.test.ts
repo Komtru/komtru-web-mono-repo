@@ -271,7 +271,10 @@ describe.runIf(infraEnabled)('staff invitations over HTTP (T-038)', () => {
       expect(right.status).toBe(200);
     });
 
-    it('answers 409 when the invitee has no second factor', async () => {
+    // Owner ruling 2026-12-15: onboarding no longer demands a second factor up front. The invitee
+    // accepts, the role is granted, and D2 C4's forced setup is what stands between them and a
+    // console session — staff-login.int.test.ts holds that line.
+    it('accepts an invitee who has no second factor, and grants the role', async () => {
       const admin = await staff('SUPER_ADMIN');
       const bare = await seedMember(t, app);
       const login = await request(app)
@@ -289,8 +292,8 @@ describe.runIf(infraEnabled)('staff invitations over HTTP (T-038)', () => {
         code: await codeFor(challengeId),
       });
 
-      expect(response.status).toBe(409);
-      expect(await liveRoles(bare.userId)).toEqual([]);
+      expect(response.status).toBe(200);
+      expect(await liveRoles(bare.userId)).toEqual(['KYC_ANALYST']);
     });
 
     it('opens a ROLE_GRANT approval for FINANCE_ADMIN, and a second SUPER_ADMIN executes it', async () => {

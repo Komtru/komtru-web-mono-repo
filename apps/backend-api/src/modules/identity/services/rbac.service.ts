@@ -9,7 +9,6 @@ import type { Db } from '../../../db/index.js';
 import { ApiError } from '../../../platform/errors.js';
 import { publish, type Tx } from '../../../platform/events/publish.js';
 import { identityAdminRoleGrantedEvent, identityAdminRoleRevokedEvent } from '../domain/events.js';
-import { isSecondFactor } from '../domain/mfa/policy.js';
 import { isKnownRole } from '../domain/rbac/catalog.js';
 import {
   DUAL_APPROVAL_ROLES,
@@ -23,7 +22,6 @@ import { adminRoleAssignments, roles } from '../infrastructure/postgres/schema/r
 import { sessions } from '../infrastructure/postgres/schema/sessions.js';
 import { users } from '../infrastructure/postgres/schema/users.js';
 import { AUDIT_ACTIONS, writeAudit } from './audit.service.js';
-import { activeFactors } from './mfa.service.js';
 
 /** The caller of an admin endpoint, as `resolvePrincipal` re-read it from the database this request. */
 export interface StaffActor {
@@ -191,12 +189,12 @@ export async function insertAssignment(tx: Tx, input: InsertAssignmentInput): Pr
   // Always time-boxed (C6): an absent expiry became the longest allowed one in the verdict.
   const expiresAt = verdict.expiresAt;
 
-  // Owner decision pending: a staff member with no second factor must not exist, so the grant itself
-  // is refused rather than leaving a role that cannot sign in. The same function writes every grant,
-  // so the approval path and the break-glass script are held to it too.
-  if (!(await activeFactors(tx, input.userId)).some((factor) => isSecondFactor(factor.factorType))) {
-    throw conflict('Enrol a second factor before a staff role can be granted');
-  }
+  // Owner ruling 2026-12-15: a grant does not wait on the grantee's second factor. D2 C4 is the
+  // rule — granting an admin role to someone without one puts them in forced setup, it does not
+  // refuse the grant. What makes that safe is the staff sign-in gate (`login.service.ts`): a
+  // role-holder with no second factor is refused a STAFF session outright, enrols through the `/me`
+  // routes on a consumer session, and comes back. So the role can exist before the factor does; the
+  // console cannot open until both do.
 
   if (input.roleCode === 'SUPER_ADMIN') {
     // Two writers can both read "one holder" and both insert. The lock serialises them for the life
