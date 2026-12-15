@@ -2,8 +2,9 @@
 //
 //   * its Idempotency-Key is minted once and sent on every attempt, with the same body, so the
 //     server's idempotency gate replays the first result instead of acting twice;
-//   * a 401 buys exactly one refresh-and-retry, and the refresh is single-flight across every call
-//     in the process, so twenty requests that all 401 together produce one refresh;
+//   * a call that needs a session and holds no token refreshes before it is sent, and one that
+//     still 401s buys exactly one refresh-and-retry; the refresh is single-flight across every
+//     call in the process, so twenty requests that all want a token produce one refresh;
 //   * everything else a repeat can fix goes through the retry policy, which only ever retries a
 //     mutation that carries a key.
 import type { TokenStore } from './auth/session.js';

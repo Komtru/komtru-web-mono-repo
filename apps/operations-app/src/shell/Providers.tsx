@@ -14,9 +14,10 @@ import { CACHE_MAX_AGE_MS, createOpsPersister, shouldPersistQuery } from './pers
  * for an app: what a session ending looks like. Here it is the sign-in screen.
  *
  * The session is `null` at first paint on purpose. The refresh cookie is scoped to `/api/auth`, so
- * a page cannot read it; the first API call goes out without a token, gets its 401, and the client
- * refreshes through the same-origin route handler and retries. A console that needs the person's
- * permissions waits for that, which is why `<ConsoleFrame>` draws an empty sidebar until it lands.
+ * a page cannot read it; the first call that needs a session refreshes through the same-origin
+ * route handler before it goes out, and every query of that first batch waits on the one refresh.
+ * A console that needs the person's permissions waits for it too, which is why `<ConsoleFrame>`
+ * draws an empty sidebar until it lands.
  */
 export function Providers({ children }: { children: React.ReactNode }): React.JSX.Element {
   const router = useRouter();
