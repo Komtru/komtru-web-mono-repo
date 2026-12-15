@@ -97,11 +97,7 @@
       "compositePrimaryKeys": {
         "idempotency_keys_scope_key_actor_pk": {
           "name": "idempotency_keys_scope_key_actor_pk",
-          "columns": [
-            "scope",
-            "key",
-            "actor"
-          ]
+          "columns": ["scope", "key", "actor"]
         }
       },
       "uniqueConstraints": {},
@@ -241,9 +237,7 @@
         "outbox_event_id_unique": {
           "name": "outbox_event_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "event_id"
-          ]
+          "columns": ["event_id"]
         }
       },
       "policies": {},
@@ -295,10 +289,7 @@
       "compositePrimaryKeys": {
         "processed_events_event_id_subscriber_pk": {
           "name": "processed_events_event_id_subscriber_pk",
-          "columns": [
-            "event_id",
-            "subscriber"
-          ]
+          "columns": ["event_id", "subscriber"]
         }
       },
       "uniqueConstraints": {},
@@ -1096,12 +1087,8 @@
           "tableFrom": "case_decisions",
           "tableTo": "cases",
           "schemaTo": "cases",
-          "columnsFrom": [
-            "case_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["case_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1229,12 +1216,8 @@
           "tableFrom": "case_evidence_requests",
           "tableTo": "cases",
           "schemaTo": "cases",
-          "columnsFrom": [
-            "case_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["case_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1332,12 +1315,8 @@
           "tableFrom": "case_trail",
           "tableTo": "cases",
           "schemaTo": "cases",
-          "columnsFrom": [
-            "case_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["case_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1552,10 +1531,7 @@
       "compositePrimaryKeys": {
         "platform_settings_namespace_key_pk": {
           "name": "platform_settings_namespace_key_pk",
-          "columns": [
-            "namespace",
-            "key"
-          ]
+          "columns": ["namespace", "key"]
         }
       },
       "uniqueConstraints": {},
@@ -1753,12 +1729,8 @@
           "tableFrom": "trade_standards",
           "tableTo": "trade_categories",
           "schemaTo": "config",
-          "columnsFrom": [
-            "category_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["category_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1888,12 +1860,8 @@
           "tableFrom": "dispute_decision_log",
           "tableTo": "dispute_cases",
           "schemaTo": "disputes",
-          "columnsFrom": [
-            "dispute_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["dispute_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2428,12 +2396,8 @@
           "tableFrom": "dispute_evidence",
           "tableTo": "dispute_cases",
           "schemaTo": "disputes",
-          "columnsFrom": [
-            "dispute_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["dispute_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2582,12 +2546,8 @@
           "tableFrom": "dispute_mediation_proposals",
           "tableTo": "dispute_cases",
           "schemaTo": "disputes",
-          "columnsFrom": [
-            "dispute_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["dispute_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2699,12 +2659,8 @@
           "tableFrom": "dispute_status_changes",
           "tableTo": "dispute_cases",
           "schemaTo": "disputes",
-          "columnsFrom": [
-            "dispute_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["dispute_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2848,23 +2804,17 @@
         "storage_accounts_label_unique": {
           "name": "storage_accounts_label_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "label"
-          ]
+          "columns": ["label"]
         },
         "storage_accounts_cloud_name_unique": {
           "name": "storage_accounts_cloud_name_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "cloud_name"
-          ]
+          "columns": ["cloud_name"]
         },
         "storage_accounts_credential_env_prefix_unique": {
           "name": "storage_accounts_credential_env_prefix_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "credential_env_prefix"
-          ]
+          "columns": ["credential_env_prefix"]
         }
       },
       "policies": {},
@@ -2908,12 +2858,8 @@
           "tableFrom": "storage_pool_rotation",
           "tableTo": "storage_accounts",
           "schemaTo": "files",
-          "columnsFrom": [
-            "last_account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["last_account_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3041,12 +2987,8 @@
           "tableFrom": "file_access_grants",
           "tableTo": "file_records",
           "schemaTo": "files",
-          "columnsFrom": [
-            "file_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["file_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3139,12 +3081,8 @@
           "tableFrom": "file_access_log",
           "tableTo": "file_records",
           "schemaTo": "files",
-          "columnsFrom": [
-            "file_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["file_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3361,12 +3299,8 @@
           "tableFrom": "file_records",
           "tableTo": "storage_accounts",
           "schemaTo": "files",
-          "columnsFrom": [
-            "storage_account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["storage_account_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3510,12 +3444,8 @@
           "tableFrom": "cities",
           "tableTo": "states",
           "schemaTo": "geo",
-          "columnsFrom": [
-            "state_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["state_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3689,12 +3619,8 @@
           "tableFrom": "city_requests",
           "tableTo": "states",
           "schemaTo": "geo",
-          "columnsFrom": [
-            "state_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["state_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3703,12 +3629,8 @@
           "tableFrom": "city_requests",
           "tableTo": "cities",
           "schemaTo": "geo",
-          "columnsFrom": [
-            "resolved_city_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["resolved_city_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3949,12 +3871,8 @@
           "tableFrom": "user_addresses",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -4300,12 +4218,8 @@
           "tableFrom": "user_emails",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -4493,12 +4407,8 @@
           "tableFrom": "user_phones",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -4695,12 +4605,8 @@
           "tableFrom": "social_identities",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -4789,12 +4695,8 @@
           "tableFrom": "user_credentials",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -4879,12 +4781,8 @@
           "tableFrom": "user_profiles",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -5186,23 +5084,17 @@
         "users_public_id_unique": {
           "name": "users_public_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "public_id"
-          ]
+          "columns": ["public_id"]
         },
         "users_username_unique": {
           "name": "users_username_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "username"
-          ]
+          "columns": ["username"]
         },
         "users_username_skeleton_unique": {
           "name": "users_username_skeleton_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "username_skeleton"
-          ]
+          "columns": ["username_skeleton"]
         }
       },
       "policies": {},
@@ -5333,12 +5225,8 @@
           "tableFrom": "admin_action_approvals",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "subject_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["subject_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -5347,12 +5235,8 @@
           "tableFrom": "admin_action_approvals",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "requested_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["requested_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5361,12 +5245,8 @@
           "tableFrom": "admin_action_approvals",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "approved_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["approved_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -5505,12 +5385,8 @@
           "tableFrom": "admin_role_assignments",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -5519,12 +5395,8 @@
           "tableFrom": "admin_role_assignments",
           "tableTo": "roles",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "role_code"
-          ],
-          "columnsTo": [
-            "code"
-          ],
+          "columnsFrom": ["role_code"],
+          "columnsTo": ["code"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5533,12 +5405,8 @@
           "tableFrom": "admin_role_assignments",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "granted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["granted_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5547,12 +5415,8 @@
           "tableFrom": "admin_role_assignments",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "approved_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["approved_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5561,12 +5425,8 @@
           "tableFrom": "admin_role_assignments",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "revoked_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["revoked_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -5661,12 +5521,8 @@
           "tableFrom": "role_permissions",
           "tableTo": "roles",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "role_code"
-          ],
-          "columnsTo": [
-            "code"
-          ],
+          "columnsFrom": ["role_code"],
+          "columnsTo": ["code"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -5675,12 +5531,8 @@
           "tableFrom": "role_permissions",
           "tableTo": "permissions",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "permission_code"
-          ],
-          "columnsTo": [
-            "code"
-          ],
+          "columnsFrom": ["permission_code"],
+          "columnsTo": ["code"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -5688,10 +5540,7 @@
       "compositePrimaryKeys": {
         "role_permissions_role_code_permission_code_pk": {
           "name": "role_permissions_role_code_permission_code_pk",
-          "columns": [
-            "role_code",
-            "permission_code"
-          ]
+          "columns": ["role_code", "permission_code"]
         }
       },
       "uniqueConstraints": {},
@@ -5851,12 +5700,8 @@
           "tableFrom": "user_capabilities",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -5865,12 +5710,8 @@
           "tableFrom": "user_capabilities",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "granted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["granted_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -6032,12 +5873,8 @@
           "tableFrom": "account_recovery_requests",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -6046,12 +5883,8 @@
           "tableFrom": "account_recovery_requests",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "reviewed_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["reviewed_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6060,12 +5893,8 @@
           "tableFrom": "account_recovery_requests",
           "tableTo": "devices",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "requested_device_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["requested_device_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -6213,12 +6042,8 @@
           "tableFrom": "devices",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -6352,12 +6177,8 @@
           "tableFrom": "mfa_factors",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -6366,12 +6187,8 @@
           "tableFrom": "mfa_factors",
           "tableTo": "user_phones",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "phone_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["phone_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -6510,12 +6327,8 @@
           "tableFrom": "otp_challenges",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -6615,12 +6428,8 @@
           "tableFrom": "passkey_credentials",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -6630,9 +6439,7 @@
         "passkey_credentials_credential_id_unique": {
           "name": "passkey_credentials_credential_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "credential_id"
-          ]
+          "columns": ["credential_id"]
         }
       },
       "policies": {},
@@ -6818,12 +6625,8 @@
           "tableFrom": "sessions",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -6832,12 +6635,8 @@
           "tableFrom": "sessions",
           "tableTo": "devices",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "device_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["device_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -6846,12 +6645,8 @@
           "tableFrom": "sessions",
           "tableTo": "sessions",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "parent_session_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["parent_session_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6860,12 +6655,8 @@
           "tableFrom": "sessions",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "impersonated_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["impersonated_by_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -7027,12 +6818,8 @@
           "tableFrom": "username_history",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -7041,12 +6828,8 @@
           "tableFrom": "username_history",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "changed_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["changed_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -7196,12 +6979,8 @@
           "tableFrom": "party_invitations",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "inviter_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["inviter_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -7210,12 +6989,8 @@
           "tableFrom": "party_invitations",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "claimed_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["claimed_by_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -7225,9 +7000,7 @@
         "party_invitations_token_hash_unique": {
           "name": "party_invitations_token_hash_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "token_hash"
-          ]
+          "columns": ["token_hash"]
         }
       },
       "policies": {},
@@ -7428,12 +7201,8 @@
           "tableFrom": "staff_invitations",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "invited_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["invited_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7442,12 +7211,8 @@
           "tableFrom": "staff_invitations",
           "tableTo": "roles",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "role_code"
-          ],
-          "columnsTo": [
-            "code"
-          ],
+          "columnsFrom": ["role_code"],
+          "columnsTo": ["code"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7456,12 +7221,8 @@
           "tableFrom": "staff_invitations",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "bound_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["bound_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7470,12 +7231,8 @@
           "tableFrom": "staff_invitations",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "claimed_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["claimed_by_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7484,12 +7241,8 @@
           "tableFrom": "staff_invitations",
           "tableTo": "users",
           "schemaTo": "identity",
-          "columnsFrom": [
-            "cancelled_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["cancelled_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -7499,9 +7252,7 @@
         "staff_invitations_token_hash_unique": {
           "name": "staff_invitations_token_hash_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "token_hash"
-          ]
+          "columns": ["token_hash"]
         }
       },
       "policies": {},
@@ -7711,12 +7462,8 @@
           "tableFrom": "ledger_entries",
           "tableTo": "ledger_journal_entries",
           "schemaTo": "ledger",
-          "columnsFrom": [
-            "journal_entry_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["journal_entry_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7725,12 +7472,8 @@
           "tableFrom": "ledger_entries",
           "tableTo": "ledger_accounts",
           "schemaTo": "ledger",
-          "columnsFrom": [
-            "account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["account_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -7866,9 +7609,7 @@
         "ledger_journal_entries_idempotency_key_unique": {
           "name": "ledger_journal_entries_idempotency_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "idempotency_key"
-          ]
+          "columns": ["idempotency_key"]
         }
       },
       "policies": {},
@@ -8149,12 +7890,8 @@
           "tableFrom": "payment_attempts",
           "tableTo": "ledger_journal_entries",
           "schemaTo": "ledger",
-          "columnsFrom": [
-            "journal_entry_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["journal_entry_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -8164,9 +7901,7 @@
         "payment_attempts_reference_unique": {
           "name": "payment_attempts_reference_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "reference"
-          ]
+          "columns": ["reference"]
         }
       },
       "policies": {},
@@ -8964,12 +8699,8 @@
           "tableFrom": "payouts",
           "tableTo": "payout_accounts",
           "schemaTo": "ledger",
-          "columnsFrom": [
-            "payout_account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["payout_account_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8978,12 +8709,8 @@
           "tableFrom": "payouts",
           "tableTo": "ledger_journal_entries",
           "schemaTo": "ledger",
-          "columnsFrom": [
-            "source_journal_entry_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["source_journal_entry_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8992,12 +8719,8 @@
           "tableFrom": "payouts",
           "tableTo": "ledger_journal_entries",
           "schemaTo": "ledger",
-          "columnsFrom": [
-            "initiated_journal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["initiated_journal_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9006,12 +8729,8 @@
           "tableFrom": "payouts",
           "tableTo": "ledger_journal_entries",
           "schemaTo": "ledger",
-          "columnsFrom": [
-            "settled_journal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["settled_journal_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9020,12 +8739,8 @@
           "tableFrom": "payouts",
           "tableTo": "ledger_journal_entries",
           "schemaTo": "ledger",
-          "columnsFrom": [
-            "reversed_journal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["reversed_journal_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -9035,16 +8750,12 @@
         "payouts_reference_unique": {
           "name": "payouts_reference_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "reference"
-          ]
+          "columns": ["reference"]
         },
         "payouts_sweep_key_unique": {
           "name": "payouts_sweep_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "sweep_key"
-          ]
+          "columns": ["sweep_key"]
         }
       },
       "policies": {},
@@ -9392,12 +9103,8 @@
           "tableFrom": "refunds",
           "tableTo": "payment_attempts",
           "schemaTo": "ledger",
-          "columnsFrom": [
-            "payment_attempt_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["payment_attempt_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9406,12 +9113,8 @@
           "tableFrom": "refunds",
           "tableTo": "ledger_journal_entries",
           "schemaTo": "ledger",
-          "columnsFrom": [
-            "decision_journal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["decision_journal_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9420,12 +9123,8 @@
           "tableFrom": "refunds",
           "tableTo": "ledger_journal_entries",
           "schemaTo": "ledger",
-          "columnsFrom": [
-            "failed_journal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["failed_journal_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -9435,9 +9134,7 @@
         "refunds_reference_unique": {
           "name": "refunds_reference_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "reference"
-          ]
+          "columns": ["reference"]
         }
       },
       "policies": {},
@@ -9704,12 +9401,8 @@
           "tableFrom": "logistics_company_members",
           "tableTo": "logistics_companies",
           "schemaTo": "logistics",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -9894,12 +9587,8 @@
           "tableFrom": "logistics_member_invitations",
           "tableTo": "logistics_companies",
           "schemaTo": "logistics",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -9908,12 +9597,8 @@
           "tableFrom": "logistics_member_invitations",
           "tableTo": "logistics_company_members",
           "schemaTo": "logistics",
-          "columnsFrom": [
-            "member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["member_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -10004,12 +9689,8 @@
           "tableFrom": "logistics_package_status_events",
           "tableTo": "logistics_packages",
           "schemaTo": "logistics",
-          "columnsFrom": [
-            "package_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["package_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -10171,12 +9852,8 @@
           "tableFrom": "logistics_packages",
           "tableTo": "logistics_companies",
           "schemaTo": "logistics",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -10261,12 +9938,8 @@
           "tableFrom": "merchant_application_documents",
           "tableTo": "merchant_applications",
           "schemaTo": "merchant",
-          "columnsFrom": [
-            "application_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["application_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -10376,12 +10049,8 @@
           "tableFrom": "merchant_application_events",
           "tableTo": "merchant_applications",
           "schemaTo": "merchant",
-          "columnsFrom": [
-            "application_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["application_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -10683,12 +10352,8 @@
           "tableFrom": "merchant_badges",
           "tableTo": "merchant_profiles",
           "schemaTo": "merchant",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "user_id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["user_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -10798,12 +10463,8 @@
           "tableFrom": "merchant_profiles",
           "tableTo": "merchant_applications",
           "schemaTo": "merchant",
-          "columnsFrom": [
-            "application_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["application_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -11116,12 +10777,8 @@
           "tableFrom": "notification_delivery_attempts",
           "tableTo": "notifications",
           "schemaTo": "notify",
-          "columnsFrom": [
-            "notification_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["notification_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -11411,11 +11068,7 @@
       "compositePrimaryKeys": {
         "notification_preferences_user_id_category_channel_pk": {
           "name": "notification_preferences_user_id_category_channel_pk",
-          "columns": [
-            "user_id",
-            "category",
-            "channel"
-          ]
+          "columns": ["user_id", "category", "channel"]
         }
       },
       "uniqueConstraints": {},
@@ -11459,11 +11112,7 @@
       "compositePrimaryKeys": {
         "notification_rate_limits_user_id_channel_window_started_at_pk": {
           "name": "notification_rate_limits_user_id_channel_window_started_at_pk",
-          "columns": [
-            "user_id",
-            "channel",
-            "window_started_at"
-          ]
+          "columns": ["user_id", "channel", "window_started_at"]
         }
       },
       "uniqueConstraints": {},
@@ -11676,12 +11325,8 @@
           "tableFrom": "park_hub_agents",
           "tableTo": "park_hubs",
           "schemaTo": "park",
-          "columnsFrom": [
-            "hub_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["hub_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -11788,12 +11433,8 @@
           "tableFrom": "park_application_documents",
           "tableTo": "park_hub_applications",
           "schemaTo": "park",
-          "columnsFrom": [
-            "application_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["application_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -11908,12 +11549,8 @@
           "tableFrom": "park_application_events",
           "tableTo": "park_hub_applications",
           "schemaTo": "park",
-          "columnsFrom": [
-            "application_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["application_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -12210,12 +11847,8 @@
           "tableFrom": "park_hub_applications",
           "tableTo": "park_hubs",
           "schemaTo": "park",
-          "columnsFrom": [
-            "hub_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["hub_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -12322,12 +11955,8 @@
           "tableFrom": "park_hub_events",
           "tableTo": "park_hubs",
           "schemaTo": "park",
-          "columnsFrom": [
-            "hub_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["hub_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -12657,12 +12286,8 @@
           "tableFrom": "park_custody_events",
           "tableTo": "park_parcels",
           "schemaTo": "park",
-          "columnsFrom": [
-            "parcel_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["parcel_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -12671,12 +12296,8 @@
           "tableFrom": "park_custody_events",
           "tableTo": "park_hubs",
           "schemaTo": "park",
-          "columnsFrom": [
-            "hub_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["hub_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -12685,12 +12306,8 @@
           "tableFrom": "park_custody_events",
           "tableTo": "park_hub_agents",
           "schemaTo": "park",
-          "columnsFrom": [
-            "actor_agent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["actor_agent_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -12807,12 +12424,8 @@
           "tableFrom": "park_handover_pins",
           "tableTo": "park_parcels",
           "schemaTo": "park",
-          "columnsFrom": [
-            "parcel_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["parcel_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -12976,12 +12589,8 @@
           "tableFrom": "park_parcels",
           "tableTo": "park_hubs",
           "schemaTo": "park",
-          "columnsFrom": [
-            "origin_hub_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["origin_hub_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -12990,12 +12599,8 @@
           "tableFrom": "park_parcels",
           "tableTo": "park_hubs",
           "schemaTo": "park",
-          "columnsFrom": [
-            "destination_hub_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["destination_hub_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -13313,12 +12918,8 @@
           "tableFrom": "rating_responses",
           "tableTo": "ratings",
           "schemaTo": "reputation",
-          "columnsFrom": [
-            "rating_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["rating_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -13498,10 +13099,7 @@
       "compositePrimaryKeys": {
         "user_blocks_blocker_user_id_blocked_user_id_pk": {
           "name": "user_blocks_blocker_user_id_blocked_user_id_pk",
-          "columns": [
-            "blocker_user_id",
-            "blocked_user_id"
-          ]
+          "columns": ["blocker_user_id", "blocked_user_id"]
         }
       },
       "uniqueConstraints": {},
@@ -14003,12 +13601,8 @@
           "tableFrom": "rule_triggers",
           "tableTo": "rules",
           "schemaTo": "risk",
-          "columnsFrom": [
-            "rule_code"
-          ],
-          "columnsTo": [
-            "code"
-          ],
+          "columnsFrom": ["rule_code"],
+          "columnsTo": ["code"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -14569,12 +14163,8 @@
           "tableFrom": "watchlist_hits",
           "tableTo": "watchlist_entries",
           "schemaTo": "risk",
-          "columnsFrom": [
-            "entry_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["entry_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -14697,12 +14287,8 @@
           "tableFrom": "trade_activity",
           "tableTo": "trades",
           "schemaTo": "trade",
-          "columnsFrom": [
-            "trade_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["trade_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -14812,12 +14398,8 @@
           "tableFrom": "trade_state_changes",
           "tableTo": "trades",
           "schemaTo": "trade",
-          "columnsFrom": [
-            "trade_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["trade_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -14971,12 +14553,8 @@
           "tableFrom": "cancellation_requests",
           "tableTo": "trades",
           "schemaTo": "trade",
-          "columnsFrom": [
-            "trade_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["trade_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -15116,12 +14694,8 @@
           "tableFrom": "escrow_action_requests",
           "tableTo": "trades",
           "schemaTo": "trade",
-          "columnsFrom": [
-            "trade_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["trade_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -15252,12 +14826,8 @@
           "tableFrom": "trade_holds",
           "tableTo": "trades",
           "schemaTo": "trade",
-          "columnsFrom": [
-            "trade_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["trade_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -15395,12 +14965,8 @@
           "tableFrom": "delivery_extension_requests",
           "tableTo": "trades",
           "schemaTo": "trade",
-          "columnsFrom": [
-            "trade_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["trade_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -15409,12 +14975,8 @@
           "tableFrom": "delivery_extension_requests",
           "tableTo": "trade_deadlines",
           "schemaTo": "trade",
-          "columnsFrom": [
-            "deadline_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["deadline_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -15541,12 +15103,8 @@
           "tableFrom": "delivery_signals",
           "tableTo": "trades",
           "schemaTo": "trade",
-          "columnsFrom": [
-            "trade_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["trade_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -15617,12 +15175,8 @@
           "tableFrom": "inspection_acknowledgements",
           "tableTo": "trades",
           "schemaTo": "trade",
-          "columnsFrom": [
-            "trade_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["trade_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -15763,12 +15317,8 @@
           "tableFrom": "inspection_extension_requests",
           "tableTo": "trades",
           "schemaTo": "trade",
-          "columnsFrom": [
-            "trade_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["trade_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -15777,12 +15327,8 @@
           "tableFrom": "inspection_extension_requests",
           "tableTo": "trade_deadlines",
           "schemaTo": "trade",
-          "columnsFrom": [
-            "deadline_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["deadline_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -15899,12 +15445,8 @@
           "tableFrom": "self_arranged_shipments",
           "tableTo": "trades",
           "schemaTo": "trade",
-          "columnsFrom": [
-            "trade_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["trade_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -16064,12 +15606,8 @@
           "tableFrom": "trade_deadlines",
           "tableTo": "trades",
           "schemaTo": "trade",
-          "columnsFrom": [
-            "trade_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["trade_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -16517,9 +16055,7 @@
         "trades_trade_code_unique": {
           "name": "trades_trade_code_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "trade_code"
-          ]
+          "columns": ["trade_code"]
         }
       },
       "policies": {},
@@ -16735,12 +16271,8 @@
           "tableFrom": "trade_terms_versions",
           "tableTo": "trades",
           "schemaTo": "trade",
-          "columnsFrom": [
-            "trade_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["trade_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -16877,12 +16409,8 @@
           "tableFrom": "trade_evidence_media",
           "tableTo": "trades",
           "schemaTo": "trade",
-          "columnsFrom": [
-            "trade_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["trade_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -16974,12 +16502,8 @@
           "tableFrom": "trade_proof_media",
           "tableTo": "trades",
           "schemaTo": "trade",
-          "columnsFrom": [
-            "trade_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["trade_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -17127,12 +16651,8 @@
           "tableFrom": "bank_account_name_matches",
           "tableTo": "verification_requests",
           "schemaTo": "trust",
-          "columnsFrom": [
-            "request_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["request_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -17277,12 +16797,8 @@
           "tableFrom": "business_verifications",
           "tableTo": "verification_requests",
           "schemaTo": "trust",
-          "columnsFrom": [
-            "request_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["request_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -17384,12 +16900,8 @@
           "tableFrom": "address_checks",
           "tableTo": "verification_requests",
           "schemaTo": "trust",
-          "columnsFrom": [
-            "request_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["request_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -17507,12 +17019,8 @@
           "tableFrom": "verification_documents",
           "tableTo": "verification_requests",
           "schemaTo": "trust",
-          "columnsFrom": [
-            "request_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["request_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -17653,12 +17161,8 @@
           "tableFrom": "duplicate_identity_flags",
           "tableTo": "verification_requests",
           "schemaTo": "trust",
-          "columnsFrom": [
-            "request_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["request_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -17799,12 +17303,8 @@
           "tableFrom": "bvn_verifications",
           "tableTo": "verification_requests",
           "schemaTo": "trust",
-          "columnsFrom": [
-            "request_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["request_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -17940,12 +17440,8 @@
           "tableFrom": "nin_verifications",
           "tableTo": "verification_requests",
           "schemaTo": "trust",
-          "columnsFrom": [
-            "request_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["request_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -18261,12 +17757,8 @@
           "tableFrom": "liveness_checks",
           "tableTo": "verification_requests",
           "schemaTo": "trust",
-          "columnsFrom": [
-            "request_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["request_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -18505,12 +17997,8 @@
           "tableFrom": "kyc_provider_calls",
           "tableTo": "verification_requests",
           "schemaTo": "trust",
-          "columnsFrom": [
-            "request_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["request_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -18618,12 +18106,8 @@
           "tableFrom": "verification_level_changes",
           "tableTo": "verification_requests",
           "schemaTo": "trust",
-          "columnsFrom": [
-            "triggering_request_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["triggering_request_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -18780,24 +18264,12 @@
     "cases.case_priority": {
       "name": "case_priority",
       "schema": "cases",
-      "values": [
-        "LOW",
-        "NORMAL",
-        "HIGH",
-        "URGENT"
-      ]
+      "values": ["LOW", "NORMAL", "HIGH", "URGENT"]
     },
     "cases.case_state": {
       "name": "case_state",
       "schema": "cases",
-      "values": [
-        "OPEN",
-        "INVESTIGATING",
-        "AWAITING_EVIDENCE",
-        "ESCALATED",
-        "DECIDED",
-        "CLOSED"
-      ]
+      "values": ["OPEN", "INVESTIGATING", "AWAITING_EVIDENCE", "ESCALATED", "DECIDED", "CLOSED"]
     },
     "cases.case_type": {
       "name": "case_type",
@@ -18817,11 +18289,7 @@
     "cases.evidence_request_status": {
       "name": "evidence_request_status",
       "schema": "cases",
-      "values": [
-        "OPEN",
-        "FULFILLED",
-        "CANCELLED"
-      ]
+      "values": ["OPEN", "FULFILLED", "CANCELLED"]
     },
     "cases.case_trail_type": {
       "name": "case_trail_type",
@@ -18842,39 +18310,22 @@
     "disputes.appeal_outcome": {
       "name": "appeal_outcome",
       "schema": "disputes",
-      "values": [
-        "UPHOLD",
-        "OVERTURN"
-      ]
+      "values": ["UPHOLD", "OVERTURN"]
     },
     "disputes.decision_outcome": {
       "name": "decision_outcome",
       "schema": "disputes",
-      "values": [
-        "REFUND_BUYER_FULL",
-        "REFUND_BUYER_PARTIAL",
-        "RELEASE_SELLER_FULL",
-        "RELEASE_SELLER_PARTIAL"
-      ]
+      "values": ["REFUND_BUYER_FULL", "REFUND_BUYER_PARTIAL", "RELEASE_SELLER_FULL", "RELEASE_SELLER_PARTIAL"]
     },
     "disputes.decision_type": {
       "name": "decision_type",
       "schema": "disputes",
-      "values": [
-        "ORIGINAL",
-        "MEDIATED",
-        "APPEAL"
-      ]
+      "values": ["ORIGINAL", "MEDIATED", "APPEAL"]
     },
     "disputes.dispute_actor_type": {
       "name": "dispute_actor_type",
       "schema": "disputes",
-      "values": [
-        "BUYER",
-        "SELLER",
-        "REVIEWER",
-        "SYSTEM"
-      ]
+      "values": ["BUYER", "SELLER", "REVIEWER", "SYSTEM"]
     },
     "disputes.dispute_category": {
       "name": "dispute_category",
@@ -18891,10 +18342,7 @@
     "disputes.dispute_creation_path": {
       "name": "dispute_creation_path",
       "schema": "disputes",
-      "values": [
-        "DIRECT_FILING",
-        "TICKET_ESCALATION"
-      ]
+      "values": ["DIRECT_FILING", "TICKET_ESCALATION"]
     },
     "disputes.dispute_status": {
       "name": "dispute_status",
@@ -18912,12 +18360,7 @@
     "disputes.mediation_proposal_status": {
       "name": "mediation_proposal_status",
       "schema": "disputes",
-      "values": [
-        "PROPOSED",
-        "ACCEPTED",
-        "DECLINED",
-        "SUPERSEDED"
-      ]
+      "values": ["PROPOSED", "ACCEPTED", "DECLINED", "SUPERSEDED"]
     },
     "files.file_category": {
       "name": "file_category",
@@ -18937,117 +18380,62 @@
     "files.file_status": {
       "name": "file_status",
       "schema": "files",
-      "values": [
-        "ACTIVE",
-        "TOMBSTONED"
-      ]
+      "values": ["ACTIVE", "TOMBSTONED"]
     },
     "files.file_upload_state": {
       "name": "file_upload_state",
       "schema": "files",
-      "values": [
-        "PENDING",
-        "RECONCILING",
-        "READY",
-        "REJECTED"
-      ]
+      "values": ["PENDING", "RECONCILING", "READY", "REJECTED"]
     },
     "files.file_visibility": {
       "name": "file_visibility",
       "schema": "files",
-      "values": [
-        "PUBLIC",
-        "PRIVATE_OWNER",
-        "PRIVATE_CASE",
-        "INTERNAL_ONLY"
-      ]
+      "values": ["PUBLIC", "PRIVATE_OWNER", "PRIVATE_CASE", "INTERNAL_ONLY"]
     },
     "files.storage_account_status": {
       "name": "storage_account_status",
       "schema": "files",
-      "values": [
-        "ACTIVE",
-        "NEAR_QUOTA",
-        "DISABLED"
-      ]
+      "values": ["ACTIVE", "NEAR_QUOTA", "DISABLED"]
     },
     "files.storage_pool": {
       "name": "storage_pool",
       "schema": "files",
-      "values": [
-        "PROFILE",
-        "CHAT_ATTACHMENT",
-        "TRADE_ASSET"
-      ]
+      "values": ["PROFILE", "CHAT_ATTACHMENT", "TRADE_ASSET"]
     },
     "identity.capability_status": {
       "name": "capability_status",
       "schema": "identity",
-      "values": [
-        "PENDING",
-        "ACTIVE",
-        "SUSPENDED",
-        "REVOKED"
-      ]
+      "values": ["PENDING", "ACTIVE", "SUSPENDED", "REVOKED"]
     },
     "identity.capability_type": {
       "name": "capability_type",
       "schema": "identity",
-      "values": [
-        "MERCHANT",
-        "MERCHANT_MEMBER",
-        "STAFF"
-      ]
+      "values": ["MERCHANT", "MERCHANT_MEMBER", "STAFF"]
     },
     "identity.device_status": {
       "name": "device_status",
       "schema": "identity",
-      "values": [
-        "ACTIVE",
-        "TRUSTED",
-        "BLOCKED",
-        "RETIRED"
-      ]
+      "values": ["ACTIVE", "TRUSTED", "BLOCKED", "RETIRED"]
     },
     "identity.invitation_status": {
       "name": "invitation_status",
       "schema": "identity",
-      "values": [
-        "PENDING",
-        "CLAIMED",
-        "EXPIRED",
-        "CANCELLED"
-      ]
+      "values": ["PENDING", "CLAIMED", "EXPIRED", "CANCELLED"]
     },
     "identity.mfa_factor_status": {
       "name": "mfa_factor_status",
       "schema": "identity",
-      "values": [
-        "PENDING",
-        "ACTIVE",
-        "REVOKED"
-      ]
+      "values": ["PENDING", "ACTIVE", "REVOKED"]
     },
     "identity.mfa_factor_type": {
       "name": "mfa_factor_type",
       "schema": "identity",
-      "values": [
-        "TOTP",
-        "SMS_OTP",
-        "EMAIL_OTP",
-        "PASSKEY",
-        "RECOVERY_CODE"
-      ]
+      "values": ["TOTP", "SMS_OTP", "EMAIL_OTP", "PASSKEY", "RECOVERY_CODE"]
     },
     "identity.otp_channel": {
       "name": "otp_channel",
       "schema": "identity",
-      "values": [
-        "SMS",
-        "EMAIL",
-        "WHATSAPP",
-        "VOICE"
-      ]
+      "values": ["SMS", "EMAIL", "WHATSAPP", "VOICE"]
     },
     "identity.otp_purpose": {
       "name": "otp_purpose",
@@ -19066,20 +18454,12 @@
     "identity.session_scope": {
       "name": "session_scope",
       "schema": "identity",
-      "values": [
-        "CONSUMER",
-        "STAFF",
-        "LOGISTICS"
-      ]
+      "values": ["CONSUMER", "STAFF", "LOGISTICS"]
     },
     "identity.social_provider": {
       "name": "social_provider",
       "schema": "identity",
-      "values": [
-        "GOOGLE",
-        "APPLE",
-        "FACEBOOK"
-      ]
+      "values": ["GOOGLE", "APPLE", "FACEBOOK"]
     },
     "identity.user_status": {
       "name": "user_status",
@@ -19097,13 +18477,7 @@
     "identity.verification_level": {
       "name": "verification_level",
       "schema": "identity",
-      "values": [
-        "UNVERIFIED",
-        "CONTACT_VERIFIED",
-        "IDENTITY_VERIFIED",
-        "BUSINESS_VERIFIED",
-        "ENHANCED"
-      ]
+      "values": ["UNVERIFIED", "CONTACT_VERIFIED", "IDENTITY_VERIFIED", "BUSINESS_VERIFIED", "ENHANCED"]
     },
     "ledger.ledger_account_type": {
       "name": "ledger_account_type",
@@ -19121,286 +18495,147 @@
     "ledger.ledger_entry_direction": {
       "name": "ledger_entry_direction",
       "schema": "ledger",
-      "values": [
-        "DEBIT",
-        "CREDIT"
-      ]
+      "values": ["DEBIT", "CREDIT"]
     },
     "ledger.payment_provider": {
       "name": "payment_provider",
       "schema": "ledger",
-      "values": [
-        "PAYSTACK",
-        "FLUTTERWAVE"
-      ]
+      "values": ["PAYSTACK", "FLUTTERWAVE"]
     },
     "ledger.payment_attempt_status": {
       "name": "payment_attempt_status",
       "schema": "ledger",
-      "values": [
-        "INITIATED",
-        "PENDING",
-        "SUCCEEDED",
-        "FAILED",
-        "ABANDONED",
-        "NEEDS_REVIEW"
-      ]
+      "values": ["INITIATED", "PENDING", "SUCCEEDED", "FAILED", "ABANDONED", "NEEDS_REVIEW"]
     },
     "ledger.payout_account_status": {
       "name": "payout_account_status",
       "schema": "ledger",
-      "values": [
-        "PENDING_VERIFICATION",
-        "VERIFIED",
-        "FAILED",
-        "DISABLED"
-      ]
+      "values": ["PENDING_VERIFICATION", "VERIFIED", "FAILED", "DISABLED"]
     },
     "ledger.payout_hold_type": {
       "name": "payout_hold_type",
       "schema": "ledger",
-      "values": [
-        "PAYOUT_HOLD",
-        "FULL_FREEZE"
-      ]
+      "values": ["PAYOUT_HOLD", "FULL_FREEZE"]
     },
     "ledger.payout_mode": {
       "name": "payout_mode",
       "schema": "ledger",
-      "values": [
-        "MANUAL",
-        "AUTO_IMMEDIATE",
-        "AUTO_DAILY",
-        "AUTO_WEEKLY",
-        "AUTO_MONTHLY"
-      ]
+      "values": ["MANUAL", "AUTO_IMMEDIATE", "AUTO_DAILY", "AUTO_WEEKLY", "AUTO_MONTHLY"]
     },
     "ledger.payout_status": {
       "name": "payout_status",
       "schema": "ledger",
-      "values": [
-        "REQUESTED",
-        "PROCESSING",
-        "SUCCEEDED",
-        "FAILED",
-        "REVERSED",
-        "NEEDS_REVIEW"
-      ]
+      "values": ["REQUESTED", "PROCESSING", "SUCCEEDED", "FAILED", "REVERSED", "NEEDS_REVIEW"]
     },
     "ledger.payout_trigger": {
       "name": "payout_trigger",
       "schema": "ledger",
-      "values": [
-        "MANUAL",
-        "AUTO_IMMEDIATE",
-        "AUTO_SWEEP"
-      ]
+      "values": ["MANUAL", "AUTO_IMMEDIATE", "AUTO_SWEEP"]
     },
     "ledger.refund_scope": {
       "name": "refund_scope",
       "schema": "ledger",
-      "values": [
-        "FULL",
-        "PARTIAL"
-      ]
+      "values": ["FULL", "PARTIAL"]
     },
     "ledger.refund_status": {
       "name": "refund_status",
       "schema": "ledger",
-      "values": [
-        "REQUESTED",
-        "PROCESSING",
-        "PROCESSED",
-        "FAILED",
-        "NEEDS_REVIEW"
-      ]
+      "values": ["REQUESTED", "PROCESSING", "PROCESSED", "FAILED", "NEEDS_REVIEW"]
     },
     "logistics.company_status": {
       "name": "company_status",
       "schema": "logistics",
-      "values": [
-        "ENABLED",
-        "DISABLED"
-      ]
+      "values": ["ENABLED", "DISABLED"]
     },
     "logistics.invitation_channel": {
       "name": "invitation_channel",
       "schema": "logistics",
-      "values": [
-        "EMAIL",
-        "PHONE"
-      ]
+      "values": ["EMAIL", "PHONE"]
     },
     "logistics.invitation_status": {
       "name": "invitation_status",
       "schema": "logistics",
-      "values": [
-        "PENDING",
-        "ACCEPTED",
-        "CANCELLED",
-        "EXPIRED"
-      ]
+      "values": ["PENDING", "ACCEPTED", "CANCELLED", "EXPIRED"]
     },
     "logistics.member_role": {
       "name": "member_role",
       "schema": "logistics",
-      "values": [
-        "ADMIN",
-        "OPERATOR"
-      ]
+      "values": ["ADMIN", "OPERATOR"]
     },
     "logistics.member_status": {
       "name": "member_status",
       "schema": "logistics",
-      "values": [
-        "INVITED",
-        "ACTIVE",
-        "REMOVED"
-      ]
+      "values": ["INVITED", "ACTIVE", "REMOVED"]
     },
     "logistics.package_status": {
       "name": "package_status",
       "schema": "logistics",
-      "values": [
-        "REQUESTED",
-        "ACCEPTED",
-        "REJECTED",
-        "PICKED_UP",
-        "PACKAGED",
-        "SHIPPED",
-        "DELIVERED"
-      ]
+      "values": ["REQUESTED", "ACCEPTED", "REJECTED", "PICKED_UP", "PACKAGED", "SHIPPED", "DELIVERED"]
     },
     "merchant.application_status": {
       "name": "application_status",
       "schema": "merchant",
-      "values": [
-        "DRAFT",
-        "SUBMITTED",
-        "IN_REVIEW",
-        "CHANGES_REQUESTED",
-        "APPROVED",
-        "REJECTED"
-      ]
+      "values": ["DRAFT", "SUBMITTED", "IN_REVIEW", "CHANGES_REQUESTED", "APPROVED", "REJECTED"]
     },
     "merchant.badge_type": {
       "name": "badge_type",
       "schema": "merchant",
-      "values": [
-        "VERIFIED_MERCHANT"
-      ]
+      "values": ["VERIFIED_MERCHANT"]
     },
     "merchant.business_type": {
       "name": "business_type",
       "schema": "merchant",
-      "values": [
-        "INDIVIDUAL",
-        "REGISTERED_BUSINESS"
-      ]
+      "values": ["INDIVIDUAL", "REGISTERED_BUSINESS"]
     },
     "merchant.certification_status": {
       "name": "certification_status",
       "schema": "merchant",
-      "values": [
-        "CERTIFIED",
-        "SUSPENDED",
-        "REVOKED"
-      ]
+      "values": ["CERTIFIED", "SUSPENDED", "REVOKED"]
     },
     "merchant.document_type": {
       "name": "document_type",
       "schema": "merchant",
-      "values": [
-        "CAC_CERTIFICATE",
-        "STATUS_REPORT",
-        "MEMORANDUM",
-        "DIRECTOR_ID"
-      ]
+      "values": ["CAC_CERTIFICATE", "STATUS_REPORT", "MEMORANDUM", "DIRECTOR_ID"]
     },
     "merchant.event_actor_type": {
       "name": "event_actor_type",
       "schema": "merchant",
-      "values": [
-        "APPLICANT",
-        "STAFF",
-        "SYSTEM"
-      ]
+      "values": ["APPLICANT", "STAFF", "SYSTEM"]
     },
     "notify.notification_category": {
       "name": "notification_category",
       "schema": "notify",
-      "values": [
-        "SECURITY",
-        "TRADE",
-        "PAYMENT",
-        "DISPUTE",
-        "TICKET",
-        "MARKETING",
-        "ACCOUNT"
-      ]
+      "values": ["SECURITY", "TRADE", "PAYMENT", "DISPUTE", "TICKET", "MARKETING", "ACCOUNT"]
     },
     "notify.notification_channel": {
       "name": "notification_channel",
       "schema": "notify",
-      "values": [
-        "PUSH",
-        "EMAIL",
-        "SMS",
-        "WHATSAPP",
-        "VOICE",
-        "IN_APP"
-      ]
+      "values": ["PUSH", "EMAIL", "SMS", "WHATSAPP", "VOICE", "IN_APP"]
     },
     "notify.notification_status": {
       "name": "notification_status",
       "schema": "notify",
-      "values": [
-        "QUEUED",
-        "SENDING",
-        "SENT",
-        "DELIVERED",
-        "FAILED",
-        "DEAD_LETTERED",
-        "SUPPRESSED"
-      ]
+      "values": ["QUEUED", "SENDING", "SENT", "DELIVERED", "FAILED", "DEAD_LETTERED", "SUPPRESSED"]
     },
     "park.agent_role_label": {
       "name": "agent_role_label",
       "schema": "park",
-      "values": [
-        "PRIMARY_AGENT",
-        "STAFF"
-      ]
+      "values": ["PRIMARY_AGENT", "STAFF"]
     },
     "park.agent_status": {
       "name": "agent_status",
       "schema": "park",
-      "values": [
-        "INVITED",
-        "ACTIVE",
-        "SUSPENDED",
-        "REMOVED"
-      ]
+      "values": ["INVITED", "ACTIVE", "SUSPENDED", "REMOVED"]
     },
     "park.application_origin": {
       "name": "application_origin",
       "schema": "park",
-      "values": [
-        "SELF_SERVE",
-        "TRUSTOPS_REGISTERED"
-      ]
+      "values": ["SELF_SERVE", "TRUSTOPS_REGISTERED"]
     },
     "park.application_status": {
       "name": "application_status",
       "schema": "park",
-      "values": [
-        "DRAFT",
-        "SUBMITTED",
-        "IN_REVIEW",
-        "CHANGES_REQUESTED",
-        "APPROVED",
-        "REJECTED"
-      ]
+      "values": ["DRAFT", "SUBMITTED", "IN_REVIEW", "CHANGES_REQUESTED", "APPROVED", "REJECTED"]
     },
     "park.custody_event_kind": {
       "name": "custody_event_kind",
@@ -19419,28 +18654,17 @@
     "park.document_type": {
       "name": "document_type",
       "schema": "park",
-      "values": [
-        "IDENTITY_DOCUMENT",
-        "AUTHORIZATION_EVIDENCE"
-      ]
+      "values": ["IDENTITY_DOCUMENT", "AUTHORIZATION_EVIDENCE"]
     },
     "park.event_actor_type": {
       "name": "event_actor_type",
       "schema": "park",
-      "values": [
-        "APPLICANT",
-        "STAFF",
-        "SYSTEM"
-      ]
+      "values": ["APPLICANT", "STAFF", "SYSTEM"]
     },
     "park.hub_status": {
       "name": "hub_status",
       "schema": "park",
-      "values": [
-        "PENDING",
-        "ACTIVE",
-        "SUSPENDED"
-      ]
+      "values": ["PENDING", "ACTIVE", "SUSPENDED"]
     },
     "park.lifecycle_action": {
       "name": "lifecycle_action",
@@ -19458,12 +18682,7 @@
     "park.operating_state": {
       "name": "operating_state",
       "schema": "park",
-      "values": [
-        "OPEN",
-        "CLOSED",
-        "FULL",
-        "UNABLE_TO_RECEIVE"
-      ]
+      "values": ["OPEN", "CLOSED", "FULL", "UNABLE_TO_RECEIVE"]
     },
     "park.parcel_status": {
       "name": "parcel_status",
@@ -19480,19 +18699,12 @@
     "park.pin_leg": {
       "name": "pin_leg",
       "schema": "park",
-      "values": [
-        "DROPOFF",
-        "PICKUP"
-      ]
+      "values": ["DROPOFF", "PICKUP"]
     },
     "park.seal_state": {
       "name": "seal_state",
       "schema": "park",
-      "values": [
-        "INTACT",
-        "DAMAGED",
-        "TAMPERED"
-      ]
+      "values": ["INTACT", "DAMAGED", "TAMPERED"]
     },
     "trade.cancellation_request_reason": {
       "name": "cancellation_request_reason",
@@ -19510,12 +18722,7 @@
     "trade.cancellation_request_status": {
       "name": "cancellation_request_status",
       "schema": "trade",
-      "values": [
-        "PENDING",
-        "APPROVED",
-        "DECLINED",
-        "LAPSED"
-      ]
+      "values": ["PENDING", "APPROVED", "DECLINED", "LAPSED"]
     },
     "trade.cancellation_reason": {
       "name": "cancellation_reason",
@@ -19534,71 +18741,37 @@
     "trade.delivery_extension_reason": {
       "name": "delivery_extension_reason",
       "schema": "trade",
-      "values": [
-        "COURIER_PICKUP_DELAYED",
-        "RESTOCKING_ITEM",
-        "ADDRESS_OR_LOGISTICS_ISSUE"
-      ]
+      "values": ["COURIER_PICKUP_DELAYED", "RESTOCKING_ITEM", "ADDRESS_OR_LOGISTICS_ISSUE"]
     },
     "trade.delivery_extension_status": {
       "name": "delivery_extension_status",
       "schema": "trade",
-      "values": [
-        "PENDING",
-        "ACCEPTED",
-        "DECLINED",
-        "CANCELLED",
-        "LAPSED"
-      ]
+      "values": ["PENDING", "ACCEPTED", "DECLINED", "CANCELLED", "LAPSED"]
     },
     "trade.delivery_signal_source": {
       "name": "delivery_signal_source",
       "schema": "trade",
-      "values": [
-        "BUYER_CONFIRMATION",
-        "SELLER_SELF_REPORT",
-        "PARTNER_PORTAL",
-        "PARK_CUSTODY",
-        "COURIER_API"
-      ]
+      "values": ["BUYER_CONFIRMATION", "SELLER_SELF_REPORT", "PARTNER_PORTAL", "PARK_CUSTODY", "COURIER_API"]
     },
     "trade.escrow_action_status": {
       "name": "escrow_action_status",
       "schema": "trade",
-      "values": [
-        "REQUESTED",
-        "ACKNOWLEDGED",
-        "COMPLETED",
-        "FAILED"
-      ]
+      "values": ["REQUESTED", "ACKNOWLEDGED", "COMPLETED", "FAILED"]
     },
     "trade.escrow_action_type": {
       "name": "escrow_action_type",
       "schema": "trade",
-      "values": [
-        "FUND",
-        "RELEASE",
-        "REFUND",
-        "PARTIAL_REFUND"
-      ]
+      "values": ["FUND", "RELEASE", "REFUND", "PARTIAL_REFUND"]
     },
     "trade.fulfilment_substate": {
       "name": "fulfilment_substate",
       "schema": "trade",
-      "values": [
-        "AWAITING_SHIPMENT"
-      ]
+      "values": ["AWAITING_SHIPMENT"]
     },
     "trade.inspection_extension_status": {
       "name": "inspection_extension_status",
       "schema": "trade",
-      "values": [
-        "PENDING",
-        "ACCEPTED",
-        "DECLINED",
-        "CANCELLED",
-        "LAPSED"
-      ]
+      "values": ["PENDING", "ACCEPTED", "DECLINED", "CANCELLED", "LAPSED"]
     },
     "trade.trade_action": {
       "name": "trade_action",
@@ -19652,14 +18825,7 @@
     "trade.trade_actor_type": {
       "name": "trade_actor_type",
       "schema": "trade",
-      "values": [
-        "BUYER",
-        "SELLER",
-        "SYSTEM",
-        "STAFF",
-        "LEDGER",
-        "LOGISTICS"
-      ]
+      "values": ["BUYER", "SELLER", "SYSTEM", "STAFF", "LEDGER", "LOGISTICS"]
     },
     "trade.trade_deadline_kind": {
       "name": "trade_deadline_kind",
@@ -19676,39 +18842,22 @@
     "trade.trade_deadline_status": {
       "name": "trade_deadline_status",
       "schema": "trade",
-      "values": [
-        "PENDING",
-        "MET",
-        "ELAPSED",
-        "CANCELLED"
-      ]
+      "values": ["PENDING", "MET", "ELAPSED", "CANCELLED"]
     },
     "trade.trade_evidence_event": {
       "name": "trade_evidence_event",
       "schema": "trade",
-      "values": [
-        "DISPATCH",
-        "DELIVERY",
-        "INSPECTION",
-        "ISSUE"
-      ]
+      "values": ["DISPATCH", "DELIVERY", "INSPECTION", "ISSUE"]
     },
     "trade.trade_hold_source": {
       "name": "trade_hold_source",
       "schema": "trade",
-      "values": [
-        "PARK_EXCEPTION",
-        "RISK",
-        "ADMIN"
-      ]
+      "values": ["PARK_EXCEPTION", "RISK", "ADMIN"]
     },
     "trade.trade_initiator_role": {
       "name": "trade_initiator_role",
       "schema": "trade",
-      "values": [
-        "BUYER",
-        "SELLER"
-      ]
+      "values": ["BUYER", "SELLER"]
     },
     "trade.trade_status": {
       "name": "trade_status",
@@ -19738,68 +18887,37 @@
     "trust.address_method": {
       "name": "address_method",
       "schema": "trust",
-      "values": [
-        "UTILITY_BILL",
-        "BANK_STATEMENT",
-        "PROVIDER_LOOKUP"
-      ]
+      "values": ["UTILITY_BILL", "BANK_STATEMENT", "PROVIDER_LOOKUP"]
     },
     "trust.bank_match_result": {
       "name": "bank_match_result",
       "schema": "trust",
-      "values": [
-        "EXACT",
-        "FUZZY_MATCH",
-        "MISMATCH"
-      ]
+      "values": ["EXACT", "FUZZY_MATCH", "MISMATCH"]
     },
     "trust.duplicate_flag_status": {
       "name": "duplicate_flag_status",
       "schema": "trust",
-      "values": [
-        "OPEN",
-        "CONFIRMED_DUPLICATE",
-        "CLEARED_FALSE_POSITIVE",
-        "ESCALATED"
-      ]
+      "values": ["OPEN", "CONFIRMED_DUPLICATE", "CLEARED_FALSE_POSITIVE", "ESCALATED"]
     },
     "trust.kyc_provider": {
       "name": "kyc_provider",
       "schema": "trust",
-      "values": [
-        "SMILE_IDENTITY",
-        "YOUVERIFY",
-        "PREMBLY",
-        "DOJAH",
-        "VERIFYME",
-        "MANUAL",
-        "FAKE"
-      ]
+      "values": ["SMILE_IDENTITY", "YOUVERIFY", "PREMBLY", "DOJAH", "VERIFYME", "MANUAL", "FAKE"]
     },
     "trust.level_change_actor_type": {
       "name": "level_change_actor_type",
       "schema": "trust",
-      "values": [
-        "PROVIDER_AUTO",
-        "KYC_ANALYST",
-        "SYSTEM"
-      ]
+      "values": ["PROVIDER_AUTO", "KYC_ANALYST", "SYSTEM"]
     },
     "trust.level_change_direction": {
       "name": "level_change_direction",
       "schema": "trust",
-      "values": [
-        "GRANT",
-        "REVOKE"
-      ]
+      "values": ["GRANT", "REVOKE"]
     },
     "trust.social_proof_platform": {
       "name": "social_proof_platform",
       "schema": "trust",
-      "values": [
-        "INSTAGRAM",
-        "X"
-      ]
+      "values": ["INSTAGRAM", "X"]
     },
     "trust.verification_document_type": {
       "name": "verification_document_type",
@@ -19844,13 +18962,7 @@
     "trust.webhook_status": {
       "name": "webhook_status",
       "schema": "trust",
-      "values": [
-        "RECEIVED",
-        "PROCESSING",
-        "PROCESSED",
-        "FAILED",
-        "SKIPPED"
-      ]
+      "values": ["RECEIVED", "PROCESSING", "PROCESSED", "FAILED", "SKIPPED"]
     }
   },
   "schemas": {
