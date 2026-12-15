@@ -60,6 +60,7 @@ export const invitation = (n: number, over: Partial<StaffInvitation> = {}): Staf
   grantExpiresAt: null,
   expiresAt: '2026-12-20T09:00:00.000Z',
   createdAt: '2026-12-06T09:00:00.000Z',
+  secured: null,
   ...over,
 });
 

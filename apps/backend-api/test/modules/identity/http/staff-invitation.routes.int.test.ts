@@ -185,6 +185,55 @@ describe.runIf(infraEnabled)('staff invitations over HTTP (T-038)', () => {
       expect((await invite(admin, holder.email)).status).toBe(409);
     });
 
+    // Someone can accept and then wander off before setting up two-step sign-in, which leaves a
+    // CLAIMED invitation and a person who still cannot open the console. The list has to say so,
+    // or the only way to find them is to ask.
+    it('says whether the person who claimed an invitation is secured yet', async () => {
+      const admin = await staff('SUPER_ADMIN');
+      const bare = await seedMember(t, app);
+      const login = await request(app)
+        .post('/v1/auth/login')
+        .send({ identifier: bare.email, password: PASSWORD });
+      const session = bodyOf<SessionBody>(login).accessToken;
+      const { token } = bodyOf<Created>(await invite(admin, bare.email));
+      const { challengeId } = bodyOf<Started>(
+        await as(session).post('/me/staff-invitations/start', { token }),
+      );
+      await invite(admin, 'never-claimed@example.com');
+
+      const claimed = await as(session).post('/me/staff-invitations/accept', {
+        token,
+        challengeId,
+        code: await codeFor(challengeId),
+      });
+      expect(claimed.status).toBe(200);
+
+      const listed = bodyOf<Page<{ status: string; secured: boolean | null }>>(
+        await as(admin.token).get(`/admin/staff-invitations?reason=${encodeURIComponent(REASON)}`),
+      );
+      expect(listed.items).toHaveLength(2);
+      // Claimed, by someone who has not set up a second factor: accepted, and still stuck.
+      expect(listed.items.filter((item) => item.status === 'CLAIMED' && item.secured === false)).toHaveLength(
+        1,
+      );
+      // Never claimed, so there is nobody to be secured.
+      expect(listed.items.filter((item) => item.status === 'PENDING' && item.secured === null)).toHaveLength(
+        1,
+      );
+
+      // Once they enrol, the same row says so.
+      await t
+        .owner()
+        .query(
+          `INSERT INTO identity.mfa_factors (user_id, factor_type, status, verified_at) VALUES ($1, 'TOTP', 'ACTIVE', now())`,
+          [bare.userId],
+        );
+      const again = bodyOf<Page<{ status: string; secured: boolean | null }>>(
+        await as(admin.token).get(`/admin/staff-invitations?reason=${encodeURIComponent(REASON)}`),
+      );
+      expect(again.items.filter((item) => item.secured === true)).toHaveLength(1);
+    });
+
     it('cancels once, then answers 404', async () => {
       const admin = await staff('SUPER_ADMIN');
       const { invitationId } = bodyOf<Created>(await invite(admin, 'gone@example.com'));
@@ -194,6 +243,61 @@ describe.runIf(infraEnabled)('staff invitations over HTTP (T-038)', () => {
       expect((await as(admin.token).del(path, { reason: REASON })).status).toBe(404);
       const listed = await as(admin.token).get(`/admin/staff-invitations?status=CANCELLED&reason=${REASON}`);
       expect(bodyOf<Page<View>>(listed).items.map((v) => v.id)).toEqual([invitationId]);
+    });
+  });
+
+  // The emailed link is spent the moment it is used, so someone who accepts and then closes the tab
+  // has no way back to the step they fell out of. This read is how the welcome page finds them
+  // again from nothing but a sign-in.
+  describe('a person reading their own invitations', () => {
+    it('returns the one they claimed, and refuses a stranger and an anonymous caller', async () => {
+      const admin = await staff('SUPER_ADMIN');
+      const bare = await seedMember(t, app);
+      const login = await request(app)
+        .post('/v1/auth/login')
+        .send({ identifier: bare.email, password: PASSWORD });
+      const session = bodyOf<SessionBody>(login).accessToken;
+      const { token } = bodyOf<Created>(await invite(admin, bare.email));
+      const { challengeId } = bodyOf<Started>(
+        await as(session).post('/me/staff-invitations/start', { token }),
+      );
+      await as(session).post('/me/staff-invitations/accept', {
+        token,
+        challengeId,
+        code: await codeFor(challengeId),
+      });
+
+      const mine = bodyOf<{ items: { roleCode: string; status: string }[] }>(
+        await as(session).get('/me/staff-invitations'),
+      );
+      expect(mine.items).toEqual([expect.objectContaining({ roleCode: 'KYC_ANALYST', status: 'CLAIMED' })]);
+
+      // Someone else's invitation is not theirs to see.
+      const stranger = await person();
+      expect(
+        bodyOf<{ items: unknown[] }>(await as(stranger.token).get('/me/staff-invitations')).items,
+      ).toHaveLength(0);
+      expect((await request(app).get('/v1/me/staff-invitations')).status).toBe(401);
+    });
+
+    it('does not carry the token, the address or anything about who invited them', async () => {
+      const admin = await staff('SUPER_ADMIN');
+      const invitee = await person();
+      const { token } = bodyOf<Created>(await invite(admin, invitee.email));
+      const { challengeId } = bodyOf<Started>(
+        await as(invitee.token).post('/me/staff-invitations/start', { token }),
+      );
+      await as(invitee.token).post('/me/staff-invitations/accept', {
+        token,
+        challengeId,
+        code: await codeFor(challengeId),
+      });
+
+      const body = bodyOf<{ items: Record<string, unknown>[] }>(
+        await as(invitee.token).get('/me/staff-invitations'),
+      );
+      const keys = Object.keys(body.items[0] ?? {}).sort();
+      expect(keys).toEqual(['expiresAt', 'id', 'roleCode', 'status']);
     });
   });
 

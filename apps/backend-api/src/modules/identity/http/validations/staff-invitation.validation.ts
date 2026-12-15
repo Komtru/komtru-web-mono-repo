@@ -39,9 +39,22 @@ export const staffInvitationView = z.object({
   grantExpiresAt: z.date().nullable(),
   expiresAt: z.date(),
   createdAt: z.date(),
+  /** Whether the claimer holds a second factor yet; `null` while nobody has claimed it. */
+  secured: z.boolean().nullable(),
 });
 
 export const listStaffInvitationsResponse = pagedSchema(staffInvitationView);
+
+/** What a person may see of their own invitation: no token, no address, no inviter. */
+export const myStaffInvitationView = z.object({
+  id: z.uuid(),
+  roleCode: z.string(),
+  status: z.enum(invitationStatus.enumValues),
+  expiresAt: z.date(),
+});
+
+export const listMyStaffInvitationsQuery = pageRequestSchema;
+export const listMyStaffInvitationsResponse = pagedSchema(myStaffInvitationView);
 
 export const staffInvitationParams = z.object({ invitationId: z.uuid() });
 export const cancelStaffInvitationBody = z.strictObject({ reason });

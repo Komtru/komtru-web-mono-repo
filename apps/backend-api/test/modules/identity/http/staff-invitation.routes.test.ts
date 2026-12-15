@@ -28,10 +28,20 @@ describe('staff invitation routes (T-038)', () => {
     expect(routes.map(routeLabel).sort()).toEqual([
       'DELETE /admin/staff-invitations/:invitationId',
       'GET /admin/staff-invitations',
+      'GET /me/staff-invitations',
       'POST /admin/staff-invitations',
       'POST /me/staff-invitations/accept',
       'POST /me/staff-invitations/start',
     ]);
+  });
+
+  // A person reading their own invitations needs no staff role: the point is that they cannot get
+  // a staff session yet. The row is theirs by `claimed_by` or `bound_by`, both set by the platform.
+  it('puts the self-read on CONSUMER, with no permission and no admin action', () => {
+    const self = route('GET /me/staff-invitations');
+    expect(self?.scope).toBe('CONSUMER');
+    expect(self?.permission).toBeUndefined();
+    expect(self?.adminAction).toBeUndefined();
   });
 
   it('passes the registry invariants', () => {

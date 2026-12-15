@@ -9,7 +9,7 @@
 // an existing account, and that account proves its address and sets up a second factor as itself,
 // before staff sign-in — which demands a second factor — is possible.
 import { z } from 'zod';
-import { pagedSchema } from '@komtru/shared-types';
+import { pagedSchema, pageRequestSchema } from '@komtru/shared-types';
 import { defineEndpoint } from './contracts.js';
 
 export const staffRoleSchema = z.object({ code: z.string().min(1), name: z.string().min(1) });
@@ -35,6 +35,27 @@ export const getStaffMe = defineEndpoint({
 });
 
 const invitationToken = z.string().min(20).max(128);
+
+export const myStaffInvitationSchema = z.object({
+  id: z.uuid(),
+  roleCode: z.string(),
+  status: z.enum(['PENDING', 'CLAIMED', 'EXPIRED', 'CANCELLED']),
+  expiresAt: z.string(),
+});
+export type MyStaffInvitation = z.infer<typeof myStaffInvitationSchema>;
+
+/**
+ * `GET /me/staff-invitations` — where the signed-in account stands on its own invitations. The
+ * emailed link is spent the moment it is used, so this is how the welcome flow finds someone who
+ * accepted and never finished, with nothing but a sign-in. Carries no token and no address.
+ */
+export const listMyStaffInvitations = defineEndpoint({
+  method: 'get',
+  path: '/me/staff-invitations',
+  scope: 'CONSUMER',
+  paginated: 'page',
+  schema: { query: pageRequestSchema, response: pagedSchema(myStaffInvitationSchema) },
+});
 
 export const startStaffAcceptance = defineEndpoint({
   method: 'post',

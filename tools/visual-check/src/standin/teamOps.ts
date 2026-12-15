@@ -65,6 +65,7 @@ const INVITATIONS: readonly StaffInvitation[] = [
     grantExpiresAt: null,
     expiresAt: '2026-11-24T09:00:00.000Z',
     createdAt: '2026-11-17T09:00:00.000Z',
+    secured: null,
   },
   {
     id: uuid(0xf12),
@@ -77,6 +78,7 @@ const INVITATIONS: readonly StaffInvitation[] = [
     grantExpiresAt: null,
     expiresAt: '2026-11-20T09:00:00.000Z',
     createdAt: '2026-11-13T09:00:00.000Z',
+    secured: false,
   },
   {
     id: uuid(0xf13),
@@ -89,6 +91,7 @@ const INVITATIONS: readonly StaffInvitation[] = [
     grantExpiresAt: null,
     expiresAt: '2026-11-10T09:00:00.000Z',
     createdAt: '2026-11-03T09:00:00.000Z',
+    secured: null,
   },
 ];
 

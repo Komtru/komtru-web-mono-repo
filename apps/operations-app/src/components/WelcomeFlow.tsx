@@ -7,6 +7,7 @@ import {
   createTokenStore,
   enrolTotp,
   listFactors,
+  listMyStaffInvitations,
   startStaffAcceptance,
   type ApiClient,
 } from '@komtru/api-client';
@@ -116,6 +117,42 @@ export function WelcomeFlow(): React.JSX.Element {
     setPhase({ name: 'code', challengeId: started.challengeId });
   };
 
+  /**
+   * Coming back with no link. The invitation token was spent on the first visit, so the only thing
+   * that says who this is, is the session: `GET /me/staff-invitations` answers for the signed-in
+   * account alone. Someone who accepted and never set up a second factor is put back on the step
+   * they fell out of; someone who finished is told so rather than walked through it again; anyone
+   * with nothing claimed is sent to find their link, which is the one thing a sign-in cannot
+   * replace, because accepting needs the token.
+   */
+  const resume = async (accessToken: string): Promise<void> => {
+    bearer.current = accessToken;
+    api.current = client(accessToken);
+    const mine = await api.current.call(listMyStaffInvitations, { query: {} });
+    if (!mine.items.some((item) => item.status === 'CLAIMED')) {
+      release();
+      setMessage('Open the link in your invitation email to accept your invitation.');
+      return;
+    }
+    await secureStep();
+  };
+
+  /**
+   * The second step, reached from an acceptance just made or from a return visit: enrol a factor,
+   * or stop when the account already has one.
+   */
+  const secureStep = async (): Promise<void> => {
+    if (api.current === null) return;
+    const held = await api.current.call(listFactors, { query: {} }).catch(() => undefined);
+    if (held?.items.some((factor) => factor.type !== 'RECOVERY_CODE') === true) {
+      release();
+      setPhase({ name: 'done', reused: true });
+      return;
+    }
+    const enrolled = await api.current.call(enrolTotp, {});
+    setPhase({ name: 'secure', ...enrolled });
+  };
+
   const presentFactor = async (challenge: Challenge, factor: Factor): Promise<void> => {
     setCode('');
     let sentTo: string | null = null;
@@ -158,11 +195,10 @@ export function WelcomeFlow(): React.JSX.Element {
   const signIn = (event: React.FormEvent): Promise<void> => {
     event.preventDefault();
     return guarded(async () => {
-      if (token === undefined) return;
       const result = await invitationLogin({
         identifier: identifier.trim(),
         password,
-        invitationToken: token,
+        ...(token === undefined ? {} : { invitationToken: token }),
       });
       if (result.kind === 'error') {
         setMessage(result.message);
@@ -170,7 +206,7 @@ export function WelcomeFlow(): React.JSX.Element {
       }
       setPassword('');
       if (result.kind === 'session') {
-        await startAcceptance(result.accessToken);
+        await (token === undefined ? resume(result.accessToken) : startAcceptance(result.accessToken));
         return;
       }
       const first = defaultFactor(result.challenge.factors);
@@ -233,15 +269,7 @@ export function WelcomeFlow(): React.JSX.Element {
       // A lookup that fails falls through to enrolment. It is a convenience, not a gate, and the
       // platform is the one that decides whether a factor is good enough — the worst this costs is
       // an authenticator app the person did not need, against a dead end on their first day.
-      const held = await api.current.call(listFactors, { query: {} }).catch(() => undefined);
-      if (held?.items.some((factor) => factor.type !== 'RECOVERY_CODE') === true) {
-        release();
-        setPhase({ name: 'done', reused: true });
-        return;
-      }
-
-      const enrolled = await api.current.call(enrolTotp, {});
-      setPhase({ name: 'secure', ...enrolled });
+      await secureStep();
     });
   };
 
@@ -277,14 +305,8 @@ export function WelcomeFlow(): React.JSX.Element {
 
         {message !== null && <Banner tone="risk">{message}</Banner>}
 
-        {phase.name === 'sign-in' &&
-          ready &&
-          (token === undefined ? (
-            <Banner tone="warning" title="Open the link in your invitation email">
-              This page needs the invitation link you were sent. If it expired, ask your team lead to send a
-              new one.
-            </Banner>
-          ) : (
+        {phase.name === 'sign-in' && ready && (
+          <>
             <form onSubmit={(event) => void signIn(event)} noValidate className={PANEL}>
               <h2 className="m-0 mb-[8px] text-[14px] font-semibold">Sign in to confirm it is you</h2>
               <p className="m-0 mb-[14px] text-[12px] leading-[1.6] text-slate">
@@ -309,7 +331,14 @@ export function WelcomeFlow(): React.JSX.Element {
                 {busy ? 'Checking…' : 'Send me a code'}
               </Button>
             </form>
-          ))}
+            {token === undefined && (
+              <p className="m-0 mt-[10px] text-[12px] leading-[1.6] text-slate">
+                Accepting your invitation uses the link that was emailed to you. If you have already accepted
+                and only need to finish setting up, signing in here is enough.
+              </p>
+            )}
+          </>
+        )}
 
         {phase.name === 'second-factor' && (
           <form onSubmit={(event) => void verifyFactor(event)} noValidate className={PANEL}>

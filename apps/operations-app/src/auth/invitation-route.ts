@@ -8,10 +8,13 @@
 // revoke the session through `release` when the flow ends.
 //
 // What stops this being an open login proxy for the consumer API:
-//   * `sign-in` refuses a body without a plausible invitation token (400), so it is not a general
-//     password oracle behind this host. A token is not proof of a real invitation, only a floor; the
-//     real checks are the backend's per-IP and per-identifier limits, which see the true client
-//     because the handlers forward `X-Forwarded-For` and the user agent, and the limiter in front.
+//   * `sign-in` refuses a token that is present but implausible (400). It no longer demands one:
+//     an invitation token is spent the moment it is used, so someone who accepted and never set up
+//     their second factor has none left, and the welcome page has to let them back in from a
+//     sign-in alone. The floor was defence in depth rather than a unique protection — the consumer
+//     app proxies this very login at its own origin, for anyone — and the real checks are the
+//     backend's per-IP and per-identifier limits, which see the true client because the handlers
+//     forward `X-Forwarded-For` and the user agent, and the limiter in front.
 //   * Every route needs `application/json` from this app's own origin.
 //   * `mfa` and `mfa-challenge` need a challenge token the backend minted for a login.
 import { checkSameOriginJson, type AuthRouteHandlers } from '@komtru/app-kit/next';
@@ -49,7 +52,13 @@ export function createInvitationRoute({
         raw = undefined;
       }
       const token = (raw as { invitationToken?: unknown } | undefined)?.invitationToken;
-      if (typeof token !== 'string' || !INVITATION_TOKEN.test(token)) {
+      // Absent is fine — that is the person coming back. Present and malformed is not: it means a
+      // caller is sending something, and this is not the place to find out what a token may be.
+      if (
+        token !== undefined &&
+        token !== null &&
+        (typeof token !== 'string' || !INVITATION_TOKEN.test(token))
+      ) {
         return problem(
           400,
           'INVITATION_TOKEN_REQUIRED',

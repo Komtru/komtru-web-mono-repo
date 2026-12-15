@@ -8,6 +8,7 @@ import {
   acceptStaffInvitation,
   cancelStaffInvitation,
   createStaffInvitation,
+  listMyStaffInvitations,
   listStaffInvitations,
   startStaffInvitationAcceptance,
   type StaffInvitationDeps,
@@ -16,6 +17,7 @@ import type {
   acceptBody,
   cancelStaffInvitationBody,
   createStaffInvitationBody,
+  listMyStaffInvitationsQuery,
   listStaffInvitationsQuery,
   startAcceptanceBody,
 } from '../validations/staff-invitation.validation.js';
@@ -69,6 +71,18 @@ export async function cancelInvitationHandler(
     actor: staffActor(actor, req),
     invitationId,
     reason: requireReason(req, body.reason),
+  });
+}
+
+export async function listMyInvitationsHandler(
+  deps: StaffInvitationControllerDeps,
+  { actor }: Ctx,
+  query: z.output<typeof listMyStaffInvitationsQuery>,
+) {
+  return listMyStaffInvitations(deps.db, {
+    userId: requireUserId(actor, SIGN_IN),
+    page: query.page,
+    limit: query.limit,
   });
 }
 

@@ -120,7 +120,7 @@ describe('Onboarding progress (OP-29)', () => {
       'GET /admin/me': staff(permissions),
       [`GET ${INVITATIONS}`]: paged([
         invitation(1),
-        invitation(2, { status: 'CLAIMED', roleCode: 'FINANCE_ADMIN' }),
+        invitation(2, { status: 'CLAIMED', roleCode: 'FINANCE_ADMIN', secured: false }),
         invitation(3, { status: 'EXPIRED' }),
       ]),
       [`GET ${APPROVALS}`]: paged([approval(1)]),
@@ -132,6 +132,25 @@ describe('Onboarding progress (OP-29)', () => {
     // Acceptance is the last thing the invitation knows; whether the role is live it does not.
     expect(stepsDone(invitation(1, { status: 'CLAIMED' }))).toBe(2);
     expect(stepsDone(invitation(1, { status: 'CANCELLED' }))).toBe(1);
+  });
+
+  // Accepted is not finished. Someone can claim an invitation and never set up two-step sign-in,
+  // which leaves them unable to open the console and nothing on this page saying so.
+  it('separates an invitation that is accepted from one whose person is actually set up', async () => {
+    serve();
+    renderWithQuery(<Onboarding />);
+    const table = await screen.findByRole('table', { name: 'Staff invitations' });
+    const claimed = within(table).getAllByRole('row')[2] as HTMLElement;
+    expect(within(claimed).getByText('Accepted')).toBeDefined();
+    expect(within(claimed).getByText(/has not set up two-step sign-in/)).toBeDefined();
+  });
+
+  it('says nothing about setting up for an invitation nobody has accepted', async () => {
+    serve();
+    renderWithQuery(<Onboarding />);
+    const table = await screen.findByRole('table', { name: 'Staff invitations' });
+    const pending = within(table).getAllByRole('row')[1] as HTMLElement;
+    expect(within(pending).queryByText(/two-step sign-in/)).toBeNull();
   });
 
   it('lists each invitation with its role, where it stands and only a waiting one can be cancelled', async () => {
