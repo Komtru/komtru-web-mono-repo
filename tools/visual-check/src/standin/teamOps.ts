@@ -70,7 +70,7 @@ const INVITATIONS: readonly StaffInvitation[] = [
     id: uuid(0xf12),
     roleCode: 'FINANCE_ADMIN',
     maskedDestination: 'o•••@komtru.com',
-    status: 'ACCEPTED',
+    status: 'CLAIMED',
     invitedBy: STAFF_ID,
     boundUserId: uuid(0xf02),
     claimedByUserId: uuid(0xf02),

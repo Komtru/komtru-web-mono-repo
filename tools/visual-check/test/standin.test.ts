@@ -359,7 +359,7 @@ describe('the console’s Team & access screens (F-054)', () => {
         standin.apiUrl,
         '/admin/staff-invitations',
       );
-      expect(invitations.items.map((item) => item.status)).toEqual(['PENDING', 'ACCEPTED', 'EXPIRED']);
+      expect(invitations.items.map((item) => item.status)).toEqual(['PENDING', 'CLAIMED', 'EXPIRED']);
       const approvals = await read<{ items: { requestedBy: string }[] }>(standin.apiUrl, '/admin/approvals');
       expect(approvals.items).toHaveLength(2);
       const me = await read<{ user: { id: string } }>(standin.apiUrl, '/admin/me');
