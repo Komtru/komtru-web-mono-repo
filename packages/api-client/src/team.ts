@@ -117,6 +117,12 @@ export const staffInvitationSchema = z.object({
   grantExpiresAt: iso.nullable(),
   expiresAt: iso,
   createdAt: iso,
+  /**
+   * Whether the person who claimed it holds a second factor yet, and `null` while nobody has
+   * claimed it. Accepting is not finishing: without one they cannot open a console session, and no
+   * status says so on its own.
+   */
+  secured: z.boolean().nullable(),
 });
 export type StaffInvitation = z.infer<typeof staffInvitationSchema>;
 

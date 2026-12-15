@@ -61,11 +61,20 @@ const post = (body: unknown, headers: Record<string, string> = {}) =>
 const login = { identifier: 'amina@komtru.com', password: 'pw' };
 
 describe('sign-in', () => {
-  it('needs an invitation token, and a plausible one', async () => {
+  // Someone who accepted and never finished has no token left: it was spent, and the link in the
+  // email is dead. They sign in with no token at all and the page finds their invitation from the
+  // session. The floor this used to enforce was defence in depth, not a unique protection — the
+  // consumer app proxies the very same login at its own origin for anyone.
+  it('takes a sign-in with no invitation token, for someone coming back', async () => {
+    const { route, calls } = setup();
+    const response = await route(post(login), ['sign-in']);
+    expect(response.status).toBe(200);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('still refuses a token that is present but not plausible', async () => {
     const { route, calls } = setup();
     for (const body of [
-      login,
-      { ...login, invitationToken: '' },
       { ...login, invitationToken: 'short' },
       { ...login, invitationToken: 'has a space in it, twenty chars+' },
     ]) {

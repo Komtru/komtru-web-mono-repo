@@ -9,6 +9,7 @@ import {
   cancelInvitationHandler,
   createInvitationHandler,
   listInvitationsHandler,
+  listMyInvitationsHandler,
   startAcceptanceHandler,
   type StaffInvitationControllerDeps,
 } from '../controllers/staff-invitation.controller.js';
@@ -19,6 +20,8 @@ import {
   cancelStaffInvitationResponse,
   createStaffInvitationBody,
   createStaffInvitationResponse,
+  listMyStaffInvitationsQuery,
+  listMyStaffInvitationsResponse,
   listStaffInvitationsQuery,
   listStaffInvitationsResponse,
   staffInvitationParams,
@@ -76,6 +79,17 @@ export function staffInvitationRoutes(deps: StaffInvitationControllerDeps): Rout
         response: cancelStaffInvitationResponse,
       },
       handler: (ctx) => cancelInvitationHandler(deps, ctx, ctx.params.invitationId, ctx.body),
+    }),
+
+    defineRoute({
+      method: 'get',
+      path: '/me/staff-invitations',
+      scope: 'CONSUMER',
+      summary: 'The signed-in account’s own staff invitations: where they are, and nothing more',
+      paginated: 'page',
+      rateLimit: STAFF_BUDGET,
+      schema: { query: listMyStaffInvitationsQuery, response: listMyStaffInvitationsResponse },
+      handler: (ctx) => listMyInvitationsHandler(deps, ctx, ctx.query),
     }),
 
     defineRoute({

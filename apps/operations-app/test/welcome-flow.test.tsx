@@ -32,6 +32,7 @@ beforeEach(() => {
     'POST /v1/me/staff-invitations/accept': () =>
       json({ status: 'GRANTED', roleCode: 'KYC_ANALYST', assignmentId: id(2) }),
     'GET /v1/me/mfa/factors': () => json({ items: [], page: 1, limit: 50, total: 0 }),
+    'GET /v1/me/staff-invitations': () => json({ items: [], page: 1, limit: 20, total: 0 }),
     'POST /v1/me/mfa/totp/enroll': () =>
       json({
         factorId: id(3),
@@ -112,10 +113,64 @@ describe('WelcomeFlow', () => {
     await expectNoAxeViolations(container);
   });
 
-  it('asks for the invitation link when there is no token', async () => {
+  // The link is spent the moment it is used. Someone who accepted and then closed the tab has
+  // nothing to come back with but their sign-in, so the form is there whether or not there is a
+  // token in the address bar.
+  it('offers sign-in even with no link, for someone coming back', async () => {
     await flow(null);
-    expect(screen.getByText('Open the link in your invitation email')).toBeDefined();
-    expect(screen.queryByLabelText('Password')).toBeNull();
+    expect(screen.getByLabelText('Password')).toBeDefined();
+  });
+
+  const invitation = (status: string) => ({
+    id: id(7),
+    roleCode: 'KYC_ANALYST',
+    status,
+    expiresAt: '2026-12-20T09:00:00.000Z',
+  });
+
+  const signInOnly = () => {
+    type('Email, phone or username', 'amina@komtru.com');
+    type('Password', 'correct horse');
+    fireEvent.click(screen.getByRole('button', { name: 'Send me a code' }));
+  };
+
+  it('resumes at securing the account for someone who accepted and never finished', async () => {
+    routes['GET /v1/me/staff-invitations'] = () =>
+      json({ items: [invitation('CLAIMED')], page: 1, limit: 20, total: 1 });
+    const { container } = await flow(null);
+    signInOnly();
+
+    expect(await screen.findByRole('heading', { name: 'Secure your account' })).toBeDefined();
+    expect(screen.getByText('JBSWY3DPEHPK3PXP')).toBeDefined();
+    // Nothing is accepted twice: the invitation was claimed the first time round.
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
+      'POST /api/invitation/sign-in',
+      'GET /v1/me/staff-invitations',
+      'GET /v1/me/mfa/factors',
+      'POST /v1/me/mfa/totp/enroll',
+    ]);
+    expect(screen.getByText('Step 2 of 6 · takes about 3 minutes.')).toBeDefined();
+    await expectNoAxeViolations(container);
+  });
+
+  it('tells someone who already finished that there is nothing left to do', async () => {
+    routes['GET /v1/me/staff-invitations'] = () =>
+      json({ items: [invitation('CLAIMED')], page: 1, limit: 20, total: 1 });
+    routes['GET /v1/me/mfa/factors'] = () => json({ items: [factor('TOTP')], page: 1, limit: 50, total: 1 });
+    await flow(null);
+    signInOnly();
+
+    expect(await screen.findByText('Two-step sign-in is already on')).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Go to sign-in' })).toBeDefined();
+  });
+
+  it('asks for the invitation link when the account has no invitation to resume', async () => {
+    await flow(null);
+    signInOnly();
+    expect(
+      await screen.findByText('Open the link in your invitation email to accept your invitation.'),
+    ).toBeDefined();
+    expect(screen.queryByText('JBSWY3DPEHPK3PXP')).toBeNull();
   });
 
   it('signs in, sends the code, accepts, and lands on securing the account', async () => {
@@ -248,10 +303,15 @@ describe('WelcomeFlow', () => {
     });
   });
 
-  it('asks for the invitation link when the old query form is all there is', async () => {
+  // A token in the query string is not a token: only the fragment is, because a query string is
+  // sent to the server and kept in logs. The page treats it as no link at all and says where the
+  // real one lives.
+  it('does not honour a token in the old query form, and says where the link belongs', async () => {
     window.history.replaceState(null, '', `/welcome?token=${TOKEN}`);
     render(<WelcomeFlow />);
-    expect(await screen.findByText('Open the link in your invitation email')).toBeDefined();
+    expect(
+      await screen.findByText(/Accepting your invitation uses the link that was emailed to you/),
+    ).toBeDefined();
   });
 
   it('asks for the second factor a consumer account already has, instead of dead-ending', async () => {

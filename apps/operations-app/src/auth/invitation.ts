@@ -25,9 +25,12 @@ const messageForInvitation = (status: number, code: unknown): string =>
     ? 'This invitation link is not valid. Ask your team lead to send a new one.'
     : messageFor(status, code);
 
-/** The token goes in the body, never the URL; the server refuses a sign-in that does not carry one. */
+/**
+ * The token goes in the body, never the URL. It is optional: someone coming back to finish has
+ * already spent theirs, and signs in with nothing else.
+ */
 export async function invitationLogin(
-  input: { identifier: string; password: string; invitationToken: string },
+  input: { identifier: string; password: string; invitationToken?: string },
   fetchImpl: typeof fetch = fetch,
 ): Promise<InvitationLoginResult> {
   try {

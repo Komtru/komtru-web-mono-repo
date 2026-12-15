@@ -13,7 +13,7 @@
 //      every step matches the session user's verified primary email against the invitation's
 //      destination hash, and an invitation that does not match answers exactly like one that does
 //      not exist.
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, or, sql } from 'drizzle-orm';
 import { isUniqueViolation } from '../../../db/errors.js';
 import type { Db } from '../../../db/index.js';
 import type { Encryption } from '../../../platform/crypto/encryption.js';
@@ -226,6 +226,57 @@ export interface StaffInvitationView {
   grantExpiresAt: Date | null;
   expiresAt: Date;
   createdAt: Date;
+  /** Whether the claimer holds a second factor yet; `null` while nobody has claimed it. */
+  secured: boolean | null;
+}
+
+export interface MyStaffInvitationView {
+  id: string;
+  roleCode: string;
+  status: StaffInvitationStatus;
+  expiresAt: Date;
+}
+
+/**
+ * `GET /me/staff-invitations`. What the signed-in account can see of its own: the invitation it
+ * claimed, and one still waiting that has been bound to it. Nothing about who invited them, no
+ * address and above all no token — this answers "where am I", not "let me in", and the welcome
+ * page uses it to find someone who accepted and never finished.
+ *
+ * Only `claimed_by` and `bound_by` match, both of which are set by the platform from a proven
+ * address, so no caller can ask after anyone else's.
+ */
+export async function listMyStaffInvitations(
+  db: Db,
+  input: { userId: string; page: number; limit: number },
+): Promise<{ items: MyStaffInvitationView[]; page: number; limit: number; total: number }> {
+  const mine = or(
+    eq(staffInvitations.claimedByUserId, input.userId),
+    and(
+      eq(staffInvitations.boundUserId, input.userId),
+      eq(staffInvitations.status, 'PENDING'),
+      sql`${staffInvitations.expiresAt} > now()`,
+    ),
+  );
+  const [items, count] = await Promise.all([
+    db
+      .select({
+        id: staffInvitations.id,
+        roleCode: staffInvitations.roleCode,
+        status: staffInvitations.status,
+        expiresAt: staffInvitations.expiresAt,
+      })
+      .from(staffInvitations)
+      .where(mine)
+      .orderBy(desc(staffInvitations.createdAt), desc(staffInvitations.id))
+      .limit(input.limit)
+      .offset((input.page - 1) * input.limit),
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(staffInvitations)
+      .where(mine),
+  ]);
+  return { items, page: input.page, limit: input.limit, total: count[0]?.n ?? 0 };
 }
 
 /** `GET /admin/staff-invitations`. Never returns the token, the hash or the sealed address. */
@@ -255,6 +306,19 @@ export async function listStaffInvitations(
           grantExpiresAt: staffInvitations.grantExpiresAt,
           expiresAt: staffInvitations.expiresAt,
           createdAt: staffInvitations.createdAt,
+          // Accepting is not finishing: someone can claim an invitation and never set up the second
+          // factor a console session needs, which leaves them stuck in a way no status shows. One
+          // EXISTS per row of the page, not a lookup per row. `null` where nobody has claimed it.
+          // The factor types are `isSecondFactor`'s: ten printed recovery codes are not one.
+          secured: sql<
+            boolean | null
+          >`CASE WHEN ${staffInvitations.claimedByUserId} IS NULL THEN NULL ELSE EXISTS (
+            SELECT 1 FROM identity.mfa_factors f
+            WHERE f.user_id = ${staffInvitations.claimedByUserId}
+              AND f.revoked_at IS NULL
+              AND f.status = 'ACTIVE'
+              AND f.factor_type IN ('TOTP', 'SMS_OTP', 'EMAIL_OTP', 'PASSKEY')
+          ) END`,
         })
         .from(staffInvitations)
         .where(where)

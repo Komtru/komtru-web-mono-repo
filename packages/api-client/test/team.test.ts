@@ -112,6 +112,7 @@ describe('the team and access endpoints', () => {
           grantExpiresAt: null,
           expiresAt: when,
           createdAt: when,
+          secured: null,
         },
       ],
       page: 1,
@@ -140,6 +141,7 @@ describe('the team and access endpoints', () => {
           grantExpiresAt: null,
           expiresAt: when,
           createdAt: when,
+          secured: false,
         },
       ],
       page: 1,
@@ -148,6 +150,8 @@ describe('the team and access endpoints', () => {
     });
     const answer = await client.call(listStaffInvitations, { query: { reason: 'Team page' } });
     expect(answer.items[0]?.status).toBe('CLAIMED');
+    // Accepted and still stuck: the pair the Team & access row has to tell apart.
+    expect(answer.items[0]?.secured).toBe(false);
   });
 
   it('offer exactly the four statuses the identity schema has', () => {

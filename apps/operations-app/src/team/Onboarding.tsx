@@ -115,6 +115,11 @@ function Invitations(): React.JSX.Element {
       render: (row) => (
         <>
           <Chip tone={invitationTone(row.status)}>{INVITATION_LABELS[row.status]}</Chip>
+          {row.status === 'CLAIMED' && row.secured === false && (
+            <div className="text-[11px] text-risk">
+              Accepted, but has not set up two-step sign-in, so they cannot sign in to the console yet.
+            </div>
+          )}
           {row.status === 'CLAIMED' && (
             <div className="text-[11px] text-slate">
               Whether the role is live is not recorded here; a role that needs two people may still be in
