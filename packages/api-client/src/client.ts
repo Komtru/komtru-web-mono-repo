@@ -27,6 +27,24 @@ import { createTransport, type Transport, type TransportOptions } from './transp
 
 const READ_METHODS = new Set(['get', 'head']);
 
+/**
+ * The 401 this client raises without asking the server, for a call it holds no token for. Shaped
+ * like the backend's own so a caller cannot tell the two apart: same status, same code, and
+ * `synthetic`, which is what "this client invented it" has always meant.
+ */
+const unauthenticated = (): ProblemError =>
+  new ProblemError(
+    {
+      type: 'about:blank',
+      title: 'Not signed in',
+      status: 401,
+      code: 'UNAUTHENTICATED',
+      detail: 'This call needs a session and the client holds no token',
+    },
+    { status: 401, requestId: undefined, replayed: false, retryAfterMs: undefined, rateLimit: undefined },
+    true,
+  );
+
 export interface ApiClientOptions extends Omit<TransportOptions, 'baseUrl'> {
   baseUrl: string;
   tokens?: TokenStore;
@@ -97,7 +115,26 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     let attempt = 0;
 
     for (;;) {
-      const snapshot = tokens?.read();
+      let snapshot = tokens?.read();
+
+      // Nothing in hand for a call that needs a session. The token lives in memory only, so this is
+      // every app's first paint: the refresh cookie is httpOnly and scoped to the auth route, and
+      // no page can read it. Sending anyway bought a 401 that was certain before it was made — a
+      // wasted round trip on every screen, and a console full of red the next person to look at it
+      // has to rule out. One refresh first, single-flight, and the screen's whole first batch goes
+      // out authenticated.
+      if (tokens !== undefined && snapshot !== undefined && snapshot.accessToken === null) {
+        if (typed.scope !== 'PUBLIC' && !refreshed) {
+          refreshed = true;
+          snapshot = await tokens.refreshOnce(snapshot.generation).catch(() => snapshot);
+        }
+        // Still nothing: the session is over, or the refresh route could not be reached. Either way
+        // this request cannot succeed, so it is not sent. The caller branches on UNAUTHENTICATED
+        // exactly as it would have on the server's own answer; `refreshOnce` has already told the
+        // app if the session ended, and a refresh that merely failed signs nobody out.
+        if (typed.scope !== 'PUBLIC' && !snapshot?.accessToken) throw unauthenticated();
+      }
+
       const headers: Record<string, string> = { ...callOptions.headers };
       if (snapshot?.accessToken) headers.Authorization = `Bearer ${snapshot.accessToken}`;
       if (idempotencyKey !== undefined) headers[IDEMPOTENCY_HEADER] = idempotencyKey;

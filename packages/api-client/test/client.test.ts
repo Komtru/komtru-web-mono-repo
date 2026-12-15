@@ -35,6 +35,13 @@ const listTrades = defineEndpoint({
   schema: { query: z.object({ cursor: z.string().optional() }), response: paginatedSchema(tradeSchema) },
 });
 
+const readStandards = defineEndpoint({
+  method: 'get',
+  path: '/standards',
+  scope: 'PUBLIC',
+  schema: { response: z.object({ version: z.string() }) },
+});
+
 const problemBody = (status: number, code: string) => ({
   type: 'about:blank',
   title: code,
@@ -210,6 +217,97 @@ describe('createApiClient', () => {
 
   describe('the access token', () => {
     const tokens = (refresh: () => Promise<AuthSession | null>) => createTokenStore({ refresh });
+
+    // A console's first paint holds no token: the refresh cookie is httpOnly and scoped to
+    // /api/auth, so nothing on the page can read it. Sending the call anyway spent a request on a
+    // 401 every single time, which is noise in the network tab and a second round trip on every
+    // screen. A call that needs a session and has no token refreshes first instead.
+    it('refreshes before sending when it holds no token for a call that needs one', async () => {
+      let refreshes = 0;
+      const store = tokens(() => {
+        refreshes += 1;
+        return Promise.resolve({ accessToken: 'fresh', scope: 'CONSUMER' });
+      });
+      server.reply(() => ({ status: 200, body: { items: [], nextCursor: null } }));
+
+      await client({ tokens: store }).call(listTrades, { query: {} });
+
+      expect(refreshes).toBe(1);
+      expect(server.requests).toHaveLength(1);
+      expect(server.requests[0]?.headers.authorization).toBe('Bearer fresh');
+    });
+
+    it('refreshes once for a whole screen of calls that start without a token', async () => {
+      let refreshes = 0;
+      const store = tokens(() => {
+        refreshes += 1;
+        return Promise.resolve({ accessToken: 'fresh', scope: 'CONSUMER' });
+      });
+      server.reply(() => ({ status: 200, body: { items: [], nextCursor: null } }));
+
+      const api = client({ tokens: store });
+      await Promise.all([
+        api.call(listTrades, { query: {} }),
+        api.call(listTrades, { query: {} }),
+        api.call(listTrades, { query: {} }),
+      ]);
+
+      expect(refreshes).toBe(1);
+      expect(server.requests).toHaveLength(3);
+      for (const request of server.requests) {
+        expect(request.headers.authorization).toBe('Bearer fresh');
+      }
+    });
+
+    it('never asks for a token for a PUBLIC endpoint', async () => {
+      let refreshes = 0;
+      const store = tokens(() => {
+        refreshes += 1;
+        return Promise.resolve({ accessToken: 'fresh', scope: 'CONSUMER' });
+      });
+      server.reply(() => ({ status: 200, body: { version: '2026-10-01' } }));
+
+      await client({ tokens: store }).call(readStandards, {});
+
+      expect(refreshes).toBe(0);
+      expect(server.requests).toHaveLength(1);
+      expect(server.requests[0]?.headers.authorization).toBeUndefined();
+    });
+
+    it('blocks the request when the session is over rather than sending a 401 of its own', async () => {
+      const onSessionEnded = vi.fn();
+      const store = createTokenStore({ refresh: () => Promise.resolve(null), onSessionEnded });
+      server.reply(() => ({ status: 200, body: { items: [], nextCursor: null } }));
+
+      await expect(client({ tokens: store }).call(listTrades, { query: {} })).rejects.toMatchObject({
+        knownCode: 'UNAUTHENTICATED',
+      });
+      expect(server.requests).toHaveLength(0);
+      expect(onSessionEnded).toHaveBeenCalledTimes(1);
+    });
+
+    it('blocks the request, and signs nobody out, when the refresh route cannot be reached', async () => {
+      const onSessionEnded = vi.fn();
+      const store = createTokenStore({
+        refresh: () => Promise.reject(new Error('the auth route is unreachable')),
+        onSessionEnded,
+      });
+      server.reply(() => ({ status: 200, body: { items: [], nextCursor: null } }));
+
+      await expect(client({ tokens: store }).call(listTrades, { query: {} })).rejects.toMatchObject({
+        knownCode: 'UNAUTHENTICATED',
+      });
+      expect(server.requests).toHaveLength(0);
+      expect(onSessionEnded).not.toHaveBeenCalled();
+    });
+
+    // A client with no token store at all is an app that signs nothing: it must still call.
+    it('sends a scoped call with no Authorization when the client has no token store', async () => {
+      server.reply(() => ({ status: 200, body: { items: [], nextCursor: null } }));
+      await client().call(listTrades, { query: {} });
+      expect(server.requests).toHaveLength(1);
+      expect(server.requests[0]?.headers.authorization).toBeUndefined();
+    });
 
     it('sends the bearer token and refreshes once before one retry on a 401', async () => {
       let refreshes = 0;
