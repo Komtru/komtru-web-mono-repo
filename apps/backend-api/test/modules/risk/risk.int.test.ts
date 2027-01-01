@@ -365,11 +365,11 @@ describe.runIf(infraEnabled)('risk (T-101)', () => {
       expect(block.status).toBe('PENDING_APPROVAL');
       expect(block.value).toBe('hash:08021239921');
       await expect(
-        approveEntry({ db: db() }, { actor: alice, id: block.id, reason: 'me' }),
+        approveEntry({ db: db(), now: () => now }, { actor: alice, id: block.id, reason: 'me' }),
       ).rejects.toMatchObject({ status: 403 });
-      expect((await approveEntry({ db: db() }, { actor: bob, id: block.id, reason: 'ok' })).status).toBe(
-        'ACTIVE',
-      );
+      expect(
+        (await approveEntry({ db: db(), now: () => now }, { actor: bob, id: block.id, reason: 'ok' })).status,
+      ).toBe('ACTIVE');
       const page = await listWatchlist(db(), {
         kind: 'PHONE',
         page: 1,
@@ -402,7 +402,7 @@ describe.runIf(infraEnabled)('risk (T-101)', () => {
         reason: 'Chargebacks',
         expiresInDays: 90,
       });
-      await approveEntry({ db: db() }, { actor: bob, id: entry.id, reason: 'ok' });
+      await approveEntry({ db: db(), now: () => now }, { actor: bob, id: entry.id, reason: 'ok' });
       await db().transaction((tx) =>
         onDeviceRegistered(tx, ports, {
           userId: subject,
@@ -486,7 +486,7 @@ describe.runIf(infraEnabled)('risk (T-101)', () => {
         reason: 'Chargebacks',
         expiresInDays: 90,
       });
-      await approveEntry({ db: db() }, { actor: bob, id: entry.id, reason: 'ok' });
+      await approveEntry({ db: db(), now: () => now }, { actor: bob, id: entry.id, reason: 'ok' });
       await db().transaction((tx) =>
         onDeviceRegistered(tx, ports, {
           userId: subject,
