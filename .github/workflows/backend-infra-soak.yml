@@ -91,6 +91,15 @@ jobs:
         with:
           cache-key: backend-api
 
+      # The suite imports @komtru/shared-types from its built dist, not its src. backend-api.yml
+      # gets that for free because it goes through `turbo run test`, whose task graph carries
+      # `dependsOn: ["^build"]`; this job calls vitest directly to collect a report per run, so it
+      # has to build the dependencies itself. Without this step every file that reaches
+      # shared-types dies on "Failed to resolve entry for package", and the streak reads as 290
+      # failing files rather than as the missing build it is.
+      - name: Build the packages the suite imports
+        run: pnpm exec turbo run build --filter=@komtru/backend-api^...
+
       - name: Run the infra suite until the first failed run
         env:
           RUNS: ${{ inputs.runs }}
