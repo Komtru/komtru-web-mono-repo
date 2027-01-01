@@ -8,7 +8,13 @@
 // intake* and every other intake screen funnels into it (CWT-S14 and CWT-S17 both say "Continue
 // to issue review" → DI-01). The other three sets are recorded as deviations in the ui-review
 // files rather than silently dropped.
-import type { Dispute, DisputeDecision, DisputeStatus } from '@komtru/api-client';
+import type {
+  Dispute,
+  DisputeDecision,
+  DisputeDetail,
+  DisputeStatus,
+  MediationProposal,
+} from '@komtru/api-client';
 import { formatNaira } from '@komtru/shared-types';
 import type { TradeRole } from '../workspace-state';
 
@@ -218,3 +224,48 @@ export function returnDecision<
   const inForce = dispute.decisions.filter((decision) => decision.decisionType !== 'APPEAL').at(-1);
   return inForce !== undefined && isReturnAgreement(inForce) ? inForce : undefined;
 }
+
+// ---------------------------------------------------------------- mutual settlement (F-034, Track C)
+// Who offered what, read from the case. Nothing here touches an amount: the screen prints the
+// platform's two figures as it got them.
+
+type CaseProposals = Pick<
+  DisputeDetail,
+  'status' | 'yourRole' | 'buyerUserId' | 'sellerUserId' | 'proposals'
+>;
+
+const mineOf = (dispute: CaseProposals): string =>
+  dispute.yourRole === 'BUYER' ? dispute.buyerUserId : dispute.sellerUserId;
+
+const newest = (list: readonly MediationProposal[]): MediationProposal | undefined =>
+  [...list].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1);
+
+/** The other side's offer that is waiting for this person's answer. Only while mediation is open. */
+export function offerToAnswer(dispute: CaseProposals): MediationProposal | undefined {
+  if (dispute.status !== 'MEDIATION') return undefined;
+  const mine = mineOf(dispute);
+  return newest(dispute.proposals.filter((p) => p.status === 'PROPOSED' && p.proposedByUserId !== mine));
+}
+
+/** This person's own offer, when it is the one still open. */
+export function ownOpenOffer(dispute: CaseProposals): MediationProposal | undefined {
+  if (dispute.status !== 'MEDIATION') return undefined;
+  const mine = mineOf(dispute);
+  return newest(dispute.proposals.filter((p) => p.status === 'PROPOSED' && p.proposedByUserId === mine));
+}
+
+/** The offer this person made before `offer`, so a counter can be set beside what it answers. */
+export function offerBefore(dispute: CaseProposals, offer: MediationProposal): MediationProposal | undefined {
+  const mine = mineOf(dispute);
+  return newest(
+    dispute.proposals.filter((p) => p.proposedByUserId === mine && p.createdAt < offer.createdAt),
+  );
+}
+
+/** The decision the parties made between themselves. A reviewer's decision is not an agreement. */
+export const agreedSettlement = (dispute: Pick<DisputeDetail, 'decisions'>): DisputeDecision | undefined =>
+  dispute.decisions.filter((d) => d.decisionType === 'MEDIATED').at(-1);
+
+/** Whether an offer's words are Y1's return agreement (Q10). */
+export const isReturnNote = (note: string | null): boolean =>
+  note?.trim().startsWith(RETURN_AGREED_NOTE) ?? false;

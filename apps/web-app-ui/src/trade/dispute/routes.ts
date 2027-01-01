@@ -36,3 +36,6 @@ export const returnHref = (id: string): string => `/trade/${id}/return`;
 
 /** RX-07: the buyer's dispute refund. */
 export const returnRefundHref = (id: string): string => `/trade/${id}/return/refund`;
+
+/** RX-13 / RX-14 / RX-15: the settlement offer a party answers, and the agreement once it is made. */
+export const settlementHref = (id: string): string => `/trade/${id}/settlement`;

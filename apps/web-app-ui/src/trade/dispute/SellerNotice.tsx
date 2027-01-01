@@ -17,8 +17,8 @@ import { Frame, TradeGate } from '../delivery/parts';
 import { itemTitle, naira, partyName } from '../format';
 import { DisputeCountdown, DisputeGate } from './parts';
 import { CaseRail, FinancialState } from './rail';
-import { respondHref, tradeHref } from './routes';
-import { reasonLabel } from './words';
+import { respondHref, settlementHref, tradeHref } from './routes';
+import { offerToAnswer, reasonLabel } from './words';
 
 const TITLE = 'Dispute';
 
@@ -83,7 +83,17 @@ function Body({
       </p>
 
       <ActionStack className="md:flex-row md:justify-end">
-        <Button asChild className="md:w-auto! md:px-[22px]">
+        {/* F-034: the buyer has put a settlement on the table; this is the only way to it. */}
+        {offerToAnswer(dispute) !== undefined && (
+          <Button asChild className="md:w-auto! md:px-[22px]">
+            <a href={settlementHref(id)}>Review the offer</a>
+          </Button>
+        )}
+        <Button
+          asChild
+          variant={offerToAnswer(dispute) === undefined ? 'primary' : 'secondary'}
+          className="md:w-auto! md:px-[22px]"
+        >
           <a href={respondHref(id)}>Respond with evidence</a>
         </Button>
         <Button asChild variant="secondary" className="md:w-auto! md:px-[22px]">
