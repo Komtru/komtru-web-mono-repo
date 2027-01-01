@@ -8,6 +8,7 @@ import type {
   DisputeDecision,
   Refund,
   DisputeDetail,
+  MediationProposal,
   DisputeEvidence,
   DisputeTimelineEntry,
   EvidenceComparison,
@@ -429,7 +430,10 @@ const BUYER_WITHDRAWN_TRADE: TradeListItem = {
 
 /** The scenarios that draw the disputed trade's case in a state other than evidence collection. */
 const isDisputeScenario = (scenario: ScenarioId): boolean =>
-  scenario === 'dispute-mediation' || scenario === 'dispute-decided' || scenario === 'dispute-returned';
+  scenario === 'dispute-mediation' ||
+  scenario === 'dispute-decided' ||
+  scenario === 'dispute-returned' ||
+  scenario.startsWith('settlement-');
 
 /** The trade list a persona sees in each scenario. Staff have no consumer trades, so they get none. */
 export function tradesFor(persona: PersonaId, scenario: ScenarioId): TradeListItem[] {
@@ -753,10 +757,56 @@ const DISPUTE_DECIDED: Dispute = {
   appealDeadlineAt: '2026-11-26T07:00:00.000Z',
 };
 
+/**
+ * F-034: the platform's own figures for a partial settlement on this case's ₦102,900 escrow. Authored here as the
+ * platform would send them; the app under test must print them and never derive one from the other.
+ */
+const SETTLEMENT_OFFER: MediationProposal = {
+  id: '0190b0a0-0000-7000-8000-000000000652',
+  disputeId: DISPUTE_ID,
+  proposedByUserId: BUYER_USER_ID,
+  outcome: 'REFUND_BUYER_PARTIAL',
+  amountToBuyerMinor: '2000000',
+  amountToSellerMinor: '8290000',
+  note: 'The grille is cracked and the charger is not the one listed.',
+  status: 'PROPOSED',
+  respondedByUserId: null,
+  respondedAt: null,
+  createdAt: '2026-11-19T08:30:00.000Z',
+};
+const SETTLEMENT_COUNTER: MediationProposal = {
+  ...SETTLEMENT_OFFER,
+  id: '0190b0a0-0000-7000-8000-000000000653',
+  proposedByUserId: SELLER_USER_ID,
+  amountToBuyerMinor: '1200000',
+  amountToSellerMinor: '9090000',
+  note: 'It was sealed when it left us. Happy to meet in the middle.',
+  createdAt: '2026-11-19T08:45:00.000Z',
+};
+const SETTLEMENT_DECISION: DisputeDecision = {
+  ...DECISION_FIXTURE,
+  decisionType: 'MEDIATED',
+  decidedByUserId: null,
+  outcome: 'REFUND_BUYER_PARTIAL',
+  amountToBuyerMinor: '2000000',
+  amountToSellerMinor: '8290000',
+  rationale: 'Agreed in mediation between the parties.',
+  agreedNote: null,
+};
+
+const proposalsIn = (scenario: ScenarioId): MediationProposal[] =>
+  scenario === 'settlement-offer'
+    ? [SETTLEMENT_OFFER]
+    : scenario === 'settlement-counter'
+      ? [{ ...SETTLEMENT_OFFER, status: 'SUPERSEDED' }, SETTLEMENT_COUNTER]
+      : scenario === 'settlement-agreed'
+        ? [{ ...SETTLEMENT_OFFER, status: 'ACCEPTED' }]
+        : [];
+
 const disputeIn = (scenario: ScenarioId): Dispute =>
-  scenario === 'dispute-mediation'
+  scenario === 'dispute-mediation' || scenario === 'settlement-offer' || scenario === 'settlement-counter'
     ? DISPUTE_IN_MEDIATION
-    : scenario === 'dispute-decided' || scenario === 'dispute-returned'
+    : scenario === 'dispute-decided' || scenario === 'dispute-returned' || scenario === 'settlement-agreed'
       ? DISPUTE_DECIDED
       : DISPUTE;
 
@@ -899,8 +949,10 @@ function disputeDetailOf(persona: PersonaId, scenario: ScenarioId): DisputeDetai
         ? [DECISION_FIXTURE]
         : scenario === 'dispute-returned'
           ? [RETURN_DECISION_FIXTURE]
-          : [],
-    proposals: [],
+          : scenario === 'settlement-agreed'
+            ? [SETTLEMENT_DECISION]
+            : [],
+    proposals: proposalsIn(scenario),
   };
 }
 

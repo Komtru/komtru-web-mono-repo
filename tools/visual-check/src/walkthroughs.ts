@@ -184,6 +184,25 @@ export const WALKTHROUGHS: Readonly<Record<string, Walkthrough>> = {
     content: 'main',
   },
   'SP-M24': { screen: 'SP-M24', persona: 'buyer', scenario: 'with-trades', path: '/alerts', content: 'main' },
+  // F-034: the mutual settlement, on the disputed trade. RX-13 is the seller's, RX-14 the buyer's, RX-15 both.
+  'RX-13': {
+    screen: 'RX-13',
+    persona: 'seller',
+    scenario: 'settlement-offer',
+    path: `/trade/${TRADE_IDS.buyerDisputed}/settlement`,
+  },
+  'RX-14': {
+    screen: 'RX-14',
+    persona: 'buyer',
+    scenario: 'settlement-counter',
+    path: `/trade/${TRADE_IDS.buyerDisputed}/settlement`,
+  },
+  'RX-15': {
+    screen: 'RX-15',
+    persona: 'buyer',
+    scenario: 'settlement-agreed',
+    path: `/trade/${TRADE_IDS.buyerDisputed}/settlement`,
+  },
   // F-033: the return track, on the case settled as a refund with return (Q10's agreed note).
   'RX-01': {
     screen: 'RX-01',
