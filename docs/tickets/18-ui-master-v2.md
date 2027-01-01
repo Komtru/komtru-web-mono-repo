@@ -134,6 +134,23 @@ What changed, from [`screens-v2.tsv`](../design-reference/screens-v2.tsv) (437 s
 - **Model:** sonnet
 - **Scope:** Track B (replacement approved, seller ships the replacement) and Track C (propose a settlement, offer, counter-offer, agreed). Amounts shown come from the API; the app computes nothing. Definition of done as epic 13 (frontend-design per screen, ui-kit only, all states, e2e and axe).
 - **Acceptance criteria:** the 6 v2 screens RX-10, RX-11, RX-12, RX-13, RX-14, RX-15 are built to the reference rows in `SCREEN_INDEX.md`, with copy taken from the reference and every data-backed screen showing loading, empty, error and offline states.
+- **Status (2027-01-01): in progress** — RX-13, RX-14 and RX-15 built, tested and merged
+  (`f-034-replacement-settlement`). Plan: `docs/superpowers/plans/f-034-replacement-settlement.md`.
+  Visual check 11.2–12.7%, `docs/ui-review/f-034/`. **The settlement offer can now be answered:**
+  `CaseStatus` and `SellerNotice` offer "Review the offer" wired to the existing
+  `useRespondToSettlement`, closing the gap recorded on 2026-12-13 where a buyer could propose a
+  settlement and no app could accept, counter or decline it.
+  - **RX-10 and RX-11 not built — no replacement concept exists.** A replacement is only an agreed
+    `note` on one of the four money outcomes; no endpoint ships one (proof, IMEI, waybill,
+    logistics method), nothing opens a fresh inspection window, and `review.service.ts:224`
+    hard-codes `agreedNote: null`. Needs an owner decision and backend, probably a migration.
+  - **RX-12 and RX-13's counter-offer field not built — the route demands both amounts.**
+    `POST /disputes/:id/mediation/proposals` requires `amountToBuyerMinor` _and_
+    `amountToSellerMinor` summing to escrow (`disputes/http/validations.ts:60`), so a partial or
+    counter amount would need client-side subtraction, which this ticket's "the app computes
+    nothing" rule forbids. `amountsForOutcome` (`disputes/domain/decision.ts:51`) already exists to
+    complete the unnamed side; the route does not call it. A full-outcome offer needs no arithmetic
+    and already exists on Y1, so an RX-12 built today would only duplicate Y1.
 
 ### T-201 — Resolution execution: return custody at the hub
 

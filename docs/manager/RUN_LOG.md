@@ -6,6 +6,35 @@ cost and to find work to resume.
 
 ## Waiting on the owner
 
+### Parked 2027-01-01 — F-036: does a tracked Park return exist at all?
+
+**F-036 cannot be built as drawn, and the feature map's "no new backend of its own" is wrong.**
+An attempt on 2027-01-01 stopped before writing any code. RX-16 logs a return against a 6-digit
+**Return Code** the buyer presents plus a case ref; RX-20 releases the sealed return only when the
+agent's typed waybill matches the courier's waybill for that return; RX-21 draws a return custody
+record. None of that exists: a grep over `apps/backend-api/src`, `packages/api-client/src` and
+`packages/shared-types/src` finds no return parcel, no Return Code, no dispute-to-parcel link and
+no waybill-matched release. `park_parcels` rows are created only by a trade's ship step
+(`park/services/parcel.service.ts`), `logParkArrival` takes a trade code and the seller's drop-off
+PIN, and `releaseParkParcel` takes the buyer's pickup PIN.
+
+**This follows from the owner's own 2026-12-13 ruling, not from a gap in it.** Q10's default
+stands: return shipping is self-arranged, there is no return window, and a return is the agreed
+_note_ on a full refund. That ruling already recorded the consequence — F-036 "has no money gate to
+serve and is now a tracking feature or nothing." F-036's 2026-11-19 MVP status predates it.
+
+**The decision needed:**
+
+1. **Build the tracking feature.** It needs its own backend before any screen: a `dispute_returns`
+   schema and awaiting-return state, a Return Code, a return parcel kind in `park_parcels`, a
+   waybill-matched release, and buyer receipt notifications. That is a migration and a backend
+   ticket, so F-036 is neither unblocked nor UI-only, and it is not a one-session feature.
+2. **Descope it.** Mark T-201 and RX-16, RX-17, RX-20 and RX-21 not applicable, as RX-18 and RX-19
+   already are under F-033, and drop F-036 from the MVP cut.
+
+Until this is answered F-036 should not be counted toward MVP progress, and its `Backend scope`
+line in `FEATURE_MAP.md` needs correcting either way.
+
 ### Answered by the owner, 2026-12-15
 
 **The console's sign-in page is where an admin finishes setting up. The emailed link is a
@@ -2203,3 +2232,92 @@ run here — that is CI's, on the push.
   endpoint and no agent-side hours route.
 - `config/fees.yaml` and `docs/runbooks/fees.md` **still contradict the code** on fee snapshotting,
   annotated rather than rewritten, pending the owner.
+
+## 2027-01-01 — owner ruling: automated tests replace the local walk for Done
+
+- **A local end-to-end walk is no longer required to mark a feature Done.** It is optional and may
+  be run when the local environment supports it.
+- A feature is Done when its absorbed tickets are Done, a user can use the completed feature
+  through the app UI (not stubs), and relevant automated tests for the accepted behavior pass.
+  Implementers continue to run focused tests they create or change and lint/typecheck only the
+  packages they touch; no whole-repo test run is required.
+- UI work continues to run the visual check. The staging check remains a separate release gate.
+- Existing local-walk records remain historical evidence; this ruling changes the future Done
+  requirement and does not rewrite past results.
+
+## 2027-01-01 — F-034, F-036 and F-005 in parallel (interactive, at the owner's request)
+
+Three implementers at once, against the documented cap of two. The owner was shown
+`parallel-work.md`'s "never more than two" rule and the bar on running cross-cutting
+infrastructure work alongside anything, and chose three anyway. The cap held up better than
+feared here for a reason that was luck rather than judgement: the three features turned out to
+touch three different apps — `web-app-ui`, `park-agent-app` and `backend-api`'s test harness —
+so there was no file contention and no migration between them.
+
+**Two of the three were blocked before a line was written, and both blockers were already in
+this document.** That is the finding worth keeping: F-036 and F-005 were picked by a dependency
+scan over `FEATURE_MAP.md` that read each feature's `Depends on` and `Backend scope` lines and
+trusted them. Both lines were stale. The graph says what a feature waits on; it does not say
+whether the thing it waits on exists.
+
+### F-034 — replacement and mutual settlement: 3 of 6 screens, on `f-034-replacement-settlement`
+
+Built, tested and visual-checked: **RX-13, RX-14, RX-15**, at one route
+(`/trade/[id]/settlement`) that picks the screen from the case and the viewer's side.
+`settlement.test.tsx` adds 17 tests covering accept, decline, the counter diff, the agreed view,
+empty and error states and axe; 54 tests green across it and `dispute.test.tsx`, re-run by the
+orchestrator on the branch. Typecheck and lint clean on `web-app-ui`. Visual check 11.2–12.7%,
+in the same band as T-199's 9.6–15.4%. Records in `docs/ui-review/f-034/`.
+
+**The missing button is no longer missing.** `CaseStatus` and `SellerNotice` now offer "Review the
+offer" when the other side has one open, wired to the existing `useRespondToSettlement` — no
+backend or api-client change. That is the hole named on 2026-12-13 as the reason no user of any
+Komtru app could reach a return: the buyer could propose and nobody could answer. C13's 48h
+mediation window can now end in something other than a timeout.
+
+**Not built, and why:**
+
+- **RX-10, RX-11 (Track B, replacement).** The platform has no replacement concept at all. A
+  replacement is only an agreed `note` on one of the four money outcomes, no endpoint ships one
+  (proof, IMEI, waybill, logistics method), nothing starts a fresh inspection window, and
+  `review.service.ts:224` hard-codes `agreedNote: null`. Owner decision plus backend, probably a
+  migration.
+- **RX-12, and RX-13's counter-offer field.** `POST /disputes/:id/mediation/proposals` requires
+  **both** `amountToBuyerMinor` and `amountToSellerMinor` summing to the escrow
+  (`http/validations.ts:60`), so any partial or counter amount would need client-side subtraction
+  — which T-200's own "the app computes nothing" rule forbids. The domain already has the fix and
+  documents it: `amountsForOutcome` (`domain/decision.ts:51`) "needs one side named and completes
+  the other, so a caller never has to do the subtraction (and never gets it wrong by a kobo)".
+  The route simply does not use it. A full-outcome offer needs no arithmetic and already exists
+  on Y1, so an RX-12 built today would only duplicate Y1; it was not built.
+
+### F-036 — return custody at a Park hub: blocked, nothing written
+
+See the parked question at the top of this document. The screens need a Return Code, a return
+parcel, a dispute-to-parcel link and a waybill-matched release, none of which exist, and the
+owner's 2026-12-13 Q10 ruling already recorded that F-036 "has no money gate to serve and is now
+a tracking feature or nothing". Its `Backend scope: … no new backend of its own` line is wrong
+and needs correcting whichever way the owner rules.
+
+### F-005 — deterministic integration suite: blocked on CI rights, not on code
+
+Four of the five acceptance criteria are met in the tree, with file and line evidence: the queue
+factory takes a `prefix` (`factory.ts:64`), `db-urls.ts` gives each worker a run-scoped database,
+template and BullMQ namespace, every `eventually(` call at a queue or relay wait site passes a
+`describe` callback, and no `flushdb`/`flushall` exists anywhere under `test/` or `src/`.
+
+The fifth — 20 consecutive runs — **has not been measured and therefore T-029 cannot close**.
+`gh` is authenticated as `emmanuel-micro1`, which holds `{"admin":false,"push":false,"pull":true}`
+on `Komtru/komtru-web-mono-repo`, so `gh workflow run backend-infra-soak.yml` answers
+`HTTP 403: Must have admin rights to Repository`. Git pushes succeed because they go over SSH as
+`mannyOE`, a different identity. The branch `f-005-test-isolation` is pushed and identical to
+staging, so a dispatch on either ref measures the same code. The ticket status was deliberately
+left unchanged rather than claim an unmeasured streak.
+
+### Still open
+
+- **F-036's parked question** — build the tracking backend, or descope T-201 and RX-16/17/20/21.
+- **F-034's Track B** — does a replacement exist in Komtru as anything but a note?
+- **The mediation route's amount pair** — a small, self-contained backend change that would
+  unblock RX-12 and RX-13's counter field. It is money-adjacent, so it is not taken unasked.
+- **The soak dispatch** — needs an account with write access on the repo.

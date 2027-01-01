@@ -7,11 +7,11 @@ behind it is [`BUILD_PLAN.md`](BUILD_PLAN.md). The unit of work is the feature, 
 thing in an app.
 
 ```
-MVP   ██████████████████████████········  51/67   (76%)
+MVP   ███████████████████████···········  51/74   (69%)
 Total █████████████████████·············  51/84   (61%)
 ```
 
-16 MVP features left, 17 deferred past it.
+23 MVP features left, 10 deferred past it.
 
 ## Backend done, UI outstanding
 
@@ -28,13 +28,13 @@ None.
 | Home & discover                         | 2    | 2     | 2        | 2         |
 | Propose & agree                         | 3    | 5     | 3        | 4         |
 | The trade workspace                     | 2    | 2     | 2        | 2         |
-| Fund & protect                          | 1    | 2     | 1        | 1         |
+| Fund & protect                          | 1    | 2     | 1        | 2         |
 | Fulfil & dispatch                       | 1    | 1     | 1        | 1         |
 | Deliver & inspect                       | 3    | 3     | 3        | 3         |
 | Issues & resolution                     | 3    | 7     | 3        | 7         |
-| Complete & grow                         | 2    | 3     | 2        | 2         |
-| Sell on Komtru                          | 1    | 4     | 1        | 1         |
-| Account, trust & support                | 3    | 5     | 3        | 3         |
+| Complete & grow                         | 2    | 3     | 2        | 3         |
+| Sell on Komtru                          | 1    | 4     | 1        | 4         |
+| Account, trust & support                | 3    | 5     | 3        | 5         |
 | TrustOps console                        | 3    | 11    | 3        | 7         |
 | Park network                            | 3    | 5     | 3        | 5         |
 | Logistics partner                       | 2    | 2     | 2        | 2         |
@@ -46,8 +46,12 @@ None.
 | Feature | Title                                                           | Journey                                 | MVP |
 | ------- | --------------------------------------------------------------- | --------------------------------------- | --- |
 | F-005   | Deterministic integration test suite                            | Platform (not a user journey)           | yes |
+| F-025   | Top up and pay from a Komtru Wallet                             | Fund & protect                          | yes |
 | F-031   | Lifecycle exceptions: expiry, withdrawal and inspection updates | Issues & resolution                     | yes |
 | F-033   | Resolution execution: the return track                          | Issues & resolution                     | yes |
+| F-041   | List items and manage stock                                     | Sell on Komtru                          | yes |
+| F-047   | Message the other party                                         | Account, trust & support                | yes |
+| F-048   | Raise and resolve a support ticket                              | Account, trust & support                | yes |
 | F-052   | Fraud signals and restrictions                                  | TrustOps console                        | yes |
 | F-053   | Settlement operations, chargebacks and reconciliation           | TrustOps console                        | yes |
 | F-054   | Directory, roles, approvals and impersonation                   | TrustOps console                        | yes |
@@ -56,10 +60,6 @@ None.
 | F-078   | Definition-of-done audit and first push                         | Launch & assurance (not a user journey) | yes |
 | F-014   | Sign in with Google, Apple or Facebook                          | Arrive & verify                         |     |
 | F-020   | Verify a phone IMEI before proposing                            | Propose & agree                         |     |
-| F-025   | Top up and pay from a Komtru Wallet                             | Fund & protect                          |     |
-| F-041   | List items and manage stock                                     | Sell on Komtru                          |     |
-| F-047   | Message the other party                                         | Account, trust & support                |     |
-| F-048   | Raise and resolve a support ticket                              | Account, trust & support                |     |
 
 ## Remaining MVP features
 
@@ -67,10 +67,17 @@ None.
 | ------- | --------------------------------------------------------------- | --------------------------------------- | --- |
 | F-005   | Deterministic integration test suite                            | Platform (not a user journey)           | yes |
 | F-021   | Hold a risky proposal for TrustOps review                       | Propose & agree                         | yes |
+| F-025   | Top up and pay from a Komtru Wallet                             | Fund & protect                          | yes |
 | F-031   | Lifecycle exceptions: expiry, withdrawal and inspection updates | Issues & resolution                     | yes |
 | F-033   | Resolution execution: the return track                          | Issues & resolution                     | yes |
 | F-034   | Resolution execution: replacement and mutual settlement         | Issues & resolution                     | yes |
 | F-036   | Return custody at a Park hub                                    | Issues & resolution                     | yes |
+| F-039   | Seller insights, reporting and referrals                        | Complete & grow                         | yes |
+| F-041   | List items and manage stock                                     | Sell on Komtru                          | yes |
+| F-042   | Shop settings and catalogue import                              | Sell on Komtru                          | yes |
+| F-043   | Customers, tax documents and badges                             | Sell on Komtru                          | yes |
+| F-047   | Message the other party                                         | Account, trust & support                | yes |
+| F-048   | Raise and resolve a support ticket                              | Account, trust & support                | yes |
 | F-052   | Fraud signals and restrictions                                  | TrustOps console                        | yes |
 | F-053   | Settlement operations, chargebacks and reconciliation           | TrustOps console                        | yes |
 | F-054   | Directory, roles, approvals and impersonation                   | TrustOps console                        | yes |
@@ -88,17 +95,18 @@ The same work counted per ticket. Useful for the detail in `docs/tickets/`, not 
 it counts backend and frontend layers separately, which is how the build drifted.
 
 ```
-MVP   ██████████████████████············  91/138  (66%)
+MVP   ████████████████████··············  91/152  (60%)
 Total ██████████████████················  91/168  (54%)
 ```
 
-47 MVP tickets left, 30 deferred past it.
+61 MVP tickets left, 16 deferred past it.
 
 ### Tickets in progress
 
 | Ticket | Title                                                   | MVP |
 | ------ | ------------------------------------------------------- | --- |
 | T-029  | Isolate the integration suite's shared Redis and queues | yes |
+| T-200  | Resolution execution: replacement and mutual settlement | yes |
 
 ### Tickets ready to start (MVP first)
 
@@ -111,14 +119,14 @@ Total ██████████████████··········
 | T-085  | Logistics schema and Park seed                                    | yes |
 | T-094  | Park cash-fee notices and handover log                            | yes |
 | T-095  | Park TrustOps read models                                         | yes |
+| T-100  | Support tickets (M10)                                             | yes |
 | T-101  | Risk and fraud (M13)                                              | yes |
 | T-103  | Administration: impersonation and admin action log (M14, adapted) | yes |
+| T-108  | Trade messaging                                                   | yes |
 | T-171  | Hub dashboard and log arrival                                     | yes |
 | T-198  | Lifecycle exceptions and trade extras                             | yes |
 | T-034  | Social login                                                      |     |
 | T-067  | IMEI verification                                                 |     |
-| T-100  | Support tickets (M10)                                             |     |
-| T-108  | Trade messaging                                                   |     |
 | T-155  | Location catalog management                                       |     |
 | T-219  | TrustOps: people development                                      |     |
 
@@ -126,8 +134,8 @@ Total ██████████████████··········
 
 | Ticket | Title                | MVP |
 | ------ | -------------------- | --- |
-| T-077  | Komtru Wallet top-up |     |
-| T-131  | Wallet top-up        |     |
+| T-077  | Komtru Wallet top-up | yes |
+| T-131  | Wallet top-up        | yes |
 
 ### Remaining MVP tickets
 
@@ -135,8 +143,10 @@ Total ██████████████████··········
 | ------ | ------------------------------------------------------------------ | --- |
 | T-029  | Isolate the integration suite's shared Redis and queues            | yes |
 | T-055  | Merchant applications and certification                            | yes |
+| T-056  | Listings lifecycle, images and stock                               | yes |
 | T-062  | Proposal risk hold and TrustOps review                             | yes |
 | T-076  | Chargebacks, reconciliation and settlement operations              | yes |
+| T-077  | Komtru Wallet top-up                                               | yes |
 | T-080  | Disputes core                                                      | yes |
 | T-081  | Evidence comparison and dispute read models                        | yes |
 | T-085  | Logistics schema and Park seed                                     | yes |
@@ -146,16 +156,25 @@ Total ██████████████████··········
 | T-091  | Hub onboarding, activation and lifecycle                           | yes |
 | T-094  | Park cash-fee notices and handover log                             | yes |
 | T-095  | Park TrustOps read models                                          | yes |
+| T-100  | Support tickets (M10)                                              | yes |
 | T-101  | Risk and fraud (M13)                                               | yes |
 | T-102  | Reputation and ratings (M12)                                       | yes |
 | T-103  | Administration: impersonation and admin action log (M14, adapted)  | yes |
 | T-104  | Audit and compliance (M15)                                         | yes |
+| T-105  | Reporting, analytics and seller insights (M16)                     | yes |
+| T-106  | Referral and growth (M18)                                          | yes |
+| T-108  | Trade messaging                                                    | yes |
 | T-114  | Seller profile and Trust Passport                                  | yes |
 | T-120  | Disputes (buyer and seller)                                        | yes |
 | T-121  | Apply for merchant certification                                   | yes |
+| T-122  | Shop and listings                                                  | yes |
+| T-125  | Seller insights                                                    | yes |
 | T-126  | Trust, account and settings                                        | yes |
 | T-127  | Reviews                                                            | yes |
+| T-128  | Messaging                                                          | yes |
+| T-129  | Help and support                                                   | yes |
 | T-130  | Park Hub application                                               | yes |
+| T-131  | Wallet top-up                                                      | yes |
 | T-142  | Trade proposals                                                    | yes |
 | T-143  | Disputes                                                           | yes |
 | T-145  | Fraud signals and restrictions                                     | yes |
@@ -164,6 +183,7 @@ Total ██████████████████··········
 | T-148  | Park network and custody                                           | yes |
 | T-149  | Logistics companies and packages                                   | yes |
 | T-150  | Directory, roles and approvals                                     | yes |
+| T-151  | Support tickets console                                            | yes |
 | T-152  | Audit and compliance                                               | yes |
 | T-160  | Portal scaffold and login                                          | yes |
 | T-161  | Team management                                                    | yes |
@@ -178,5 +198,7 @@ Total ██████████████████··········
 | T-199  | Resolution execution: return track                                 | yes |
 | T-200  | Resolution execution: replacement and mutual settlement            | yes |
 | T-201  | Resolution execution: return custody at the hub                    | yes |
+| T-202  | Seller shop settings and catalogue import                          | yes |
+| T-203  | Seller customers, tax documents and badges                         | yes |
 | T-206  | Park agent hub tools and hub count                                 | yes |
 | T-221  | Desktop and tablet: issues and resolution                          | yes |

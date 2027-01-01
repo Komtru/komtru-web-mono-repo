@@ -47,14 +47,14 @@ list a trade.
 - **T-190 is folded in, not depended on.** It is done, and it re-scoped every UI ticket onto
   Living Master v2. It is absorbed by F-010, and every frontend scope below already means v2.
   No feature restates a dependency on it.
-- **Status** is one of six words, and only `Done` counts toward the bars. `Done` means a user
-  can do the thing, proven by the **local end-to-end walk** ([local-check.md](../runbooks/local-check.md));
-  the owner replaced the staging check with it on 2026-12-04 because staging's personas cannot be
-  put into the states the product gates on, which had left thirteen features built and unprovable.
-  `Built, awaiting check` is merged but not yet walked. `Built, check passed` is walked and passing
-  with something outside the walk still stopping a real user — the progress note must name what.
-  `Backend done, UI outstanding`, `Not started` and `Withdrawn` are the rest. The list is guarded by
-  `scripts/test/progress-tickets.test.ts`.
+- **Status** is one of six words, and only `Done` counts toward the bars. `Done` means the feature
+  is usable in an app, its absorbed tickets are done, and its relevant automated tests pass.
+  Backend alone never closes one, and neither does UI over stubs. A local end-to-end walk
+  ([local-check.md](../runbooks/local-check.md)) is optional, not a Done requirement.
+  `Built, awaiting check` means merged but relevant tests have not all passed. `Built, check passed`
+  means those tests pass while a named external condition still stops a real user; the progress
+  note must name it. `Backend done, UI outstanding`, `Not started` and `Withdrawn` are the rest.
+  The list is guarded by `scripts/test/progress-tickets.test.ts`.
 - **MVP** is carried from `docs/MVP.md`'s current cut (shape C, escrow + merchant storefront).
   A feature is MVP if any ticket it absorbs is in that cut or is already done. Where an MVP
   feature's ticket graph reaches a deferred feature, `docs/MVP.md`'s dependency edits apply and
@@ -519,9 +519,20 @@ list a trade.
 - **Absorbs:** T-200 (todo)
 - **Backend scope:** Served by F-030 and F-032.
 - **Frontend scope:** Track B — Replacement (RX-10, RX-11) and Track C — Mutual settlement (RX-12–RX-15). _6 v2 screens._
-- **Status:** Not started
+- **Status:** Built, awaiting check
 - **Depends on:** F-030, F-032, F-033
 - **MVP:** yes
+- **Progress note (2027-01-01):** Half built and merged. **RX-13, RX-14 and RX-15** ship the
+  answer to a settlement offer, and with them the button that was missing: `CaseStatus` and
+  `SellerNotice` now offer "Review the offer" over the existing `useRespondToSettlement`, so the
+  gap recorded on 2026-12-13 — the buyer proposes, nobody can answer, C13's 48h window can only
+  time out — is closed. 82 tests green across `settlement.test.tsx`, `dispute.test.tsx` and
+  `return-track.test.tsx`; visual check 11.2–12.7% (`docs/ui-review/f-034/`). **RX-10 and RX-11
+  are not built**: the platform has no replacement concept, only an agreed `note` on a money
+  outcome. **RX-12 and RX-13's counter field are not built**: the mediation route demands both
+  amounts summing to escrow, so a partial would need the client arithmetic T-200 forbids, while
+  `amountsForOutcome` already exists to complete the unnamed side. Both need an owner decision;
+  see the run log.
 
 #### F-035 — Decide a dispute in TrustOps
 
