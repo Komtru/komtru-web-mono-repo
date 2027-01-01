@@ -709,6 +709,36 @@
       "definition": "CHECK ((reference = ('refund-'::text || (id)::text)))"
     },
     {
+      "table": "merchant.listing_stock_reservations",
+      "name": "listing_stock_reservations_release_time",
+      "definition": "CHECK (((status = 'RELEASED'::text) = (released_at IS NOT NULL)))"
+    },
+    {
+      "table": "merchant.listing_stock_reservations",
+      "name": "listing_stock_reservations_status",
+      "definition": "CHECK ((status = ANY (ARRAY['RESERVED'::text, 'UNTRACKED'::text, 'RELEASED'::text])))"
+    },
+    {
+      "table": "merchant.listings",
+      "name": "listings_description_nonempty",
+      "definition": "CHECK ((length(TRIM(BOTH FROM description)) > 0))"
+    },
+    {
+      "table": "merchant.listings",
+      "name": "listings_price_positive",
+      "definition": "CHECK ((price_minor > 0))"
+    },
+    {
+      "table": "merchant.listings",
+      "name": "listings_stock_nonnegative",
+      "definition": "CHECK (((stock_quantity IS NULL) OR (stock_quantity >= 0)))"
+    },
+    {
+      "table": "merchant.listings",
+      "name": "listings_title_nonempty",
+      "definition": "CHECK ((length(TRIM(BOTH FROM title)) > 0))"
+    },
+    {
       "table": "merchant.merchant_application_events",
       "name": "merchant_application_events_staff_actor",
       "definition": "CHECK ((((actor_type = 'STAFF'::merchant.event_actor_type) = (actor_user_id IS NOT NULL)) OR (actor_type = 'APPLICANT'::merchant.event_actor_type)))"
@@ -1359,6 +1389,11 @@
       "table": "logistics.logistics_package_status_events",
       "name": "komtru_append_only",
       "definition": "[O] CREATE TRIGGER komtru_append_only BEFORE DELETE OR UPDATE ON logistics.logistics_package_status_events FOR EACH ROW EXECUTE FUNCTION platform.reject_mutation()"
+    },
+    {
+      "table": "merchant.listing_status_changes",
+      "name": "komtru_append_only",
+      "definition": "[O] CREATE TRIGGER komtru_append_only BEFORE DELETE OR UPDATE ON merchant.listing_status_changes FOR EACH ROW EXECUTE FUNCTION platform.reject_mutation()"
     },
     {
       "table": "merchant.merchant_application_events",

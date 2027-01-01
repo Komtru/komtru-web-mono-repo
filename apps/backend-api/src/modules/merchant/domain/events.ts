@@ -8,6 +8,7 @@
 // geo city request does the same), so it travels on the decided event and nowhere else.
 import { defineEvent } from '@komtru/shared-types';
 import { z } from 'zod';
+import { LISTING_STATUSES } from './listing-status.js';
 import { MERCHANT_APPLICATION_STATUSES } from './status.js';
 
 export const merchantApplicationSubmitted = defineEvent(
@@ -59,5 +60,34 @@ export const merchantCertificationRevoked = defineEvent(
     kind: z.enum(['SUSPENDED', 'REVOKED']),
     reason: z.string().min(1),
     revokedByUserId: z.uuid().nullable(),
+  }),
+);
+
+export const merchantListingCreated = defineEvent(
+  'merchant.listing.created',
+  1,
+  z.object({ listingId: z.uuid(), sellerUserId: z.uuid(), category: z.string().min(1) }),
+);
+
+export const merchantListingUpdated = defineEvent(
+  'merchant.listing.updated',
+  1,
+  z.object({ listingId: z.uuid(), sellerUserId: z.uuid(), fields: z.array(z.string()) }),
+);
+
+export const listingStatusChanged = defineEvent(
+  'merchant.listing.status_changed',
+  1,
+  z.object({
+    listingId: z.uuid(),
+    sellerUserId: z.uuid(),
+    fromStatus: z.enum(LISTING_STATUSES).nullable(),
+    toStatus: z.enum(LISTING_STATUSES),
+    source: z.enum([
+      'SELLER',
+      'SYSTEM_RISK_CASCADE',
+      'SYSTEM_VERIFICATION_CASCADE',
+      'SYSTEM_STOCK_RESERVATION',
+    ]),
   }),
 );

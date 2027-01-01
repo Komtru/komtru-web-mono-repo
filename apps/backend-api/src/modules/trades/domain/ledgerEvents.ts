@@ -46,11 +46,12 @@ export const FUNDING_REVIEW_REASONS = [
   'TRADE_NOT_AWAITING_PAYMENT',
   'UNKNOWN_TRADE',
   'AMOUNT_MISMATCH',
+  'LISTING_STOCK_UNAVAILABLE',
 ] as const;
 
 /**
- * F-024: the ledger escrowed money that the trade will not take — the trade ended before the event arrived,
- * does not exist, or the amount or currency is not what its snapshot says. The money stays escrowed and is
+ * F-024: the ledger escrowed money the trade cannot apply — the trade ended, does not exist, its amount
+ * differs from the snapshot, or its linked listing has no available stock. The money stays escrowed and is
  * NOT refunded automatically (T-072 decision 8); this is the durable signal ops works from, in the same
  * transaction as the claim on the ledger's event. Published by trades, not the ledger: the ledger's own
  * `ledger.payment.review_required` means "nothing was posted", and here the posting has happened.

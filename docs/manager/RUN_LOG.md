@@ -2203,3 +2203,10 @@ run here — that is CI's, on the push.
   endpoint and no agent-side hours route.
 - `config/fees.yaml` and `docs/runbooks/fees.md` **still contradict the code** on fee snapshotting,
   annotated rather than rewritten, pending the owner.
+
+## F-041 — owner decisions
+
+- Every category requires `BUSINESS_VERIFIED` to publish or republish a listing.
+- A listing-originated trade carries its listing ID; the trade's listing ID is nullable otherwise.
+- T-056 stock is reserved when escrow is funded. Full cancellation refunds release the reservation; partial dispute refunds do not, because the existing trade event contract leaves the trade active.
+- If funding arrives after tracked stock is exhausted, use T-072 decision 8: keep the escrow held for review and do not auto-refund.

@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { paymentEscrowFundedEvent } from '../../../../src/modules/ledger/domain/events.js';
 import { createTradesModule } from '../../../../src/modules/trades/module.js';
+import { ledgerEscrowRefundedEvent } from '../../../../src/modules/trades/domain/ledgerEvents.js';
 import { fundTrade, type FundInput } from '../../../../src/modules/trades/services/funding.service.js';
 import { infraEnabled } from '../../../support/db-urls.js';
 import { useTestDatabase } from '../../../support/db.js';
@@ -147,6 +148,45 @@ describe.runIf(infraEnabled)('payment.escrow_funded: PENDING_PAYMENT to FUNDED (
     ]);
   });
 
+  it('reserves linked listing stock before funding and does not reserve again on replay', async () => {
+    const f = await tradeAt(t, 'PENDING_PAYMENT');
+    await t.owner().query(`UPDATE trade.trades SET listing_id = $2 WHERE id = $1`, [f.tradeId, randomUUID()]);
+    const given = await input(f.tradeId);
+    const reserve = vi.fn().mockResolvedValue('RESERVED');
+    const listing = { reserve };
+
+    expect(await t.db().transaction((tx) => fundTrade(tx, given, listing))).toBe('FUNDED');
+    expect(await t.db().transaction((tx) => fundTrade(tx, given, listing))).toBe('ALREADY_FUNDED');
+    expect(reserve).toHaveBeenCalledTimes(1);
+    expect(reserve).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ listingId: expect.any(String), tradeId: f.tradeId }),
+    );
+    expect(await statusOf(t.owner(), f.tradeId)).toBe('FUNDED');
+  });
+
+  it('keeps escrow held for review when a linked listing has no available stock', async () => {
+    const f = await tradeAt(t, 'PENDING_PAYMENT');
+    await t.owner().query(`UPDATE trade.trades SET listing_id = $2 WHERE id = $1`, [f.tradeId, randomUUID()]);
+    const given = await input(f.tradeId);
+
+    expect(
+      await t
+        .db()
+        .transaction((tx) => fundTrade(tx, given, { reserve: () => Promise.resolve('OUT_OF_STOCK') })),
+    ).toBe('LISTING_STOCK_UNAVAILABLE');
+    expect(await statusOf(t.owner(), f.tradeId)).toBe('PENDING_PAYMENT');
+    expect(await reviews(f.tradeId)).toEqual([
+      expect.objectContaining({
+        reason: 'LISTING_STOCK_UNAVAILABLE',
+        tradeStatus: 'PENDING_PAYMENT',
+        expectedAmountMinor: given.amountMinor,
+      }),
+    ]);
+    expect(await stateChanges(t, f.tradeId, 'FUND')).toHaveLength(0);
+    expect(await outboxOf(t.owner(), f.tradeId, 'trades.refund.requested')).toEqual([]);
+  });
+
   it('is wired end to end: the ledger’s own event, through the module’s subscriber, funds the trade', async () => {
     const subscribe = vi.fn();
     const gateway = {
@@ -183,5 +223,40 @@ describe.runIf(infraEnabled)('payment.escrow_funded: PENDING_PAYMENT to FUNDED (
     const payload = subscription.event.payload.parse(published);
     await t.db().transaction((tx) => subscription.handler({ payload }, tx));
     expect(await statusOf(t.owner(), f.tradeId)).toBe('FUNDED');
+  });
+
+  it('does not release listing stock for a partial dispute refund', async () => {
+    const subscribe = vi.fn();
+    const release = vi.fn(() => Promise.resolve());
+    const gateway = {
+      registerRoomAuthorizer: vi.fn(),
+      emitToRoom: vi.fn(),
+      emitToUser: vi.fn(),
+      disconnectUser: vi.fn(),
+      connectionCount: () => 0,
+    };
+    await createTradesModule({
+      gateway,
+      db: t.db(),
+      redis: {} as never,
+      logger: testLogger,
+      config: testConfig({ IDENTITY_HMAC_PEPPER: 'a-pepper-for-tests-0123456789abc' }),
+      listingStock: {
+        forTrade: () => Promise.resolve(undefined),
+        reserve: () => Promise.resolve('LISTING_NOT_FOUND'),
+        release,
+      },
+    }).start?.({ events: { subscribe }, logger: testLogger } as never);
+    const subscription = subscribe.mock.calls.find(([s]) => s.name === 'trades.on-escrow-refunded')![0];
+    const payload = ledgerEscrowRefundedEvent.payload.parse({
+      tradeId: randomUUID(),
+      refundId: randomUUID(),
+      journalEntryId: randomUUID(),
+      reason: 'DISPUTE_DECISION',
+      scope: 'PARTIAL',
+    });
+
+    await t.db().transaction((tx) => subscription.handler({ payload }, tx));
+    expect(release).not.toHaveBeenCalled();
   });
 });

@@ -104,6 +104,7 @@ describe('the merchant certification endpoints', () => {
       scope: 'STAFF',
       paginated: 'page',
     });
+
     expect(countMerchantApplications).toMatchObject({
       path: '/admin/merchant/applications/count',
       scope: 'STAFF',

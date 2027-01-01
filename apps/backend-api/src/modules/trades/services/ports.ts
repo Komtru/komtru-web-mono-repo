@@ -17,8 +17,15 @@ import {
 import { findServableFile, grantAccess, listGrants, revokeGrant } from '../../files/index.js';
 import { userProfiles, users } from '../../identity/index.js';
 import type { CityLookup, InvitationDeps, PartyDeps } from '../../identity/index.js';
+import type { ListingStockReservationOutcome, ListingTradeFacts } from '../../merchant/index.js';
 import type { SellerKind, TradeFeeSnapshot } from '../domain/feeSnapshot.js';
 import type { SellLimit } from '../domain/sellLimit.js';
+
+export interface ListingTradePort {
+  forTrade(tx: Tx, listingId: string): Promise<ListingTradeFacts | undefined>;
+  reserve(tx: Tx, input: { listingId: string; tradeId: string }): Promise<ListingStockReservationOutcome>;
+  release(tx: Tx, tradeId: string): Promise<void>;
+}
 
 export interface TradeStandard extends StandardView {
   categoryId: string;
@@ -58,6 +65,8 @@ export interface TradeDeps {
   sellLimit(): SellLimit;
   /** M7 D4: hours a buyer has to confirm delivery, snapshotted onto the trade. */
   graceHours(): Promise<number>;
+  /** Optional M5 listing linkage and stock lifecycle. Production wires this through createModules. */
+  listing?: ListingTradePort;
   /**
    * The funding window (owner, 2026-12-05): `trades.payment_deadline_hours`, seeded at 24. Read at
    * acceptance and turned into the trade's own `fundingDeadlineAt`, so a trade keeps the window it

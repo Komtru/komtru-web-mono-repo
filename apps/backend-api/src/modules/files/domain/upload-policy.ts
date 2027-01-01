@@ -37,6 +37,7 @@ export const STAFF_ONLY_VISIBILITY: readonly FileVisibility[] = Object.freeze(['
 export const OWNING_MODULE: Readonly<Record<FileCategory, string>> = Object.freeze({
   PROFILE_PHOTO: 'identity',
   LISTING_IMAGE: 'merchant',
+  LISTING_VIDEO: 'merchant',
   KYC_DOCUMENT: 'trust',
   DISPUTE_EVIDENCE: 'disputes',
   CUSTODY_EVIDENCE: 'park',

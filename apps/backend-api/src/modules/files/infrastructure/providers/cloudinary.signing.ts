@@ -19,7 +19,7 @@ const DELIVERY_BASE = 'https://res.cloudinary.com';
 
 export type CloudinaryParams = Record<string, string | number | boolean>;
 
-export type CloudinaryResourceType = 'image' | 'raw';
+export type CloudinaryResourceType = 'image' | 'raw' | 'video';
 
 /**
  * Cloudinary does not sign these, and including one produces a signature the server computes
@@ -66,7 +66,7 @@ export const buildSignedUpload = (input: {
   credentials: CloudinaryCredentials;
   publicId: string;
   resourceType: CloudinaryResourceType;
-  /** Cloudinary format names (`jpg`, `png`, `webp`, `pdf`), not MIME types. */
+  /** Cloudinary format names (`jpg`, `png`, `webp`, `pdf`, `mp4`, `mov`, `webm`), not MIME types. */
   allowedFormats: readonly string[];
   /** Cloudinary refuses a timestamp more than an hour from its own clock. */
   timestampSeconds?: number;

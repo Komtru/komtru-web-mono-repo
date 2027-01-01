@@ -23,6 +23,7 @@ export * from './geo.js';
 export * from './idempotency.js';
 export * from './kyc.js';
 export * from './logistics.js';
+export * from './listings.js';
 export * from './merchant.js';
 export * from './park.js';
 export * from './park-agent.js';

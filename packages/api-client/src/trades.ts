@@ -66,6 +66,7 @@ const terms = z.looseObject({
  */
 export const tradeViewSchema = z.looseObject({
   id: z.uuid(),
+  listingId: z.uuid().nullable().optional(),
   tradeCode: z.string(),
   /** `https://app.komtru.com/trades/<code>`: only the code in a link. Opening it needs the right account. */
   shareUrl: z.string(),
@@ -163,6 +164,7 @@ export const createTrade = defineEndpoint({
       role: tradeRoleSchema,
       categoryCode: z.string().min(1).max(60),
       itemAmountMinor: koboJsonSchema,
+      listingId: z.uuid().optional(),
       itemSpec,
       /** The saved address for the initiator's own side: delivery for a buyer, ships-from for a seller. */
       addressId: z.uuid(),

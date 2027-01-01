@@ -11,7 +11,7 @@ import type { QueueFactory } from '../../../platform/queue/factory.js';
 import { listCurrentStandards } from '../../config/index.js';
 import { findFile, grantKycReviewerAccess, retrieveFile, revokeAllGrants } from '../../files/index.js';
 import { getCitiesByIds } from '../../geo/index.js';
-import { rolesWithPermission } from '../../identity/index.js';
+import { rolesWithPermission, users } from '../../identity/index.js';
 import { payoutAccounts } from '../../ledger/index.js';
 import { requestBusinessEvidence } from '../../trust/index.js';
 import { COLLECT_EVIDENCE_QUEUE } from '../domain/queues.js';
@@ -32,6 +32,15 @@ export const reviewerRoles = (): string[] => rolesWithPermission('merchant.appli
 export function bindPorts(runtime: PortsRuntime): MerchantPorts {
   const { db, config, logger } = runtime;
   return {
+    isBusinessVerified: async (tx, userId) => {
+      const [user] = await tx
+        .select({ verificationLevel: users.verificationLevel })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+      return user?.verificationLevel === 'BUSINESS_VERIFIED' || user?.verificationLevel === 'ENHANCED';
+    },
+
     findFile: async (fileId) => {
       const file = await findFile(db, fileId);
       return file
@@ -40,6 +49,7 @@ export function bindPorts(runtime: PortsRuntime): MerchantPorts {
             uploaderUserId: file.uploaderUserId,
             category: file.category,
             status: file.status,
+            visibility: file.visibility,
             uploadState: file.uploadState,
             contentType: file.contentType,
           }

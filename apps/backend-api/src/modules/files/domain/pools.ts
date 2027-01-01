@@ -11,8 +11,8 @@ import type { FileCategory, StoragePool } from '../infrastructure/postgres/schem
  * purely structural fact belongs in code, not in a row someone could edit at 2am and misroute KYC
  * documents into the chat account.
  *
- * Adding a `file_category` value later means adding one line here — never a migration, never a
- * `storage_accounts` change.
+ * Adding a category also updates the shared file contract and its Postgres enum migration; the
+ * storage-account rows themselves do not change.
  */
 export const POOL_BY_CATEGORY: Readonly<Record<FileCategory, StoragePool>> = Object.freeze({
   PROFILE_PHOTO: 'PROFILE',
@@ -25,6 +25,7 @@ export const POOL_BY_CATEGORY: Readonly<Record<FileCategory, StoragePool>> = Obj
   CUSTODY_EVIDENCE: 'TRADE_ASSET',
   PROOF_OF_DELIVERY: 'TRADE_ASSET',
   LISTING_IMAGE: 'TRADE_ASSET',
+  LISTING_VIDEO: 'TRADE_ASSET',
   TICKET_ATTACHMENT: 'TRADE_ASSET',
   OTHER: 'TRADE_ASSET',
 });
@@ -74,6 +75,7 @@ export const carriesCaptureMetadata = (category: FileCategory): boolean =>
 export const ALLOWED_CONTENT_TYPES: Readonly<Record<FileCategory, readonly string[]>> = Object.freeze({
   PROFILE_PHOTO: Object.freeze(['image/jpeg', 'image/png', 'image/webp']),
   LISTING_IMAGE: Object.freeze(['image/jpeg', 'image/png', 'image/webp']),
+  LISTING_VIDEO: Object.freeze(['video/mp4', 'video/quicktime', 'video/webm']),
   PROOF_OF_DELIVERY: Object.freeze(['image/jpeg', 'image/png', 'image/webp']),
   /** A hub agent's camera, and nothing else: a PDF is not a photograph of a seal. */
   CUSTODY_EVIDENCE: Object.freeze(['image/jpeg', 'image/png', 'image/webp']),
@@ -98,6 +100,9 @@ const CLOUDINARY_FORMAT: Readonly<Record<string, string>> = Object.freeze({
   'image/png': 'png',
   'image/webp': 'webp',
   'application/pdf': 'pdf',
+  'video/mp4': 'mp4',
+  'video/quicktime': 'mov',
+  'video/webm': 'webm',
 });
 
 /**
@@ -112,6 +117,9 @@ const CONTENT_TYPE_BY_FORMAT: Readonly<Record<string, string>> = Object.freeze({
   png: 'image/png',
   webp: 'image/webp',
   pdf: 'application/pdf',
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
 });
 
 export const contentTypeForFormat = (format: string): string | undefined =>
@@ -138,7 +146,8 @@ export const allowedFormatsFor = (category: FileCategory): string[] => [
  * A PDF is `image` to Cloudinary, not `raw` — it renders and transforms them. Getting this wrong does
  * not fail loudly; it uploads to a URL namespace the delivery signature will not match.
  */
-export const resourceTypeFor = (contentType: string): 'image' | 'raw' => {
+export const resourceTypeFor = (contentType: string): 'image' | 'raw' | 'video' => {
   const lower = contentType.toLowerCase();
+  if (lower.startsWith('video/')) return 'video';
   return lower.startsWith('image/') || lower === 'application/pdf' ? 'image' : 'raw';
 };

@@ -27,7 +27,7 @@
 - **Touches:** `merchant/services/listing.service.ts`, `merchant/http/**`
 - **Depends on:** T-055
 - **Acceptance criteria:**
-  - Listings per M5 §3.3–3.5 with images via files (`LISTING_IMAGE`, `PUBLIC`), status machine with `canTransition` and 409, append-only status log.
+  - Listings per M5 §3.3–3.5 with at least three photos via files (`LISTING_IMAGE`, `PUBLIC`) and one video (`LISTING_VIDEO`, `PUBLIC`; MP4, MOV or WebM, within the platform upload limit), status machine with `canTransition` and 409, append-only status log.
   - Create, edit (EL1), quick stock toggle (EL2), publish gated by the category's verification threshold, pause, remove. Listings and storefronts are available to certified merchants only (design §6.3, Q11 default); revoking certification pauses active listings.
   - Stock: optional per listing; reserved at trade funding, released on cancellation or refund, never negative (DB check) (design C18).
   - Cascades: `risk.restriction_applied` (`FULL_FREEZE`) and `verification.level_revoked` pause active listings; lifting does not auto-reactivate.

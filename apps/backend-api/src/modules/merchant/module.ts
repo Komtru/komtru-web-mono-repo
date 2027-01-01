@@ -8,11 +8,15 @@ import type { Db } from '../../db/index.js';
 import { createEncryption } from '../../platform/crypto/encryption.js';
 import type { Logger } from '../../platform/logger.js';
 import { defineModule, type KomtruModule, type ModuleContext } from '../../platform/module.js';
+import { riskRestrictionApplied } from '../risk/index.js';
+import { verificationLevelRevoked } from '../trust/index.js';
+import { merchantCertificationRevoked } from './domain/events.js';
 import { merchantRoutes } from './http/routes.js';
 import { bindPorts } from './infrastructure/ports.js';
 import { COLLECT_EVIDENCE_QUEUE } from './domain/queues.js';
 import { runCollectEvidence } from './jobs/collect-evidence.job.js';
 import type { EvidenceJob, MerchantPorts } from './services/ports.js';
+import { pauseListingsForSeller } from './services/listing.service.js';
 
 interface Runtime {
   db: Db;
@@ -65,6 +69,40 @@ export function createMerchantModule(): KomtruModule {
           encryption: createEncryption(ctx.config),
         }),
       };
+      ctx.events.subscribe({
+        name: 'merchant.pause-listings-on-certification-end',
+        event: merchantCertificationRevoked,
+        handler: async ({ payload }, tx) => {
+          await pauseListingsForSeller(tx, {
+            sellerUserId: payload.userId,
+            source: 'SYSTEM_VERIFICATION_CASCADE',
+            reason: `CERTIFICATION_${payload.kind}`,
+          });
+        },
+      });
+      ctx.events.subscribe({
+        name: 'merchant.pause-listings-on-full-freeze',
+        event: riskRestrictionApplied,
+        handler: async ({ payload }, tx) => {
+          if (payload.type !== 'FULL_FREEZE') return;
+          await pauseListingsForSeller(tx, {
+            sellerUserId: payload.userId,
+            source: 'SYSTEM_RISK_CASCADE',
+            reason: 'RISK_FULL_FREEZE',
+          });
+        },
+      });
+      ctx.events.subscribe({
+        name: 'merchant.pause-listings-on-verification-revoked',
+        event: verificationLevelRevoked,
+        handler: async ({ payload }, tx) => {
+          await pauseListingsForSeller(tx, {
+            sellerUserId: payload.userId,
+            source: 'SYSTEM_VERIFICATION_CASCADE',
+            reason: 'VERIFICATION_LEVEL_REVOKED',
+          });
+        },
+      });
       return Promise.resolve();
     },
 

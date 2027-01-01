@@ -10,6 +10,7 @@ export interface FileFacts {
   category: string;
   /** `ACTIVE` or `TOMBSTONED`. */
   status: string;
+  visibility: string;
   /** `PENDING`, `READY` or `REJECTED`. */
   uploadState: string;
   contentType: string;
@@ -48,6 +49,8 @@ export interface EvidenceJob {
 }
 
 export interface MerchantPorts {
+  /** Whether the user's current trust level meets the listing publication minimum. */
+  isBusinessVerified(tx: Tx, userId: string): Promise<boolean>;
   findFile(fileId: string): Promise<FileFacts | undefined>;
   /**
    * Idempotent. Grants the roles that hold `merchant.application.view` a read of one KYC document, and
