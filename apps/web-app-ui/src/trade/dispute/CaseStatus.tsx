@@ -26,7 +26,7 @@ import { Frame, TradeGate } from '../delivery/parts';
 import { naira, partyName } from '../format';
 import { DisputeCountdown, DisputeGate, caseSteps } from './parts';
 import { CaseRail, FinancialState, RailBlock } from './rail';
-import { appealHref, comparisonHref, tradeHref, withdrawHref } from './routes';
+import { appealHref, comparisonHref, settlementHref, tradeHref, withdrawHref } from './routes';
 import { Resolved } from './Resolved';
 import { ReturnApproved } from '../return/ReturnApproved';
 import {
@@ -35,6 +35,7 @@ import {
   fundsLine,
   reasonLabel,
   returnDecision,
+  offerToAnswer,
   stageLabel,
   statusChip,
 } from './words';
@@ -120,7 +121,17 @@ function Body({
       </p>
 
       <ActionStack className="md:flex-row md:justify-end">
-        <Button asChild className="md:w-auto! md:px-[22px]">
+        {/* F-034: an offer from the other side is waiting, and nothing else on this screen says so. */}
+        {offerToAnswer(dispute) !== undefined && (
+          <Button asChild className="md:w-auto! md:px-[22px]">
+            <a href={settlementHref(id)}>Review the offer</a>
+          </Button>
+        )}
+        <Button
+          asChild
+          variant={offerToAnswer(dispute) === undefined ? 'primary' : 'secondary'}
+          className="md:w-auto! md:px-[22px]"
+        >
           <a href={comparisonHref(id)}>Compare the evidence</a>
         </Button>
         {canWithdraw(dispute, mine) && (

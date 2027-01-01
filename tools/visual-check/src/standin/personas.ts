@@ -45,6 +45,8 @@ export interface Persona {
  * decision, and give the seller's persona the seller side of that trade. They keep the rest of the person's trades.
  * `dispute-returned` (F-033) is the same case settled by agreement as a refund with return (Q10's agreed note), with
  * the buyer's dispute refund processed.
+ * `settlement-offer`, `settlement-counter` and `settlement-agreed` (F-034) are the mediation case with the buyer's partial
+ * offer open, the seller's counter to it open, and the offer accepted (a MEDIATED decision).
  * `lifecycle` (F-031) adds a proposal the buyer withdrew before any agreement, and a pending request for more inspection
  * time on the seller's trade in inspection.
  */
@@ -59,6 +61,9 @@ export const SCENARIO_IDS = [
   'dispute-mediation',
   'dispute-decided',
   'dispute-returned',
+  'settlement-offer',
+  'settlement-counter',
+  'settlement-agreed',
   'lifecycle',
 ] as const;
 export type ScenarioId = (typeof SCENARIO_IDS)[number];
