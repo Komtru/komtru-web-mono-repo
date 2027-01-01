@@ -128,7 +128,28 @@
   - A diagnostic is left behind for the next person: a timeout in an async assertion must report the state it gave up on, not a bare "condition not met". `test/support/eventually.ts` takes a `describe` callback for this — use it wherever a queue or a relay is being waited on.
   - The guard in `test/support/shared-redis.test.ts` stays green: no test may flush the shared database wholesale.
 - **Why this is separate from T-031:** T-031's merge fixed one cause of the same symptom — four of its teardowns called a wholesale flush on the shared database, deleting the BullMQ jobs of whatever file was running beside them. The remaining flakiness reproduces with T-031's tests excluded entirely, so it predates that ticket and belongs to the platform's test harness.
-- **Status (updated 2026-11-19; first written 2026-10-07): in progress. The 20-run criterion now runs in CI. Nothing in this note closes the ticket.**
+- **Status:** Done (2027-01-01). **20 of 20 consecutive runs passed** on
+  `f-005-test-isolation`, run `53177664048`, 3h46m, each run ~11 minutes over 419 test files.
+  Zero non-passing assertions across all twenty runs. The three named flakes are covered and each
+  passed in 20/20: `notifications.int.test.ts` "dead-letters against a provider that always
+  fails", `notifications.int.test.ts` "makes no provider call at all when SMS is in dry run", and
+  `idempotency.int.test.ts` "runs again once a stored record is past its lifetime".
+  - **The criterion had never actually been measured before today, and two bugs stood in the way.**
+    Neither was the flakiness this ticket is about.
+    1. **The soak workflow never built the suite's dependencies.** It calls `vitest` directly so it
+       can keep a JSON report per run, which bypasses turbo's `dependsOn: ["^build"]` that
+       `backend-api.yml` relies on. `@komtru/shared-types` therefore had no `dist` and 290 of 419
+       files died on "Failed to resolve entry for package" — read as a catastrophic suite failure,
+       but it was a missing build. Fixed by building `@komtru/backend-api^...` before the loop.
+       This reproduces in any fresh worktree, not just CI.
+    2. **`risk.int.test.ts` was a time bomb, not a flake.** It freezes `now` at 2026-11-29 and adds
+       a watchlist entry with `expiresInDays: 30`, then called `approveEntry` without a clock, so
+       the service compared that expiry against the real date. It passed until 2026-12-29 and
+       failed deterministically every run after. Two further call sites at `expiresInDays: 90`
+       would have done the same on 2027-02-27. All four now take the test's own clock.
+  - The earlier note's causes 1–3 (the idempotency clock, PgBouncer exhaustion, and the
+    run-scoped database and template names) were already fixed and merged; this run is the first
+    evidence that they hold over twenty consecutive runs.
   - **Where it stands (2026-11-19).** The owner has banned full suite runs on this machine, so the criterion is measured by `backend-infra-soak.yml` and not locally. Causes 1 and 3 are fixed, and cause 2's tuning is merged. Local evidence from today: six consecutive green runs (340 files, 5771 tests each), then the process was killed by an external SIGTERM under load average 68. That kill is **not a test failure** and is not written up as one. It is recorded so the six green runs are not mistaken for the criterion. The CI streak is the evidence that counts.
   - **CI caveat (found 2026-11-19, not yet observed in a CI run).** The soak's service containers, and backend-api's test job, match `docker-compose.yml` on images, credentials, published ports, PgBouncer pooling and health checks. A service container cannot take a `command`, so CI's Postgres runs at the image default `max_connections=100`, not the compose `300`. The soak therefore measures CI's configuration, which is the one this criterion is about. A pass there does not prove the compose settings.
   - **Cause 3 — found 2026-11-09, and it is not the same as cause 2.** `test/support/db.ts:9` builds the worker database as `${KOMTRU_TEST_DB_PREFIX}_${VITEST_POOL_ID}` and **omits the run id**, while the Redis namespace does include one. Two concurrent vitest runs sharing a prefix therefore share worker database names, and each `beforeAll` does `DROP DATABASE … WITH (FORCE)` on the other's database mid-run. This surfaces as a single unrelated file failing in a full run and passing alone — exactly the shape that has been written off as the connection-exhaustion flake. It was found during T-074 when the agent ran `migration:safety` while its own suite was still going, and it explains failures that no amount of PgBouncer tuning would fix. **Fix: put the run id in the database name, as the Redis namespace already does.** Until then, parallel agents must each export a distinct `KOMTRU_TEST_DB_PREFIX` and must not start a second command under their own prefix while a suite runs. The namespacing mechanism and the `eventually` diagnostic are in main. The empirical criterion is not met: 17 of 20 consecutive runs passed. The three failures were root-caused to two independent causes, not one flake.

@@ -7,11 +7,11 @@ behind it is [`BUILD_PLAN.md`](BUILD_PLAN.md). The unit of work is the feature, 
 thing in an app.
 
 ```
-MVP   ███████████████████████···········  51/74   (69%)
-Total █████████████████████·············  51/84   (61%)
+MVP   ████████████████████████··········  53/74   (72%)
+Total █████████████████████·············  53/84   (63%)
 ```
 
-23 MVP features left, 10 deferred past it.
+21 MVP features left, 10 deferred past it.
 
 ## Backend done, UI outstanding
 
@@ -23,7 +23,7 @@ None.
 
 | Journey                                 | Done | Total | MVP done | MVP total |
 | --------------------------------------- | ---- | ----- | -------- | --------- |
-| Platform (not a user journey)           | 9    | 10    | 9        | 10        |
+| Platform (not a user journey)           | 10   | 10    | 10       | 10        |
 | Arrive & verify                         | 3    | 4     | 3        | 3         |
 | Home & discover                         | 2    | 2     | 2        | 2         |
 | Propose & agree                         | 3    | 5     | 3        | 4         |
@@ -33,7 +33,7 @@ None.
 | Deliver & inspect                       | 3    | 3     | 3        | 3         |
 | Issues & resolution                     | 3    | 7     | 3        | 7         |
 | Complete & grow                         | 2    | 3     | 2        | 3         |
-| Sell on Komtru                          | 1    | 4     | 1        | 4         |
+| Sell on Komtru                          | 2    | 4     | 2        | 4         |
 | Account, trust & support                | 3    | 5     | 3        | 5         |
 | TrustOps console                        | 3    | 11    | 3        | 7         |
 | Park network                            | 3    | 5     | 3        | 5         |
@@ -45,11 +45,10 @@ None.
 
 | Feature | Title                                                           | Journey                                 | MVP |
 | ------- | --------------------------------------------------------------- | --------------------------------------- | --- |
-| F-005   | Deterministic integration test suite                            | Platform (not a user journey)           | yes |
 | F-025   | Top up and pay from a Komtru Wallet                             | Fund & protect                          | yes |
 | F-031   | Lifecycle exceptions: expiry, withdrawal and inspection updates | Issues & resolution                     | yes |
 | F-033   | Resolution execution: the return track                          | Issues & resolution                     | yes |
-| F-041   | List items and manage stock                                     | Sell on Komtru                          | yes |
+| F-042   | Shop settings and catalogue import                              | Sell on Komtru                          | yes |
 | F-047   | Message the other party                                         | Account, trust & support                | yes |
 | F-048   | Raise and resolve a support ticket                              | Account, trust & support                | yes |
 | F-052   | Fraud signals and restrictions                                  | TrustOps console                        | yes |
@@ -60,12 +59,12 @@ None.
 | F-078   | Definition-of-done audit and first push                         | Launch & assurance (not a user journey) | yes |
 | F-014   | Sign in with Google, Apple or Facebook                          | Arrive & verify                         |     |
 | F-020   | Verify a phone IMEI before proposing                            | Propose & agree                         |     |
+| F-080   | Order multiple items in one trade                               | Launch & assurance (not a user journey) |     |
 
 ## Remaining MVP features
 
 | Feature | Title                                                           | Journey                                 | MVP |
 | ------- | --------------------------------------------------------------- | --------------------------------------- | --- |
-| F-005   | Deterministic integration test suite                            | Platform (not a user journey)           | yes |
 | F-021   | Hold a risky proposal for TrustOps review                       | Propose & agree                         | yes |
 | F-025   | Top up and pay from a Komtru Wallet                             | Fund & protect                          | yes |
 | F-031   | Lifecycle exceptions: expiry, withdrawal and inspection updates | Issues & resolution                     | yes |
@@ -73,7 +72,6 @@ None.
 | F-034   | Resolution execution: replacement and mutual settlement         | Issues & resolution                     | yes |
 | F-036   | Return custody at a Park hub                                    | Issues & resolution                     | yes |
 | F-039   | Seller insights, reporting and referrals                        | Complete & grow                         | yes |
-| F-041   | List items and manage stock                                     | Sell on Komtru                          | yes |
 | F-042   | Shop settings and catalogue import                              | Sell on Komtru                          | yes |
 | F-043   | Customers, tax documents and badges                             | Sell on Komtru                          | yes |
 | F-047   | Message the other party                                         | Account, trust & support                | yes |
@@ -95,24 +93,22 @@ The same work counted per ticket. Useful for the detail in `docs/tickets/`, not 
 it counts backend and frontend layers separately, which is how the build drifted.
 
 ```
-MVP   ████████████████████··············  91/152  (60%)
-Total ██████████████████················  91/168  (54%)
+MVP   █████████████████████·············  92/152  (61%)
+Total ███████████████████···············  92/168  (55%)
 ```
 
-61 MVP tickets left, 16 deferred past it.
+60 MVP tickets left, 16 deferred past it.
 
 ### Tickets in progress
 
 | Ticket | Title                                                   | MVP |
 | ------ | ------------------------------------------------------- | --- |
-| T-029  | Isolate the integration suite's shared Redis and queues | yes |
 | T-200  | Resolution execution: replacement and mutual settlement | yes |
 
 ### Tickets ready to start (MVP first)
 
 | Ticket | Title                                                             | MVP |
 | ------ | ----------------------------------------------------------------- | --- |
-| T-029  | Isolate the integration suite's shared Redis and queues           | yes |
 | T-055  | Merchant applications and certification                           | yes |
 | T-076  | Chargebacks, reconciliation and settlement operations             | yes |
 | T-080  | Disputes core                                                     | yes |
@@ -141,7 +137,6 @@ Total ██████████████████··········
 
 | Ticket | Title                                                              | MVP |
 | ------ | ------------------------------------------------------------------ | --- |
-| T-029  | Isolate the integration suite's shared Redis and queues            | yes |
 | T-055  | Merchant applications and certification                            | yes |
 | T-056  | Listings lifecycle, images and stock                               | yes |
 | T-062  | Proposal risk hold and TrustOps review                             | yes |

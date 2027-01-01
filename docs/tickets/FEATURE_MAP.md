@@ -136,14 +136,21 @@ list a trade.
 
 - **Journey:** Platform (not a user journey)
 - **Actor:** platform
-- **Absorbs:** T-029 (todo)
+- **Absorbs:** T-029 (done)
 - **Backend scope:** Give the integration suite its own Redis database and queue prefixes so parallel runs stop colliding (T-029).
 - **Frontend scope:** None. Infrastructure.
-- **Status:** Not started
-- **Progress note (2026-11-19):** Code merged to `staging`: T-029's cause 3 is fixed (the run id now appears in worker **and template** database names), with run-scoped teardown, a per-worker BullMQ prefix for `startScheduler`, and `eventually()` diagnostics. **Not Done:** the 20-run criterion moved to CI (`.github/workflows/backend-infra-soak.yml`, dispatch-only) and **has never been run**. Locally it reached 6 consecutive green runs before an external SIGTERM under load average 68 — not a test failure. Two caveats in the ticket: a `workflow_dispatch` workflow is only dispatchable once it reaches the default branch `main`, and CI's Postgres runs at the image default of 100 connections because a service container cannot take compose's `command`.
+- **Status:** Done
+- **Progress note (2026-11-19), superseded by the 2027-01-01 note below — the soak has now run, and the `main`-branch caveat proved wrong: `gh workflow run --ref <branch>` runs the workflow file from that ref:** Code merged to `staging`: T-029's cause 3 is fixed (the run id now appears in worker **and template** database names), with run-scoped teardown, a per-worker BullMQ prefix for `startScheduler`, and `eventually()` diagnostics. **Not Done:** the 20-run criterion moved to CI (`.github/workflows/backend-infra-soak.yml`, dispatch-only) and **has never been run**. Locally it reached 6 consecutive green runs before an external SIGTERM under load average 68 — not a test failure. Two caveats in the ticket: a `workflow_dispatch` workflow is only dispatchable once it reaches the default branch `main`, and CI's Postgres runs at the image default of 100 connections because a service container cannot take compose's `command`.
 - **Depends on:** none
 - **MVP:** yes
 - **Note:** No screen, and never will have one. It is on the MVP list because a flaky suite blocks every other feature's verification.
+- **Progress note (2027-01-01):** **20 of 20 consecutive runs passed** in CI (run `53177664048`,
+  3h46m, 419 test files a run, zero non-passing assertions across all twenty). The three flakes
+  T-029 names each passed 20/20. The criterion had never been measured before: the soak workflow
+  skipped turbo's `^build` so `@komtru/shared-types` had no `dist` and 290 files failed to
+  resolve it, and `risk.int.test.ts` approved a watchlist entry on the real clock while freezing
+  its own at 2026-11-29, so it had failed deterministically since 2026-12-29. Both fixed; neither
+  was flakiness.
 
 #### F-006 — Platform configuration and the fee schedule
 
