@@ -80,18 +80,13 @@ describe('progress.py feature view', () => {
     ];
     // `Withdrawn` (2026-11-20): a feature the owner dropped, kept for its history.
     //
-    // **The check that gates `Done` is the LOCAL end-to-end walk** (`docs/runbooks/local-check.md`),
-    // by the owner's ruling of 2026-12-04. It replaced the staging check, which had become the
-    // bottleneck rather than the proof: thirteen features sat built and unproven because staging's
-    // personas cannot be put into the states the product gates on — §6.3 will not fund a trade until
-    // the seller is IDENTITY_VERIFIED, and the provisioner pins every persona below it. Locally the
-    // seed user really is in that state, so the walk drives the real product, real Postgres and the
-    // provider's own test checkout. The staging check survives as a release gate; it no longer holds
-    // a feature back. The statuses were renamed with it — history in RUN_LOG keeps the old words.
+    // The owner's 2027-01-01 ruling makes relevant automated tests the feature completion evidence.
+    // A local end-to-end walk (`docs/runbooks/local-check.md`) is optional; the staging check remains
+    // a release gate. The earlier 2026-12-04 ruling and its context remain in RUN_LOG as history.
     //
-    // `Built, awaiting check`: code merged, not yet walked. `Built, check passed`: walked and passing,
-    // but something outside the walk still stops a real user reaching it — the progress note names
-    // what. Neither counts as done.
+    // `Built, awaiting check`: code merged, relevant tests not yet all passed. `Built, check passed`:
+    // relevant tests pass, but something outside the code still stops a real user reaching it — the
+    // progress note names what. Neither counts as done.
     const known = [
       'Done',
       'Backend done, UI outstanding',

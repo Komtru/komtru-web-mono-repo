@@ -1,12 +1,18 @@
-# Local check: what makes a feature Done
+# Optional local check: end-to-end verification
 
-A feature in [FEATURE_MAP.md](../tickets/FEATURE_MAP.md) is **Done** only when a user can do the thing. Since
-**2026-12-04, by the owner's ruling, the local end-to-end walk is what proves that** — it replaced the staging
-check, which stays as a release gate but no longer holds a feature back.
+This runbook describes an optional end-to-end check against a local stack. It can provide extra
+confidence, but it is **not required to mark a feature Done**. Done requires the relevant
+automated tests to pass and the feature to be usable through its app UI; see
+[FEATURE_MAP.md](../tickets/FEATURE_MAP.md) and [testing conventions](../conventions/testing.md).
+The staging check remains a separate release gate.
 
-## Why it was replaced
+## Historical context: why the local walk was introduced
 
-Not because the staging check was wrong. Because it had stopped being a proof and become a queue.
+On 2026-12-04, the owner made the local walk the feature completion proof instead of the staging
+check. That decision has since been superseded: local walks are optional, and relevant automated
+tests are the Done requirement.
+
+The staging check had stopped being a proof and become a queue.
 
 Thirteen features were built, merged and unprovable at once, and almost none of them for a reason in the code.
 Staging's personas cannot be put into the states the product gates on. Design §6.3 refuses to fund a trade until
@@ -37,8 +43,9 @@ host serving the wrong branch, an environment variable that differs in productio
 the wrong project. This repository has been bitten by every one of those. That is what the staging check is now
 for, and why it was kept.
 
-So: a local check closes a feature. A staging check clears a release. They answer different questions and
-neither substitutes for the other — the change in 2026-12-04 was about which one a _feature_ waits on.
+The local check can still demonstrate a full user journey when the local services and fixtures are
+available. It is optional; passing relevant automated tests is the feature completion evidence.
+A staging check answers whether the deployed release works and remains required before release.
 
 ## Running one
 

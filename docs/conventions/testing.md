@@ -2,6 +2,14 @@
 
 Test-first throughout. Tests are part of the ticket, not a pass after it.
 
+## Feature completion
+
+A feature can be marked Done when its relevant automated tests cover the accepted behavior and
+pass, and the feature is usable through its app UI rather than a stub. Run focused tests created
+or changed for the feature and lint/typecheck the packages touched; do not run the whole-repo
+suites. `pnpm local-check` is optional and does not gate Done. The staging check remains a
+separate release gate.
+
 ## A failure that only appears in the full suite
 
 It is almost always **cross-file interference, not slowness.** Before theorising about timeouts:

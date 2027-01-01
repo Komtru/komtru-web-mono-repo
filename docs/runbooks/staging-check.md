@@ -1,15 +1,14 @@
 # Staging check: proving a feature on the deployed app
 
-> **Since 2026-12-04 this is a release gate, not the bar for `Done`.** The owner replaced it with the
-> local end-to-end walk — [local-check.md](local-check.md) — because staging's personas cannot be put
-> into the states the product gates on, which had left thirteen features built and unprovable at once.
-> A staging check still answers the one question a local check never can: whether the thing that is
-> actually deployed works. Run it before a release, and whenever a deploy touches a feature.
+> **This is a release gate, not the bar for `Done`.** Since the owner's 2027-01-01 ruling, relevant
+> automated tests are the feature completion evidence and the local end-to-end walk is optional.
+> A staging check answers whether the thing that is actually deployed works. Run it before a
+> release, and whenever a deploy touches a feature.
 
-A feature in [FEATURE_MAP.md](../tickets/FEATURE_MAP.md) is **Done** only when a user can do the thing in an app.
-Merged, deployed and green on CI is `Built, awaiting staging check` — the gap between the two is this runbook. A
-staging check signs a persona in to the real deployment through the real login form, walks the feature's flow,
-asserts what a user would see, and writes a pass or fail record that is committed beside the feature.
+A feature can be **Done** when its accepted behavior is usable in the app and its relevant automated
+tests pass. The staging check is separate release evidence: it signs a persona in to the real
+deployment through the real login form, walks the feature's flow, asserts what a user would see,
+and writes a pass or fail record that is committed beside the feature.
 
 It is the opposite of [visual-check](visual-check.md) on both axes, and the two do not overlap:
 
@@ -310,12 +309,13 @@ picker; the other file input on that screen is the camera one.
 
 That last section is the point. A failing staging check is a finding about the product, not a bug in the harness,
 until the harness is proven to be the cause — so the record asks for the symptom in a user's words, and the fix
-belongs to the feature's owner. When a check passes, the feature's `Status:` in FEATURE_MAP.md moves to
-`Built, staging check passed`, and the record is the evidence for that line.
+belongs to the feature's owner. When a check passes, record it as release evidence. Do not change a
+feature's `Status:` in FEATURE_MAP.md solely because this check passed; that status follows the
+implementation and automated test evidence.
 
-**A passed check is not a Done feature.** Done means a user can do the whole thing, and a walk proves the part it
-walks. Every progress note written after one of these runs says, in the same breath, what the run did _not_ prove
-— write yours the same way, or the status is worth less than nothing.
+**A passed staging check is not sufficient to mark a feature Done.** Done requires a usable app
+feature and passing relevant automated tests. A local end-to-end walk is optional. Every progress
+note written after a staging run should also say what the run did _not_ prove.
 
 ## What has been proven, and what has not
 

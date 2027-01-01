@@ -43,9 +43,10 @@ Read summaries, not whole files, and delegate everything heavy to subagents.
   up capacity first. A feature whose status says one layer is done (for example "backend merged,
   UI in progress") resumes at the other layer.
 - Check the features' `- **Status:**` lines in `docs/tickets/FEATURE_MAP.md` against what is merged
-  on `staging`. A feature is Done only if its absorbed tickets are all Done **and** a user can do the
-  thing in an app. If tickets are all merged but the status still says `Not started`, correct the
-  status in the feature map (the status line only, not the definition).
+  on `staging`. A feature is Done only if its absorbed tickets are all Done, a user can do the
+  thing in an app, and the relevant automated tests pass. A local end-to-end walk is optional.
+  If tickets are all merged but the status still says `Not started`, correct the status in the
+  feature map (the status line only, not the definition).
 - Bring infrastructure up: `pnpm infra:up`. If Docker is not running, log it and run only
   features that need no Postgres or Redis, such as UI-only work or docs and planning.
 
@@ -81,10 +82,12 @@ specification; a feature reaches them through its `Absorbs:` line.
       cheapest route to working product;
    3. other Ready MVP features, journey order (Arrive, Propose, Fund, Fulfil, Deliver, Issues);
    4. deferred features.
-3. **A feature is Done only when a user can do the thing in an app.** Backend alone never closes
-   one, and neither does UI over stubs. Set `- **Status:** Done` in the feature map only when
-   both layers are merged and the visual check has passed. The status values are `Done`,
-   `Backend done, UI outstanding` and `Not started`; progress counts only `Done`.
+3. **A feature is Done only when a user can do the thing in an app and its relevant automated
+   tests pass.** Backend alone never closes one, and neither does UI over stubs. Set
+   `- **Status:** Done` in the feature map only when both layers are merged, the absorbed tickets
+   are Done, and the tests covering the accepted behavior pass. A local end-to-end walk is
+   optional, not a gate. UI work still runs the visual check in step 5. Progress counts only
+   `Done`.
 4. A feature's implementer builds **both** layers. Hand it the feature's full entry from the
    feature map and the full text of every absorbed ticket still `(todo)`, including the
    `- **Status:**` notes, which carry the engineering detail. Where that is too big for one cycle,
@@ -131,18 +134,17 @@ start the next phase. Instead:
 
 **Merging**, which the manager does itself:
 
-1. First run `pnpm --filter "./packages/**" build`. Apps typecheck against the packages' built
-   `dist`, so stale output there shows up as false type errors, which happened after T-051 and
-   T-191. Then run the whole-repo checks in the worktree, and again on `staging` after merging:
-   `pnpm -w exec turbo run lint typecheck test --force` (scoped with `--filter` to the touched
-   packages if the full suite will not fit the budget), then `pnpm format:check` and
-   `pnpm migration:safety` if there is a migration.
+1. Build workspace dependencies first when apps consume their `dist` output. Run only the
+   feature's new or changed tests, and lint/typecheck the packages touched, as described in
+   [`../../CLAUDE.md`](../../CLAUDE.md). Do not run whole-repo suites; CI covers those after push.
+   Run `pnpm migration:safety` if there is a migration.
 2. On `staging`, run
    `git merge --no-ff f-0xx-slug -m "chore(merge): merge F-0xx <lower-case summary>"`.
 3. Mark each absorbed ticket whose work is merged done, keeping its engineering notes:
    `- **Status:** Done (YYYY-MM-DD). Plan: <path>. Review: <n> items fixed.` Then set the feature's
-   `- **Status:**` in `docs/tickets/FEATURE_MAP.md`: `Done` only if both layers are merged and a
-   user can do the thing in an app; otherwise `Backend done, UI outstanding`.
+   `- **Status:**` in `docs/tickets/FEATURE_MAP.md`: `Done` only if both layers are merged, a user
+   can do the thing in an app, and relevant automated tests pass; otherwise use the appropriate
+   in-progress status.
 4. Run `pnpm tickets:index && pnpm progress:write`, commit as
    `docs(tickets): mark F-0xx done and regenerate the index` (or `... record F-0xx backend done ...`), then remove the worktree.
 5. **Push `staging`.** That deploys the staging apps and the staging backend.
