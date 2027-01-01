@@ -167,6 +167,77 @@ describe.runIf(infraEnabled)('proposal flow (T-061)', () => {
       expect(rows[0]).toEqual({ trade_standard_version: 3, delivery_grace_hours: 48 });
     });
 
+    it('stores the optional originating listing and only permits its seller as the counterparty', async () => {
+      const buyer = await person('listingbuyer');
+      const seller = await person('listingseller');
+      const listingId = randomUUID();
+      const listing = {
+        id: listingId,
+        sellerUserId: seller.id,
+        category: 'PHONES',
+        priceMinor: PRICE.toString(),
+        stockQuantity: 1,
+      };
+      const listingPort: NonNullable<TradeDeps['listing']> = {
+        forTrade: () => Promise.resolve(listing),
+        reserve: () => Promise.resolve('RESERVED'),
+        release: () => Promise.resolve(),
+      };
+      const linkedDeps = deps({ listing: listingPort });
+      const draft = await createProposal(linkedDeps, {
+        userId: buyer.id,
+        role: 'BUYER',
+        categoryCode: 'PHONES',
+        itemAmountMinor: PRICE,
+        listingId,
+        itemSpec: SPEC,
+        addressId: await address(buyer.id),
+      });
+
+      expect(draft.listingId).toBe(listingId);
+      expect(
+        (await t.owner().query(`SELECT listing_id FROM trade.trades WHERE id = $1`, [draft.id])).rows,
+      ).toEqual([{ listing_id: listingId }]);
+      const sent = await sendProposal(linkedDeps, {
+        userId: buyer.id,
+        tradeId: draft.id,
+        counterparty: { channel: 'USERNAME', value: 'listingseller' },
+      });
+      expect(sent.listingId).toBe(listingId);
+      expect(sent.status).toBe('AWAITING_ACCEPTANCE');
+    });
+
+    it('refuses a listing trade whose proposed category or price no longer matches the listing', async () => {
+      const buyer = await person('listingbuyer');
+      const listingId = randomUUID();
+      const linkedDeps = deps({
+        listing: {
+          forTrade: () =>
+            Promise.resolve({
+              id: listingId,
+              sellerUserId: randomUUID(),
+              category: 'PHONES',
+              priceMinor: (PRICE + 1n).toString(),
+              stockQuantity: 1,
+            }),
+          reserve: () => Promise.resolve('RESERVED'),
+          release: () => Promise.resolve(),
+        },
+      });
+      const error = await failure(
+        createProposal(linkedDeps, {
+          userId: buyer.id,
+          role: 'BUYER',
+          categoryCode: 'PHONES',
+          itemAmountMinor: PRICE,
+          listingId,
+          itemSpec: SPEC,
+          addressId: await address(buyer.id),
+        }),
+      );
+      expect([error.status, error.title]).toEqual([409, 'The listing changed']);
+    });
+
     it('refuses an incomplete item spec against the category standard', async () => {
       const seller = await person('seller');
       const error = await failure(

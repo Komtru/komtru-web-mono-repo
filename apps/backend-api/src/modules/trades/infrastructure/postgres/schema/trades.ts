@@ -46,8 +46,9 @@ export const trades = trade.table(
     /** identity.party_invitations(id) while the counterparty has no account yet (M7 D2). */
     counterpartyInvitationId: uuid('counterparty_invitation_id'),
 
-    /** M9's order, M19's category and the Trade Standards version this trade was created under. */
+    /** M9's order, M5's originating listing, M19's category and the pinned Trade Standard version. */
     orderId: uuid('order_id'),
+    listingId: uuid('listing_id'),
     categoryId: uuid('category_id'),
     tradeStandardVersion: integer('trade_standard_version'),
 

@@ -12,6 +12,13 @@ export const documentType = merchant.enum('document_type', [...DOCUMENT_TYPES]);
 export const eventActorType = merchant.enum('event_actor_type', [...EVENT_ACTOR_TYPES]);
 export const certificationStatus = merchant.enum('certification_status', [...CERTIFICATION_STATUSES]);
 export const badgeType = merchant.enum('badge_type', [...BADGE_TYPES]);
+export const listingStatus = merchant.enum('listing_status', [
+  'DRAFT',
+  'ACTIVE',
+  'PAUSED',
+  'SOLD_OUT',
+  'REMOVED',
+]);
 
 export type EventActorType = (typeof EVENT_ACTOR_TYPES)[number];
 export type CertificationStatus = (typeof CERTIFICATION_STATUSES)[number];

@@ -14,6 +14,10 @@ import {
 import { slugCandidates, slugify } from '../../../src/modules/merchant/domain/slug.js';
 import { deriveFacts, type EvidenceMatrix } from '../../../src/modules/merchant/domain/evidence.js';
 import { decisionLine } from '../../../src/modules/merchant/domain/notification.js';
+import {
+  canTransitionListing,
+  LISTING_STATUSES,
+} from '../../../src/modules/merchant/domain/listing-status.js';
 
 const FORM: ApplicationForm = {
   businessName: 'Techedge Nigeria Ltd',
@@ -36,6 +40,19 @@ describe('the application status machine', () => {
       'APPROVED',
       'REJECTED',
     ]);
+  });
+
+  describe('the listing status machine', () => {
+    it('allows only the documented lifecycle transitions', () => {
+      expect(canTransitionListing('DRAFT', 'ACTIVE')).toBe(true);
+      expect(canTransitionListing('ACTIVE', 'SOLD_OUT')).toBe(true);
+      expect(canTransitionListing('PAUSED', 'REMOVED')).toBe(true);
+      expect(canTransitionListing('REMOVED', 'DRAFT')).toBe(false);
+      expect(canTransitionListing('DRAFT', 'SOLD_OUT')).toBe(false);
+      for (const status of LISTING_STATUSES) {
+        expect(canTransitionListing(status, status)).toBe(false);
+      }
+    });
   });
 
   it('moves forward only along the review path', () => {

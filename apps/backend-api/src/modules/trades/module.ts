@@ -56,6 +56,7 @@ import {
   snapshotFees,
   type TradeDeps,
 } from './services/ports.js';
+import type { ListingTradePort } from './services/ports.js';
 import {
   TRADE_PUSHES,
   TRADE_ROOM_PREFIX,
@@ -92,6 +93,8 @@ export interface TradesModuleOptions {
   isBlockedBy?: TradeDeps['isBlockedBy'];
   /** M13: a trade hold or a freeze stops a person sending or accepting a proposal. Wired from risk. */
   isTradeRestricted?: TradeDeps['isTradeRestricted'];
+  /** M5's listing lookup, stock reservation and refund release, wired by createModules. */
+  listingStock?: ListingTradePort;
   /**
    * T-093: Park's coverage, parcel creation and handover reads. Wired by `createModules` from the
    * park module's barrel, because trades cannot import park (park imports trades). Absent in a
@@ -115,6 +118,7 @@ export function buildTradeDeps({
   avatarUrls,
   isBlockedBy,
   isTradeRestricted,
+  listingStock,
 }: Omit<TradesModuleOptions, 'gateway'>): TradeDeps {
   if (!config.identity.hmacPepper)
     throw new Error('IDENTITY_HMAC_PEPPER is required to build the trades module');
@@ -139,6 +143,7 @@ export function buildTradeDeps({
     paymentDeadlineHours: () => accessor.getInteger('trades', 'payment_deadline_hours'),
     now: () => new Date(),
     displays: postgresCounterpartyDisplays(avatarUrls ?? (() => Promise.resolve(new Map()))),
+    ...(listingStock ? { listing: listingStock } : {}),
     ...(isBlockedBy ? { isBlockedBy } : {}),
     ...(isTradeRestricted ? { isTradeRestricted } : {}),
   };
@@ -267,7 +272,7 @@ export function createTradesModule(options: TradesModuleOptions): KomtruModule {
         name: 'trades.on-escrow-funded',
         event: ledgerEscrowFundedEvent,
         handler: async ({ payload }, tx) => {
-          const outcome = await fundTrade(tx, payload);
+          const outcome = await fundTrade(tx, payload, options.listingStock);
           if (outcome !== 'FUNDED' && outcome !== 'ALREADY_FUNDED') {
             ctx.logger.warn(
               { tradeId: payload.tradeId, paymentAttemptId: payload.paymentAttemptId, outcome },
@@ -303,8 +308,12 @@ export function createTradesModule(options: TradesModuleOptions): KomtruModule {
         event: ledgerEscrowRefundedEvent,
         handler: async ({ payload }, tx) => {
           // F-035: a refund a dispute decided; the decision already resolved the trade.
-          if (payload.reason === DISPUTE_REFUND_REASON) return;
+          if (payload.reason === DISPUTE_REFUND_REASON) {
+            if (payload.scope === 'FULL') await options.listingStock?.release(tx, payload.tradeId);
+            return;
+          }
           const outcome = await refundTrade(tx, payload);
+          if (payload.scope === 'FULL') await options.listingStock?.release(tx, payload.tradeId);
           if (outcome === 'IGNORED' || outcome === 'UNKNOWN_TRADE') {
             ctx.logger.warn(
               { tradeId: payload.tradeId, refundId: payload.refundId, scope: payload.scope, outcome },

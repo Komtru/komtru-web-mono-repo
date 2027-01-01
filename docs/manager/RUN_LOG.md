@@ -2321,3 +2321,10 @@ left unchanged rather than claim an unmeasured streak.
 - **The mediation route's amount pair** — a small, self-contained backend change that would
   unblock RX-12 and RX-13's counter field. It is money-adjacent, so it is not taken unasked.
 - **The soak dispatch** — needs an account with write access on the repo.
+
+## F-041 — owner decisions
+
+- Every category requires `BUSINESS_VERIFIED` to publish or republish a listing.
+- A listing-originated trade carries its listing ID; the trade's listing ID is nullable otherwise.
+- T-056 stock is reserved when escrow is funded. Full cancellation refunds release the reservation; partial dispute refunds do not, because the existing trade event contract leaves the trade active.
+- If funding arrives after tracked stock is exhausted, use T-072 decision 8: keep the escrow held for review and do not auto-refund.

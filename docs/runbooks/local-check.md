@@ -35,7 +35,7 @@ checkout.
 | The app        | built locally                         | built locally                                         | deployed                                 |
 | The backend    | fixture stand-in on 7913              | **the real API and worker, local Postgres and Redis** | the real staging API                     |
 | The session    | a cookie the seeder seals             | **a real login by a seeded user**                     | a real login                             |
-| What it proves | the screen matches the reference      | **a user can do the thing**                           | the deployment works                     |
+| What it proves | the screen matches the reference      | an additional real-user journey                       | the deployment works                     |
 | What it writes | `docs/ui-review/<ticket>/<screen>.md` | `docs/local-check/<feature>/result.md`                | `docs/staging-check/<feature>/result.md` |
 
 **It does not prove the deployment.** A local check cannot see a red pipeline that never shipped the build, a
@@ -95,11 +95,11 @@ needs another `next build` before the next run.
 No walk needs all three frontends. F-060 wants the consumer app and the TrustOps console; F-061 and
 F-062 want the consumer app and the Park agent app. Stop the one you are not using.
 
-## The rule a record must keep
+## What a record must keep
 
-A record states the commit it ran at, that it ran locally, and — the part that matters — **what it does not
-prove**. A seeded user who is genuinely in the state the product gates on is evidence. A check switched off,
-a guard stubbed, or a row written to make a refusal go away is not, and a record that does not distinguish the
-two is worse than no record, because it reads the same.
+When a local check is run, its record states the commit, that it ran locally, and — the part that matters —
+**what it does not prove**. A seeded user who is genuinely in the state the product gates on is evidence. A
+check switched off, a guard stubbed, or a row written to make a refusal go away is not.
 
-Re-run a feature's walk whenever its code changes. A record is a statement about one build at one time.
+If code changes after a walk, its record describes the earlier build and should not be presented as evidence for
+the new one.

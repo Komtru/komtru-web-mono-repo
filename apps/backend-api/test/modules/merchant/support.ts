@@ -22,6 +22,7 @@ export interface StubPorts extends MerchantPorts {
   failGrant: boolean;
   failEnqueue: boolean;
   categories: string[];
+  businessVerified: boolean;
   cityOf: Map<string, string>;
 }
 
@@ -40,7 +41,9 @@ export function stubPorts(): StubPorts {
     failGrant: false,
     failEnqueue: false,
     categories: ['PHONES', 'LAPTOPS'],
+    businessVerified: true,
     cityOf: new Map([[CITY_ID, STATE_ID]]),
+    isBusinessVerified: () => Promise.resolve(ports.businessVerified),
     findFile: (fileId) => Promise.resolve(ports.files.get(fileId)),
     grantReviewerAccess: (fileId) => {
       if (ports.failGrant) return Promise.reject(new Error('grant failed'));
@@ -93,6 +96,7 @@ export function addFile(ports: StubPorts, userId: string, overrides: Partial<Fil
     uploaderUserId: userId,
     category: 'KYC_DOCUMENT',
     status: 'ACTIVE',
+    visibility: 'PRIVATE_OWNER',
     uploadState: 'READY',
     contentType: 'application/pdf',
     ...overrides,

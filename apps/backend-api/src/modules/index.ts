@@ -41,7 +41,12 @@ import {
   createLogisticsModule,
   hasLogisticsAccess,
 } from './logistics/index.js';
-import { merchantModule } from './merchant/index.js';
+import {
+  getListingForTrade,
+  merchantModule,
+  releaseListingStock,
+  reserveListingStock,
+} from './merchant/index.js';
 import { notifyModule } from './notify/index.js';
 import { createCoverageCache, createParkFulfilmentPort, parkModule } from './park/index.js';
 import { isBlockedBy, reputationModule } from './reputation/index.js';
@@ -243,6 +248,11 @@ export const createModules: ModuleBuilder = (deps) => {
       // imports the trades barrel (it moves the trade when a package ships) and the arrow cannot
       // point both ways.
       logistics: createLogisticsFulfilmentPort(),
+      listingStock: {
+        forTrade: getListingForTrade,
+        reserve: reserveListingStock,
+        release: releaseListingStock,
+      },
     }),
     // After identity, whose audit log and role grants every staff change to a case reads and writes.
     casesModule,

@@ -1,9 +1,9 @@
-// Merchant applications and certification (M5 §3.2, T-055) — the ONLY public surface of this module.
+// Merchant applications, certification and listings (M5 §3.2–3.5).
 //
 // What other modules get: the schema they read, the events they react to, and the status vocabulary.
-// The listings half of M5 (T-056) is deferred out of the MVP and is not here.
 export * from './infrastructure/postgres/schema/index.js';
 export * from './domain/events.js';
+export { LISTING_STATUSES, type ListingStatus, type ListingStatusSource } from './domain/listing-status.js';
 export {
   LIVE_STATUSES,
   MERCHANT_APPLICATION_STATUSES,
@@ -20,4 +20,11 @@ export {
 } from './domain/application.js';
 export { decisionLine, type DecisionNotice } from './domain/notification.js';
 export { endCertification, type EndKind } from './services/certification.service.js';
+export {
+  getListingForTrade,
+  releaseListingStock,
+  reserveListingStock,
+  type ListingStockReservationOutcome,
+  type ListingTradeFacts,
+} from './services/listing.service.js';
 export { createMerchantModule, merchantModule } from './module.js';

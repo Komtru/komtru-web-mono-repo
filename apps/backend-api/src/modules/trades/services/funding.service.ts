@@ -6,9 +6,11 @@ import { tradeFundingReviewRequiredEvent } from '../domain/ledgerEvents.js';
 import { FUNDED_OR_LATER } from '../domain/stateMachine.js';
 import { trades } from '../infrastructure/postgres/schema/trades.js';
 import { applyTransition } from '../infrastructure/postgres/transitions.js';
+import type { ListingTradePort } from './ports.js';
 import { recordActivity } from './trade.service.js';
 
-export type FundOutcome = 'FUNDED' | 'ALREADY_FUNDED' | 'UNKNOWN_TRADE' | 'IGNORED' | 'AMOUNT_MISMATCH';
+export type FundOutcome =
+  'FUNDED' | 'ALREADY_FUNDED' | 'UNKNOWN_TRADE' | 'IGNORED' | 'AMOUNT_MISMATCH' | 'LISTING_STOCK_UNAVAILABLE';
 
 export interface FundInput {
   tradeId: string;
@@ -33,13 +35,16 @@ const REVIEW_EVENT = 'ESCROW_FUNDING_REVIEW';
  * publishes is what opens the delivery deadline, tells the seller and pushes to both workspace tabs.
  *
  * Never throws for a trade it should not move, because a retried event would fail the same way. A trade
- * already funded is a no-op. Money the trade will not take — the trade ended before the event arrived, does not
- * exist, or the amount or currency is not its snapshotted buyer total — is escrowed all the same, so it is
+ * already funded is a no-op. Money the trade cannot apply — because the trade ended, does not exist, the amount
+ * or currency differs from its snapshot, or linked listing stock ran out — is escrowed all the same, so it is
  * recorded durably for review (`trades.funding.review_required`, and an internal activity row when there is a
- * trade) and never refunded automatically (T-072 decision 8). A hold does not stop funding: like the settle, it
- * records money that has already moved.
+ * trade) and never refunded automatically (T-072 decision 8).
  */
-export async function fundTrade(tx: Tx, input: FundInput): Promise<FundOutcome> {
+export async function fundTrade(
+  tx: Tx,
+  input: FundInput,
+  listing?: Pick<ListingTradePort, 'reserve'>,
+): Promise<FundOutcome> {
   const [trade] = await tx.select().from(trades).where(eq(trades.id, input.tradeId)).for('update');
   const money = {
     paymentAttemptId: input.paymentAttemptId,
@@ -59,6 +64,13 @@ export async function fundTrade(tx: Tx, input: FundInput): Promise<FundOutcome> 
   if (expected !== input.amountMinor || trade.currency !== input.currency) {
     await review(tx, input, 'AMOUNT_MISMATCH', trade.status, expected);
     return 'AMOUNT_MISMATCH';
+  }
+  if (trade.listingId) {
+    const reservation = await listing?.reserve(tx, { listingId: trade.listingId, tradeId: trade.id });
+    if (reservation !== 'RESERVED' && reservation !== 'UNTRACKED') {
+      await review(tx, input, 'LISTING_STOCK_UNAVAILABLE', trade.status, expected);
+      return 'LISTING_STOCK_UNAVAILABLE';
+    }
   }
   await applyTransition(tx, {
     tradeId: trade.id,
@@ -81,7 +93,7 @@ export async function fundTrade(tx: Tx, input: FundInput): Promise<FundOutcome> 
 async function review(
   tx: Tx,
   input: FundInput,
-  reason: 'TRADE_NOT_AWAITING_PAYMENT' | 'UNKNOWN_TRADE' | 'AMOUNT_MISMATCH',
+  reason: 'TRADE_NOT_AWAITING_PAYMENT' | 'UNKNOWN_TRADE' | 'AMOUNT_MISMATCH' | 'LISTING_STOCK_UNAVAILABLE',
   tradeStatus: string | null,
   expectedAmountMinor: string | null,
 ): Promise<void> {
@@ -105,7 +117,10 @@ async function review(
     tradeId: input.tradeId,
     type: 'ESCROW_ACTION_SETTLED',
     actorType: 'SYSTEM',
-    summary: 'Money was escrowed for this trade but not applied to it; held for review, not refunded',
+    summary:
+      reason === 'LISTING_STOCK_UNAVAILABLE'
+        ? 'Money was escrowed but listed stock was unavailable; held for review, not refunded'
+        : 'Money was escrowed for this trade but not applied to it; held for review, not refunded',
     metadata: {
       event: REVIEW_EVENT,
       reason,

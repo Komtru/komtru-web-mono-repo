@@ -2,10 +2,31 @@
 // schema on purpose: a schema failure is a 422 and the admin surface answers a missing reason with a 400
 // (`requireReason`), which also reads `X-Admin-Reason`. The policy citation is NOT optional: a decision
 // without one is a 422, and the status log's CHECK would refuse the row if anything slipped past.
-import { pageRequestSchema, pagedSchema } from '@komtru/shared-types';
+import {
+  merchantListingCreateSchema,
+  merchantListingSchema,
+  merchantListingStatusSchema,
+  merchantListingStockSchema,
+  merchantListingUpdateSchema,
+  pageRequestSchema,
+  pagedSchema,
+} from '@komtru/shared-types';
 import { z } from 'zod';
 import { BUSINESS_TYPES, DOCUMENT_TYPES } from '../domain/application.js';
 import { MERCHANT_APPLICATION_STATUSES } from '../domain/status.js';
+
+// --- listings ----------------------------------------------------------------------------------
+
+export const listingIdParams = z.strictObject({ id: z.uuid() });
+const listingStatusSchema = merchantListingStatusSchema;
+
+export const listingCreateBody = merchantListingCreateSchema;
+export const listingUpdateBody = merchantListingUpdateSchema;
+export const listingStockBody = merchantListingStockSchema;
+export const listingActionBody = z.strictObject({});
+export const listingListQuery = pageRequestSchema.extend({ status: listingStatusSchema.optional() });
+export const listingViewSchema = merchantListingSchema;
+export const listingListResponse = pagedSchema(listingViewSchema);
 
 // --- applicant ---------------------------------------------------------------------------------
 

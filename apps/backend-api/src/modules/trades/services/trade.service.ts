@@ -177,6 +177,7 @@ const asString = (value: bigint | null): string | null => (value === null ? null
 
 export type TradeView = {
   id: string;
+  listingId: string | null;
   tradeCode: string;
   /**
    * `<this backend's app>/trades/<code>` (`NOTIFY_APP_URL`, production's app if unset): what an initiator can share. It is only the code in a link, so
@@ -265,6 +266,7 @@ export async function buildView(
   const open = trade.status === 'AWAITING_ACCEPTANCE';
   return {
     id: trade.id,
+    listingId: trade.listingId,
     tradeCode: trade.tradeCode,
     shareUrl: tradeDeepLink(trade.tradeCode),
     categoryCode: category?.code ?? null,

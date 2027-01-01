@@ -30,6 +30,14 @@ import {
   documentParams,
   documentViewResponse,
   draftBody,
+  listingCreateBody,
+  listingActionBody,
+  listingIdParams,
+  listingListQuery,
+  listingListResponse,
+  listingStockBody,
+  listingUpdateBody,
+  listingViewSchema,
   myApplicationResponse,
   queueQuery,
   queueResponse,
@@ -44,6 +52,94 @@ const DRAFT_BUDGET = { points: 60, durationSeconds: 60, by: ['user' as const, 'i
 
 export function merchantRoutes(deps: MerchantHttpDeps): RouteDefinition[] {
   return [
+    defineRoute({
+      method: 'get',
+      path: '/merchant/listings/me',
+      scope: 'CONSUMER',
+      summary: 'Your listings, newest changes first',
+      paginated: 'page',
+      rateLimit: READ_BUDGET,
+      schema: { query: listingListQuery, response: listingListResponse },
+      handler: (ctx) => http.listMineHandler(deps, ctx, ctx.query),
+    }),
+
+    defineRoute({
+      method: 'post',
+      path: '/merchant/listings',
+      scope: 'CONSUMER',
+      summary: 'Create a listing draft',
+      retryable: false,
+      status: 201,
+      rateLimit: WRITE_BUDGET,
+      schema: { body: listingCreateBody, response: listingViewSchema },
+      handler: ({ actor, body }) => http.createListingHandler(deps, actor, body),
+    }),
+
+    defineRoute({
+      method: 'get',
+      path: '/merchant/listings/:id',
+      scope: 'CONSUMER',
+      summary: 'Read one of your listings',
+      rateLimit: READ_BUDGET,
+      schema: { params: listingIdParams, response: listingViewSchema },
+      handler: (ctx) => http.getMineHandler(deps, ctx, ctx.params.id),
+    }),
+
+    defineRoute({
+      method: 'put',
+      path: '/merchant/listings/:id',
+      scope: 'CONSUMER',
+      summary: 'Edit one of your listings',
+      retryable: true,
+      rateLimit: WRITE_BUDGET,
+      schema: { params: listingIdParams, body: listingUpdateBody, response: listingViewSchema },
+      handler: (ctx) => http.updateListingHandler(deps, ctx, ctx.params.id, ctx.body),
+    }),
+
+    defineRoute({
+      method: 'put',
+      path: '/merchant/listings/:id/stock',
+      scope: 'CONSUMER',
+      summary: 'Update the stock quantity for a listing',
+      retryable: true,
+      rateLimit: WRITE_BUDGET,
+      schema: { params: listingIdParams, body: listingStockBody, response: listingViewSchema },
+      handler: (ctx) => http.updateListingStockHandler(deps, ctx, ctx.params.id, ctx.body),
+    }),
+
+    defineRoute({
+      method: 'post',
+      path: '/merchant/listings/:id/publish',
+      scope: 'CONSUMER',
+      summary: 'Publish a listing after its eligibility checks pass',
+      retryable: true,
+      rateLimit: WRITE_BUDGET,
+      schema: { params: listingIdParams, body: listingActionBody, response: listingViewSchema },
+      handler: (ctx) => http.changeListingStatusHandler(deps, ctx, ctx.params.id, 'ACTIVE'),
+    }),
+
+    defineRoute({
+      method: 'post',
+      path: '/merchant/listings/:id/pause',
+      scope: 'CONSUMER',
+      summary: 'Pause one of your active listings',
+      retryable: true,
+      rateLimit: WRITE_BUDGET,
+      schema: { params: listingIdParams, body: listingActionBody, response: listingViewSchema },
+      handler: (ctx) => http.changeListingStatusHandler(deps, ctx, ctx.params.id, 'PAUSED'),
+    }),
+
+    defineRoute({
+      method: 'post',
+      path: '/merchant/listings/:id/remove',
+      scope: 'CONSUMER',
+      summary: 'Remove one of your listings',
+      retryable: true,
+      rateLimit: WRITE_BUDGET,
+      schema: { params: listingIdParams, body: listingActionBody, response: listingViewSchema },
+      handler: (ctx) => http.changeListingStatusHandler(deps, ctx, ctx.params.id, 'REMOVED'),
+    }),
+
     defineRoute({
       method: 'get',
       path: '/merchant/applications/me',

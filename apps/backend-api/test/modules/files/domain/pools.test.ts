@@ -10,6 +10,7 @@ import {
   contentTypeForFormat,
   isAllowedContentType,
   isAuditedCategory,
+  resourceTypeFor,
   isRotatingPool,
   poolForCategory,
 } from '../../../../src/modules/files/domain/pools.js';
@@ -48,6 +49,7 @@ describe('audited categories', () => {
     // Three orders of magnitude of listing-image views would bury the KYC and dispute reads the log
     // exists for, and a compliance log nobody can read is not a control.
     expect(isAuditedCategory('LISTING_IMAGE')).toBe(false);
+    expect(isAuditedCategory('LISTING_VIDEO')).toBe(false);
     expect(isAuditedCategory('KYC_DOCUMENT')).toBe(true);
   });
 });
@@ -71,6 +73,7 @@ describe('content types', () => {
     // upload refused for a reason the client cannot act on.
     expect(allowedFormatsFor('KYC_DOCUMENT')).toEqual(['jpg', 'png', 'webp', 'pdf']);
     expect(allowedFormatsFor('PROFILE_PHOTO')).toEqual(['jpg', 'png', 'webp']);
+    expect(allowedFormatsFor('LISTING_VIDEO')).toEqual(['mp4', 'mov', 'webm']);
   });
 
   it('reads a Cloudinary format back as the MIME type it stands for', () => {
@@ -79,7 +82,14 @@ describe('content types', () => {
     expect(contentTypeForFormat('jpg')).toBe('image/jpeg');
     expect(contentTypeForFormat('JPEG')).toBe('image/jpeg');
     expect(contentTypeForFormat('pdf')).toBe('application/pdf');
+    expect(contentTypeForFormat('mov')).toBe('video/quicktime');
+    expect(contentTypeForFormat('webm')).toBe('video/webm');
     expect(contentTypeForFormat('svg')).toBeUndefined();
+  });
+
+  it('uses Cloudinary video resources for listing video uploads and access', () => {
+    expect(resourceTypeFor('video/mp4')).toBe('video');
+    expect(resourceTypeFor('image/jpeg')).toBe('image');
   });
 });
 

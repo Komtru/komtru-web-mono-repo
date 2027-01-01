@@ -24,9 +24,29 @@ import {
   viewDocument,
   type StaffActor,
 } from '../services/review.service.js';
+import {
+  changeListingStatus,
+  createListing,
+  getMyListing,
+  listMyListings,
+  setListingStock,
+  updateListing,
+  type ListingInput,
+  type ListingPatch,
+} from '../services/listing.service.js';
 import type { DocumentType } from '../domain/application.js';
 import type { MerchantPorts } from '../services/ports.js';
-import type { approveBody, draftBody, queueQuery, rejectBody, requestChangesBody } from './validations.js';
+import type {
+  approveBody,
+  draftBody,
+  listingCreateBody,
+  listingListQuery,
+  listingStockBody,
+  listingUpdateBody,
+  queueQuery,
+  rejectBody,
+  requestChangesBody,
+} from './validations.js';
 
 export interface MerchantHttpDeps {
   db: () => Db;
@@ -42,6 +62,7 @@ interface Ctx {
 const MAX_REASON_LENGTH = 1000;
 const SIGN_IN_STAFF = 'Sign in with a staff session';
 const SIGN_IN_APPLY = 'Sign in to apply for merchant certification';
+const SIGN_IN_LISTINGS = 'Sign in to manage your listings';
 
 const applicationDeps = (deps: MerchantHttpDeps) => ({
   db: deps.db(),
@@ -192,3 +213,64 @@ export const requestChangesHandler = (
     },
     deps.ports(),
   );
+
+// --- listings ----------------------------------------------------------------------------------
+
+const listingDeps = (deps: MerchantHttpDeps) => ({ db: deps.db(), ports: deps.ports() });
+
+export const listMineHandler = (
+  deps: MerchantHttpDeps,
+  { actor }: Ctx,
+  query: z.output<typeof listingListQuery>,
+) =>
+  listMyListings(deps.db(), {
+    sellerUserId: requireUserId(actor, SIGN_IN_LISTINGS),
+    page: query.page,
+    limit: query.limit,
+    ...(query.status === undefined ? {} : { status: query.status }),
+  });
+
+export const getMineHandler = (deps: MerchantHttpDeps, { actor }: Ctx, listingId: string) =>
+  getMyListing(deps.db(), { sellerUserId: requireUserId(actor, SIGN_IN_LISTINGS), listingId });
+
+export const createListingHandler = (
+  deps: MerchantHttpDeps,
+  actor: Actor,
+  body: z.output<typeof listingCreateBody>,
+) => createListing(listingDeps(deps), requireUserId(actor, SIGN_IN_LISTINGS), body satisfies ListingInput);
+
+export const updateListingHandler = (
+  deps: MerchantHttpDeps,
+  { actor }: Ctx,
+  listingId: string,
+  body: z.output<typeof listingUpdateBody>,
+) =>
+  updateListing(listingDeps(deps), {
+    sellerUserId: requireUserId(actor, SIGN_IN_LISTINGS),
+    listingId,
+    patch: body satisfies ListingPatch,
+  });
+
+export const updateListingStockHandler = (
+  deps: MerchantHttpDeps,
+  { actor }: Ctx,
+  listingId: string,
+  body: z.output<typeof listingStockBody>,
+) =>
+  setListingStock(listingDeps(deps), {
+    sellerUserId: requireUserId(actor, SIGN_IN_LISTINGS),
+    listingId,
+    stockQuantity: body.stockQuantity,
+  });
+
+export const changeListingStatusHandler = (
+  deps: MerchantHttpDeps,
+  { actor }: Ctx,
+  listingId: string,
+  status: 'ACTIVE' | 'PAUSED' | 'REMOVED',
+) =>
+  changeListingStatus(listingDeps(deps), {
+    sellerUserId: requireUserId(actor, SIGN_IN_LISTINGS),
+    listingId,
+    toStatus: status,
+  });

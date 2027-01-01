@@ -5,9 +5,9 @@ import { tradeCodeSchema } from '@komtru/shared-types';
 // One account, two views of it (F-083, owner ruling 2026-11-22). Anyone buys and sells, and the side
 // of each trade is still chosen on Start Trade. The Buy/Sell switch picks which dashboard and which
 // five destinations the person sees: Buy for what they are buying, Sell for what they are selling.
-// It is a view preference held in a cookie, never a permission. Listings stay withdrawn (F-041).
+// It is a view preference held in a cookie, never a permission.
 // Account carries **Payouts** once someone has sold, and a **Park Agent** item whose destination is
-// the hub application, the application's status, or `park.komtru.com`.
+// the hub application, the application's status, or `park.komtru.com`. Certified sellers manage listings from Shop (F-041).
 //
 // No React here: what the destinations are is a rule, and a rule is worth testing without a DOM.
 // `icons.tsx` draws them.
@@ -47,8 +47,7 @@ const TAB: Record<TabId, Tab> = {
   home: { id: 'home', label: 'Home', href: '/home' },
   trades: { id: 'trades', label: 'Trades', href: '/trades' },
   messages: { id: 'messages', label: 'Messages', href: '/messages' },
-  // Discover is the search and find-a-trade surface (F-015). The v2 nav links it to `/browse`, but the browse
-  // catalogue is deferred with the listings, so the tab goes to search instead.
+  // Discover is the search and find-a-trade surface (F-015). Buyer listing discovery remains in T-057.
   discover: { id: 'discover', label: 'Discover', href: '/search' },
   account: { id: 'account', label: 'Account', href: '/account' },
   shop: { id: 'shop', label: 'Shop', href: '/shop' },
@@ -60,8 +59,8 @@ const TAB: Record<TabId, Tab> = {
 export const BELL_HREF = '/alerts';
 
 /**
- * The five destinations of a mode. Buy is DX-03's sidebar. Sell is DX-04's with Listings left out
- * (withdrawn) and Payouts brought up from Account (owner ruling 2026-11-22). Payouts sits before
+ * The five destinations of a mode. Buy is DX-03's sidebar. Sell is DX-04's with listing management
+ * reached from Shop and Payouts brought up from Account (owner ruling 2026-11-22). Payouts sits before
  * Account so `/account/payouts` marks Payouts, not Account, in Sell.
  */
 export function tabsFor(_viewer: Viewer, mode: Mode = 'buy'): readonly Tab[] {

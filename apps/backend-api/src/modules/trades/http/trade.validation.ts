@@ -25,6 +25,7 @@ export const createTradeBodySchema = z.object({
   role: roleSchema,
   categoryCode: z.string().min(1).max(60),
   itemAmountMinor: koboInput,
+  listingId: z.uuid().optional(),
   itemSpec: itemSpecSchema,
   /** The saved address for the initiator's own side: delivery for a buyer, ships-from for a seller. */
   addressId: z.uuid(),
@@ -73,6 +74,7 @@ export const cancelBodySchema = z.object({ reason: z.string().trim().min(1).max(
 /** The trade view is built by the service; the contract pins the fields clients branch on. */
 export const tradeViewSchema = z.looseObject({
   id: z.uuid(),
+  listingId: z.uuid().nullable(),
   tradeCode: z.string(),
   status: z.string(),
   statusRevision: z.number(),

@@ -17,6 +17,7 @@ export const fileVisibilitySchema = z.enum(FILE_VISIBILITIES);
 
 export const FILE_CATEGORIES = [
   'LISTING_IMAGE',
+  'LISTING_VIDEO',
   'KYC_DOCUMENT',
   'DISPUTE_EVIDENCE',
   'CUSTODY_EVIDENCE',
@@ -40,6 +41,8 @@ export const FILE_VISIBILITY_BY_CATEGORY = {
   PROFILE_PHOTO: ['PUBLIC'],
   /** A listing nobody can see the photos of is not a listing. */
   LISTING_IMAGE: ['PUBLIC'],
+  /** Listing videos are public with the listing, just like its photos. */
+  LISTING_VIDEO: ['PUBLIC'],
   /** Never anything but the uploader's own. This is the NIN/BVN-adjacent one. */
   KYC_DOCUMENT: ['PRIVATE_OWNER'],
   /** The multi-party case classes — buyer, seller, assigned reviewer, resolved through grants. */

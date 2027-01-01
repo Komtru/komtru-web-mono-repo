@@ -59,6 +59,22 @@ export function ShopKpis({ certifiedMerchant }: { certifiedMerchant: boolean }):
           to sell more.
         </NoteBanner>
       )}
+      {certifiedMerchant && (
+        <div className="flex flex-wrap gap-[8px]">
+          <a
+            href="/listings"
+            className="inline-flex min-h-[40px] items-center justify-center rounded-md border border-solid border-border-hairline bg-surface-primary px-[14px] text-[12px] font-semibold text-midnight-text"
+          >
+            Manage listings
+          </a>
+          <a
+            href="/listings/new"
+            className="inline-flex min-h-[40px] items-center justify-center rounded-md bg-trust-indigo px-[14px] text-[12px] font-semibold text-pure-white"
+          >
+            Create listing
+          </a>
+        </div>
+      )}
     </div>
   );
 }

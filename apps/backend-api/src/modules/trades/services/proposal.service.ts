@@ -306,6 +306,7 @@ export interface CreateProposalInput {
   role: TradeInitiatorRole;
   categoryCode: string;
   itemAmountMinor: Kobo;
+  listingId?: string;
   itemSpec: Record<string, unknown>;
   addressId: string;
   proofFileIds?: string[];
@@ -331,6 +332,28 @@ export async function createProposal(deps: TradeDeps, input: CreateProposalInput
         sellerUserId: input.userId,
         amountMinor: input.itemAmountMinor,
       });
+    if (input.listingId) {
+      if (input.role !== 'BUYER') {
+        throw new ApiError(422, 'VALIDATION_FAILED', 'A listing trade must be started by its buyer');
+      }
+      const listing = await deps.listing?.forTrade(tx, input.listingId);
+      if (!listing) throw new ApiError(404, 'NOT_FOUND', 'Listing not found');
+      if (listing.sellerUserId === input.userId) throw selfTradeError();
+      if (listing.stockQuantity === 0) {
+        throw new ApiError(409, 'CONFLICT', 'This listing is out of stock');
+      }
+      if (
+        listing.category !== input.categoryCode ||
+        listing.priceMinor !== input.itemAmountMinor.toString()
+      ) {
+        throw new ApiError(
+          409,
+          'CONFLICT',
+          'The listing changed',
+          'Refresh the listing and start the trade with its current category and price.',
+        );
+      }
+    }
     const address = await snapshotAddress(deps, tx, input.userId, input.addressId, input.role);
 
     const trade = await withTradeCode(tx, async (tradeCode) => {
@@ -341,6 +364,7 @@ export async function createProposal(deps: TradeDeps, input: CreateProposalInput
           initiatorUserId: input.userId,
           initiatorRole: input.role,
           ...(input.role === 'BUYER' ? { buyerUserId: input.userId } : { sellerUserId: input.userId }),
+          listingId: input.listingId ?? null,
           categoryId: standard.categoryId,
           tradeStandardVersion: standard.versionNumber,
           inspectionWindowHours: standard.inspectionWindowHours,
@@ -524,6 +548,17 @@ export async function sendProposal(deps: TradeDeps, input: SendInput): Promise<T
   await assertNotRestricted(deps, input.userId);
   const counterpartyRole = otherRole(draft.initiatorRole);
   const target = await findCounterparty(deps, input);
+  if (draft.listingId) {
+    const listingId = draft.listingId;
+    const listing = await deps.db.transaction((tx) =>
+      deps.listing ? deps.listing.forTrade(tx, listingId) : Promise.resolve(undefined),
+    );
+    if (!listing || target.kind !== 'USER' || target.userId !== listing.sellerUserId) {
+      throw new ApiError(422, 'VALIDATION_FAILED', 'Choose the seller named by this listing', undefined, [
+        { path: 'username', message: 'A listing trade must go to its seller' },
+      ]);
+    }
+  }
   if (target.kind === 'USER') {
     if (target.userId === input.userId) throw selfTradeError();
     // I4: someone who blocked the sender is not reachable by them. Answered as a miss rather than a

@@ -51,6 +51,7 @@ list a trade.
   is usable in an app, its absorbed tickets are done, and its relevant automated tests pass.
   Backend alone never closes one, and neither does UI over stubs. A local end-to-end walk
   ([local-check.md](../runbooks/local-check.md)) is optional, not a Done requirement.
+  Screen changes still get the visual check.
   `Built, awaiting check` means merged but relevant tests have not all passed. `Built, check passed`
   means those tests pass while a named external condition still stops a real user; the progress
   note must name it. `Backend done, UI outstanding`, `Not started` and `Withdrawn` are the rest.
@@ -626,16 +627,17 @@ list a trade.
 
 - **Journey:** Sell on Komtru
 - **Actor:** merchant
-- **Absorbs:** T-056 (todo), T-122 (todo)
-- **Backend scope:** Listings lifecycle, images and stock (T-056).
+- **Absorbs:** T-056 (done), T-122 (done)
+- **Backend scope:** Listing lifecycle, media and stock; optional listing association on trades; business verification required to publish; funding-time reservation with cancellation/refund release.
 - **Frontend scope:** Shop and listings (Seller-1, Seller-4, Seller-5) and Edit Listing & Manage Stock (EL1, EL2). _5 v2 screens._
-- **Status:** Not started
+- **Status:** Done
 - **Depends on:** F-040
 - **MVP:** yes
+- **Progress note:** Publish and republish require BUSINESS_VERIFIED across categories. Listing-originated trades store a nullable listing ID; funding reserves one tracked unit transactionally, full refunds release it once, and stock exhaustion at funding follows T-072's held-for-review/no-auto-refund rule. Focused backend, API-contract and UI tests pass; UI typecheck/lint and Seller-1/Seller-4 visual checks pass with deviations recorded under `docs/ui-review/T-122/`.
 - **Note:** **Moved into the MVP by the owner on 2027-01-01.** The earlier cut of 2026-11-15 and
-  withdrawal of 2026-11-20 are superseded. Listings and stock are now in scope: a trade is
-  proposed party to party and never needs a catalogue. F-017 already proved this when multi-item
-  ordering was split out of it on 2026-11-09. Merchant status lifts the selling limit (F-082).
+  withdrawal of 2026-11-20 are superseded. Party-to-party trades remain available; a trade
+  started from a listing carries that listing's ID. F-017 already proved multi-item ordering is
+  separate from this single-item listing flow. Merchant status lifts the selling limit (F-082).
 
 #### F-042 — Shop settings and catalogue import
 
@@ -1457,7 +1459,7 @@ Every ticket in `docs/tickets/`, in id order, with the feature that absorbs it.
 | T-051 | Business verification, bank name-match, address, social proof             | Done          | F-040   | Not started                  |
 | T-052 | Duplicate identity detection and KYC review queue                         | Done          | F-051   | Done                         |
 | T-055 | Merchant applications and certification                                   | Not started   | F-040   | Not started                  |
-| T-056 | Listings lifecycle, images and stock                                      | Not started   | F-041   | Not started                  |
+| T-056 | Listings lifecycle, images and stock                                      | Done          | F-041   | Done                         |
 | T-057 | Search and discovery (M19)                                                | Not started   | F-015   | Not started                  |
 | T-060 | Trade schema, state machine and audit                                     | Done          | F-017   | Not started                  |
 | T-061 | Proposal flow                                                             | Done          | F-017   | Not started                  |
@@ -1508,7 +1510,7 @@ Every ticket in `docs/tickets/`, in id order, with the feature that absorbs it.
 | T-119 | Cancellation and refunds                                                  | Not started   | F-030   | Not started                  |
 | T-120 | Disputes (buyer and seller)                                               | Not started   | F-032   | Not started                  |
 | T-121 | Apply for merchant certification                                          | Not started   | F-040   | Not started                  |
-| T-122 | Shop and listings                                                         | Not started   | F-041   | Not started                  |
+| T-122 | Shop and listings                                                         | Done          | F-041   | Done                         |
 | T-123 | Seller trade handling and shipping                                        | Not started   | F-026   | Backend done, UI outstanding |
 | T-124 | Seller payouts                                                            | Not started   | F-037   | Not started                  |
 | T-125 | Seller insights                                                           | Not started   | F-039   | Not started                  |
