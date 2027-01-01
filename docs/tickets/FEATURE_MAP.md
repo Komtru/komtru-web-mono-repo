@@ -397,8 +397,8 @@ list a trade.
 - **Frontend scope:** Wallet Top-Up (AB7) and the wallet statement (SP-M10). _2 v2 screens._
 - **Status:** Not started
 - **Depends on:** F-024
-- **MVP:** no
-- **Note:** Blocked on owner decision Q3 and deferred either way.
+- **MVP:** yes
+- **Note:** Moved into the MVP by the owner on 2027-01-01. Wallet implementation details remain subject to the platform wallet decision in F-024.
 
 ### Journey: Fulfil & dispatch
 
@@ -589,8 +589,8 @@ list a trade.
 - **Frontend scope:** Seller Insights & Analytics (AN1) and its desktop frame (DX-33). _2 v2 screens._
 - **Status:** Not started
 - **Depends on:** F-016, F-052
-- **MVP:** no
-- **Note:** Deferred. T-106 referral has no screen anywhere in v2 — see Gaps found.
+- **MVP:** yes
+- **Note:** Moved into the MVP by the owner on 2027-01-01. T-106 referral has no screen anywhere in v2 — see Gaps found.
 
 ### Journey: Sell on Komtru
 
@@ -618,13 +618,13 @@ list a trade.
 - **Absorbs:** T-056 (todo), T-122 (todo)
 - **Backend scope:** Listings lifecycle, images and stock (T-056).
 - **Frontend scope:** Shop and listings (Seller-1, Seller-4, Seller-5) and Edit Listing & Manage Stock (EL1, EL2). _5 v2 screens._
-- **Status:** Withdrawn
+- **Status:** Not started
 - **Depends on:** F-040
-- **MVP:** no
-- **Note:** **Deferred 2026-11-15 by the owner.** Listings and stock are out of the MVP: a trade is
+- **MVP:** yes
+- **Note:** **Moved into the MVP by the owner on 2027-01-01.** The earlier cut of 2026-11-15 and
+  withdrawal of 2026-11-20 are superseded. Listings and stock are now in scope: a trade is
   proposed party to party and never needs a catalogue. F-017 already proved this when multi-item
-  ordering was split out of it on 2026-11-09. **Withdrawn 2026-11-20 by the owner:** there is no
-  storefront. Merchant status lifts the selling limit (F-082); it does not open a shop.
+  ordering was split out of it on 2026-11-09. Merchant status lifts the selling limit (F-082).
 
 #### F-042 — Shop settings and catalogue import
 
@@ -633,12 +633,12 @@ list a trade.
 - **Absorbs:** T-202 (todo)
 - **Backend scope:** Served by F-040 and F-041.
 - **Frontend scope:** Supporting · Shop settings (SP-M25–SP-M29) and Catalogue import (SP-M34–SP-M36). _8 v2 screens._
-- **Status:** Withdrawn
+- **Status:** Not started
 - **Depends on:** F-041
-- **MVP:** no
-- **Note:** **Deferred 2026-11-15 by the owner**, with F-041. Catalogue import is bulk listing
-  creation, and a shop with no listings is the seller profile F-016 already draws. **Withdrawn
-  2026-11-20 by the owner**, with F-041.
+- **MVP:** yes
+- **Note:** **Moved into the MVP by the owner on 2027-01-01.** The earlier deferral of 2026-11-15
+  and withdrawal of 2026-11-20 are superseded. Catalogue import is bulk listing creation,
+  and a shop with no listings is the seller profile F-016 already draws.
 
 #### F-043 — Customers, tax documents and badges
 
@@ -649,10 +649,9 @@ list a trade.
 - **Frontend scope:** Supporting · Customers (SP-M37, SP-M38) and Tax & badges (SP-M39–SP-M42). _6 v2 screens._
 - **Status:** Not started
 - **Depends on:** F-016, F-039, F-041
-- **MVP:** no
-- **Note:** Deferred: storefront polish after the first merchants are live. **2026-11-20:** the
-  storefront is withdrawn (F-041). What survives is tax documents and the merchant badge; Customers
-  goes with the shop. Re-scope before it is picked up.
+- **MVP:** yes
+- **Note:** Moved into the MVP by the owner on 2027-01-01. Tax documents and the merchant badge
+  are part of the MVP; customers are grouped with the storefront managed through F-041.
 
 ### Journey: Account, trust & support
 
@@ -704,8 +703,8 @@ list a trade.
 - **Frontend scope:** Messaging Inbox (AC7, MC1) and the message tabs (Customer-9, Seller-9). _4 v2 screens._
 - **Status:** Not started
 - **Depends on:** none
-- **MVP:** no
-- **Note:** Deferred.
+- **MVP:** yes
+- **Note:** Moved into the MVP by the owner on 2027-01-01.
 
 #### F-048 — Raise and resolve a support ticket
 
@@ -716,8 +715,8 @@ list a trade.
 - **Frontend scope:** Help & Support (L1), Supporting · Help & contact (SP-M06–SP-M09) and the TrustOps customer-success queue (OP-41–OP-43). _8 v2 screens._
 - **Status:** Not started
 - **Depends on:** none
-- **MVP:** no
-- **Note:** Deferred. Grouped end to end so the console side never ships ahead of the customer side again.
+- **MVP:** yes
+- **Note:** Moved into the MVP by the owner on 2027-01-01. Grouped end to end so the console side never ships ahead of the customer side again.
 
 ### Journey: TrustOps console
 

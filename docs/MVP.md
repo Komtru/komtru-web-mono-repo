@@ -92,13 +92,14 @@ One role-aware workspace every later trade journey renders inside.
 | F-022   | Follow a trade in one role-aware workspace           | Not started | T-116, T-068 |
 | F-023   | Terms, agreement and payment detail in the workspace | Not started | T-194        |
 
-### Fund & protect (1)
+### Fund & protect (2)
 
-The escrow path. The Wallet (F-025) is deferred either way (Q3).
+The escrow path, including the wallet top-up and wallet payment path.
 
-| Feature | Title       | Status                       | Absorbs      |
-| ------- | ----------- | ---------------------------- | ------------ |
-| F-024   | Fund escrow | Backend done, UI outstanding | T-072, T-117 |
+| Feature | Title                        | Status                       | Absorbs      |
+| ------- | ---------------------------- | ---------------------------- | ------------ |
+| F-024   | Fund escrow                  | Backend done, UI outstanding | T-072, T-117 |
+| F-025   | Top up and pay from a wallet | Not started                  | T-077, T-131 |
 
 ### Fulfil & dispatch (1)
 
@@ -132,35 +133,38 @@ Buyers and sellers must be able to open and follow a dispute, not only TrustOps 
 | F-035   | Decide a dispute in TrustOps                                    | Not started | T-143                      |
 | F-036   | Return custody at a Park hub                                    | Not started | T-201                      |
 
-### Complete & grow (1)
+### Complete & grow (2)
 
-Payouts only. Reviews and seller insights are after the first merchants are live.
+Payouts and seller insights are in the MVP.
 
-| Feature | Title        | Status      | Absorbs      |
-| ------- | ------------ | ----------- | ------------ |
-| F-037   | Get paid out | Not started | T-073, T-124 |
+| Feature | Title           | Status      | Absorbs             |
+| ------- | --------------- | ----------- | ------------------- |
+| F-037   | Get paid out    | Not started | T-073, T-124        |
+| F-039   | Seller insights | Not started | T-105, T-125, T-106 |
 
-### Sell on Komtru (1)
+### Sell on Komtru (4)
 
-Merchant certification only. **Cut 2026-11-15 by the owner:** listings and stock (F-041), shop settings
-and catalogue import (F-042) and multi-item orders (F-080) are deferred — a trade is proposed party to
-party and never needs a catalogue, which F-017 already proved when multi-item ordering was split out of
-it on 2026-11-09. Certification stays: it is the vendor trust story, and it now blocks nothing, so it
-runs in the operations-app lane off the critical path. Customers, tax and badges (F-043) remain polish.
+Merchant certification, listings and stock, catalogue settings and customers are in the MVP.
+The owner moved F-041, F-042 and F-043 back into scope on 2027-01-01.
 
 | Feature | Title                                                 | Status      | Absorbs                    |
 | ------- | ----------------------------------------------------- | ----------- | -------------------------- |
-| F-040   | Apply for merchant certification and have it reviewed | Not started | T-055, T-051, T-121, T-154 |
+| F-040   | Apply for merchant certification and have it reviewed | Done        | T-055, T-051, T-121, T-154 |
+| F-041   | List items and manage stock                           | Not started | T-056, T-122               |
+| F-042   | Shop settings and catalogue import                    | Not started | T-202                      |
+| F-043   | Customers, tax documents and badges                   | Not started | T-203                      |
 
-### Account, trust & support (3)
+### Account, trust & support (5)
 
-Addresses, identity verification and account lifecycle are in; messaging and help are deferred.
+Addresses, identity verification, account lifecycle, messaging and support are in.
 
 | Feature | Title                                                  | Status                       | Absorbs             |
 | ------- | ------------------------------------------------------ | ---------------------------- | ------------------- |
 | F-044   | Account basics, addresses, documents and system states | Backend done, UI outstanding | T-042, T-046, T-204 |
 | F-045   | Verify yourself, and close or recover an account       | Backend done, UI outstanding | T-039, T-050, T-205 |
 | F-046   | Trust history, account and notification settings       | Not started                  | T-126               |
+| F-047   | Message the other party                                | Not started                  | T-108, T-128        |
+| F-048   | Raise and resolve a support ticket                     | Not started                  | T-100, T-129, T-151 |
 
 ### TrustOps console (7)
 
@@ -221,7 +225,7 @@ Hosting, end-to-end paths, security review and the first push. F-079 (load and r
 | F-077   | Security review                         | Not started | T-182   |
 | F-078   | Definition-of-done audit and first push | Not started | T-183   |
 
-## Included — 106 tickets
+## Included — 120 tickets
 
 The same cut as tickets, the secondary mapping. `tools/tickets/progress.py` reads this listing for the ticket-layer view (`pnpm progress --tickets`) and fails if it disagrees with the counts stated here.
 
@@ -348,6 +352,15 @@ T-152 audit and compliance ·
 T-062 proposal risk hold and TrustOps review ·
 T-142 trade proposals
 
+### Wallet, seller insights, storefront and communication (14, moved into MVP 2027-01-01)
+
+T-077 wallet top-ups · T-131 wallet statements and payments ·
+T-105 seller reporting · T-125 seller analytics · T-106 referrals and growth ·
+T-056 listings lifecycle and stock · T-122 shop and listings screens ·
+T-202 shop settings and catalogue import · T-203 customers, tax documents and badges ·
+T-108 trade messaging · T-128 messaging screens ·
+T-100 support ticket backend · T-129 support screens · T-151 TrustOps support queue
+
 ### Release (4)
 
 T-005 hosting and deploy jobs · T-180 end-to-end critical paths · T-182 security review ·
@@ -377,26 +390,23 @@ depending ticket does for a user; each narrows what it covers.
 
 ## Widened 2026-11-19: Park, logistics and the core TrustOps console
 
-The owner brought three surfaces into the MVP that were deferred as blocks: the Park hub network (F-060–F-064 and F-036, return custody at a hub), the logistics partner (F-065, F-066) and the core TrustOps console (F-052 fraud signals, F-021 the proposal risk hold, F-053 settlement and reconciliation, F-054 directory and roles, F-055 audit). That is 13 features and 33 tickets. The rest of the console (F-056–F-059) stays deferred, so F-039 seller insights, which F-056 would have needed, stays deferred too. Every dependency of the 13 is either already in the MVP or one of the 13.
+The owner brought three surfaces into the MVP that were deferred as blocks: the Park hub network (F-060–F-064 and F-036, return custody at a hub), the logistics partner (F-065, F-066) and the core TrustOps console (F-052 fraud signals, F-021 the proposal risk hold, F-053 settlement and reconciliation, F-054 directory and roles, F-055 audit). That is 13 features and 33 tickets. The rest of the console (F-056–F-059) stays deferred. F-039 seller insights and the remaining communication and storefront features were handled by the 2027-01-01 MVP expansion below.
 
 Two consequences. F-076's end-to-end paths now include the Park handover, ship-to-company and network console paths. And `logistics-ops` and `park-agent-app` need hosts, which F-075 left for this wave: F-065 and F-060 each bring theirs up.
 
-## Deferred — 30 tickets
+## Deferred — 16 tickets
 
-- **Catalogue and storefront, 5 (deferred 2026-11-15 by the owner):** T-056 listings lifecycle,
-  images and stock · T-057 search and discovery (the M19 listing index) · T-063 orders and
-  multi-item trades · T-122 shop and listings · T-202 shop settings and catalogue import.
-  Trades are proposed party to party, so none of the MVP journeys needs a catalogue.
+- **Catalogue and discovery, 2:** T-057 search and discovery (the M19 listing index) and
+  T-063 orders and multi-item trades.
 
-- **Risk, trust and growth, 4:** T-067, T-106, T-128, T-108.
-- **Money extensions, 2:** T-077 and T-131 wallet.
-- **Support and admin, 7:** T-034, T-041, T-100, T-105, T-125, T-129, T-151.
+- **Risk and trust, 1:** T-067 IMEI verification.
+- **Support and admin, 1:** T-041 account security integrations.
 - **Console and misc, 2:** T-153, T-155.
 - **UI master v2, 9:** each is deferred because the buyer or seller feature it draws is deferred,
   or because it belongs to a console or hub surface the MVP does not build.
-  - T-210 desktop messages, trust and account: messaging is deferred. Its dispute screens moved to T-221 (MVP).
-  - T-203 seller customers, tax and badges: storefront polish after the first merchants are live.
-  - T-211 desktop help and settings, T-214 tablet messages, account and help: help and messaging are deferred.
+  - T-210 desktop messages, trust and account: messaging and support are now in the MVP.
+  - T-211 desktop help and settings, T-214 tablet messages, account and help: support surfaces
+    remain part of the MVP through F-047 and F-048.
   - T-215 operations control, T-216 governance, T-217 treasury, T-218 field audits, T-219 people
     development and T-220 TrustOps tablet: beyond the core console the MVP takes in.
 - **T-181 load and resilience** — deliberately after the MVP ships, when there is real traffic
@@ -408,5 +418,5 @@ Two consequences. F-076's end-to-end paths now include the Park handover, ship-t
   Vercel for the web apps, GitHub `Komtru/komtru-web-mono-repo` as the remote. T-005 is done.
 - **Q16 — which cities seed the location catalog.** Gates T-046, which sits under saved
   addresses and the proposal flow. This one blocks early, not late.
-- **Q3 — ship the Wallet?** Both wallet tickets are deferred either way, so this does not
-  affect the MVP path.
+- **Q3 — ship the Wallet?** Answered 2027-01-01: both wallet tickets are in the MVP. Their
+  implementation still depends on the platform wallet decision in F-024.
